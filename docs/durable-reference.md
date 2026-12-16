@@ -1755,7 +1755,14 @@ Since DE45c-R1 the headless, details and reporting phases share one module
 check at run and attest: the recorded native module map holds every module
 of the attester's pure scope and may add the run's lazy imports (host agent,
 extensions, MCP, tool rows), each a `pipy_harness` or `pipy_session` source
-module inside the phase closure with its current bytes.
+module inside the phase closure with its current bytes. Since DE45h4 the
+checkpoint, generation, tool and completed phases apply the same rule
+through one shared check in `scripts/durable_checkpoint_comparison.py`, at
+run and in `attest()`: each recorded module is a `pipy_harness` source
+module inside the phase closure with its current bytes, and the record
+holds every module the attesting process loaded and may add the run's lazy
+imports (DE44zl's `local_shell_record`, for example). Each phase raises its
+own `EvidenceError`, so a refusal still exits 2 (`INVALID`).
 
 ## Normal details and next local history (DE13a)
 
@@ -2955,7 +2962,9 @@ uv run python scripts/durable_parity_inventory.py check --pi-source "$pi"
 ```
 
 The completed and reporting runs are attested again with their module's
-`attest()` in fresh processes, as above.
+`attest()` in fresh processes, as above. DE45h4 attested every phase of the
+three chains that has an `attest()` (eight in DE45b, eight in DE45c, two in
+DE45d).
 
 The native side is ordinary pytest over the receipt's modules. The new tests
 are:

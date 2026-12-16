@@ -542,6 +542,43 @@ def native_modules():
     return modules
 
 
+PRODUCER_SOURCES = "src/pipy_harness/"
+
+
+def check_native_modules(recorded, loaded, closure, label, require=None):
+    """A recorded native inventory names each module the run used (DE45h4).
+
+    Shared by the checkpoint, generation, tool and completed phases, at run
+    and in the fresh-process attest(); the rule of DE45b-F1 and DE45c-R1.
+    Each recorded module is a ``pipy_harness`` source module, the only kind
+    ``native_modules`` records, in the phase closure with its current bytes.
+    The record holds every module in ``loaded`` with the same bytes and may
+    add the modules the native run imported lazily (DE44zl's
+    ``local_shell_record``, for example), which a pure comparing process
+    never loads. ``require`` is the calling phase's own ``d.require``: each
+    phase loads its parents as separate module instances, and its ``main()``
+    catches only its own ``EvidenceError``.
+    """
+    require = require or d.require
+    require(
+        type(recorded) is dict and bool(recorded), label + " native module map absent"
+    )
+    for name, digest in recorded.items():
+        require(
+            type(name) is str
+            and name.startswith(PRODUCER_SOURCES)
+            and name.endswith(".py")
+            and name in closure
+            and type(digest) is str
+            and o.sha(ROOT / name) == digest,
+            label + " loaded unlisted/drifted native module",
+        )
+    require(
+        all(recorded.get(name) == digest for name, digest in loaded.items()),
+        label + " native producer drift",
+    )
+
+
 def execute(acceptance, output):
     d.require(
         not output.exists() and not output.is_symlink(),
@@ -609,8 +646,10 @@ def execute(acceptance, output):
     )
     o.module_dependencies(snapshot, modules, run["installed_dependencies"])
     expected = trace(d.load(output / "observed.json"))
+    before = native_modules()
     actual = asyncio.run(native(output / "stores"))
     imports = native_modules()
+    check_native_modules(imports, before, CLOSURE, "Canonical checkpoint")
     d.dump(output / "native.json", actual)
     used = set()
     status = compare(expected, actual, used)
@@ -833,9 +872,8 @@ def attest(folder, acceptance):
         and o.sha(snapshot / DESTINATION) == o.sha(DRIVER),
         "Canonical checkpoint loaded modules drift",
     )
-    d.require(
-        d.same(value["native_module_sha256"], native_modules()),
-        "Canonical checkpoint native producer drift",
+    check_native_modules(
+        value["native_module_sha256"], native_modules(), CLOSURE, "Canonical checkpoint"
     )
     results = {
         "node-version": 0,

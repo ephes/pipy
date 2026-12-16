@@ -358,18 +358,11 @@
       "closes_by": "A quiet atlas window measures the DE45a2 baseline on ae866625's src (five quiet samples per cell), then five quiet candidate samples on main; each cell passes at most 1.25x the baseline (the paired repeat if a first set fails)"
     },
     {
-      "id": "reference-chain",
-      "rows": [],
-      "kind": "evidence",
-      "item": "The full pinned reference chain on the delivered revision: DE45h3 ran it on c85357ce with the official Node v26.13.0 (studio); DE45b passes whole, but DE45d's fresh-process attest of the completed phase fails (DE45h3-F1: native producer drift from DE44zl's lazy local_shell_record import) and the env-conformance-suite-v1 phase fails Pi's own fs.watch cases while studio's fseventsd is saturated",
-      "closes_by": "A slice gives the completed (and checkpoint, generation) attest the shared lazy-import check of DE45b-F1/DE45c-R1, then the DE45b/c/d chains (docs/durable-reference.md) pass whole with the official Node v26.13.0 first on PATH, in fresh private roots, on the delivered revision, on a host whose Pi fs.watch cases pass"
-    },
-    {
       "id": "integrated-gates",
       "rows": [],
       "kind": "evidence",
-      "item": "Full native suite, architecture guards, docs and public compatibility gates on the delivered revision (recorded for c85357ce: gate 81, 32200 passed, 29 skipped; docs build clean)",
-      "closes_by": "The coordinator's atlas batch gate on the revision that carries the DE45h3-F1 repair, recorded in the final record"
+      "item": "Full native suite, architecture guards, docs and public compatibility gates on the delivered revision (recorded for c85357ce: gate 81, 32200 passed, 29 skipped; docs build clean). DE45h4's DE45h3-F1 repair changes scripts/ and tests, so that gate no longer covers the delivered revision",
+      "closes_by": "The coordinator's atlas batch gate on the integrated revision that carries DE45h4's DE45h3-F1 repair, recorded in the final record"
     }
   ],
   "verdicts": {

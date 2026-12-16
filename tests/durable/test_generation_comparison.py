@@ -2,6 +2,9 @@
 
 import asyncio
 import importlib.util
+import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -137,3 +140,55 @@ def test_only_root_receipt_and_relative_store_subtree_are_excluded(tmp_path):
     nested.mkdir()
     (nested / "input.json").write_text("retained")
     assert set(m.artifact_hashes(nested)) == {"input.json"}
+
+
+FRESH_NATIVE_MAP = r"""
+import asyncio, json, sys
+from pathlib import Path
+root, role, scratch = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
+sys.path.insert(0, str(root / "scripts"))
+import durable_generation_comparison as comparison
+if role == "producer":
+    asyncio.run(comparison.native(scratch / "stores"))
+sys.stdout.write(json.dumps(comparison.native_modules()))
+"""
+
+
+def _fresh_native_maps(tmp_path):
+    # The run records its modules after the native run; attest() runs in a
+    # fresh process that only imports the phase script (DE45h3-F1).
+    maps = {}
+    for role in ("producer", "pure-import"):
+        scratch = tmp_path / role
+        scratch.mkdir(parents=True)
+        done = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-c",
+                FRESH_NATIVE_MAP,
+                str(ROOT),
+                role,
+                str(scratch),
+            ],
+            cwd=scratch,
+            capture_output=True,
+            check=True,
+            timeout=240,
+        )
+        maps[role] = json.loads(done.stdout)
+    return maps["producer"], maps["pure-import"]
+
+
+def test_fresh_attest_accepts_the_runs_lazy_producer_imports(tmp_path):
+    # DE45h3-F1: the native run imports producer modules lazily, so the
+    # recorded map is larger than a fresh attesting process's. The shared
+    # check accepts them as part of the attested producer set; exact
+    # equality refused it.
+    producer, pure = _fresh_native_maps(tmp_path)
+    for name in ("src/pipy_harness/native/durable/inspection_read.py",):
+        assert name in producer and name not in pure, name
+    m.check_native_modules(producer, pure, m.CLOSURE, "Generation")
+    missing = {k: v for k, v in producer.items() if k != sorted(pure)[0]}
+    with pytest.raises(m.o.EvidenceError, match="native producer drift"):
+        m.check_native_modules(missing, pure, m.CLOSURE, "Generation")

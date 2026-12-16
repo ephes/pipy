@@ -78,7 +78,7 @@ the actual DE44 candidate. Earlier green opt-in runs are baselines.
 | DE45g6 | DE45g-F6: the 65,536-character value cap of a tool's result against Pi (P43). **Landed**: Pi has no such cap (its durable harness bounds the output with the tool's limits); the cap is gone from `ToolExecutionResult` and `AgentToolResultMessage`, a larger result completes on both paths with the whole result stored and the bound projection, F6 closed ([receipt](#de45g6-the-tool-result-value-cap-f6)). | DE45g4, DE13b, DE24e2. |
 | DE45q2 | Quiet-window measurements on atlas of DE45g5's build with the existing drivers: F5's cell, the two 16 MiB publication cells, DE45f grid cells. **Landed** (2026-12-15/16): F5 closed (21.0 ms against 19.6 ms, 1.07x); the 16 MiB cells stay `pending-quiet` (one quiet Memory sample, atlas rebooted and stayed loaded); four more DE45f cells measured, D1 still retained once the 16 MiB cells pass ([receipt](#de45q2-quiet-window-measurements-after-de45g5)). | DE45q, DE45g5, a quiet atlas. |
 | DE45g7 | The WASI journal-delivery budget cells (P36, P43): 100 and 1,000 journal deliveries after SIGKILL of the real pinned guest, as relative cells of the fanout row. **Cells landed, `pending-quiet`**: driver, tests and fixtures; baseline on `ae866625` + 5 quiet candidate samples pending (a night run on atlas) ([status](#de45g7-the-wasi-journal-delivery-budget-cells)). | DE45a2, DE45g, DE36, the DE45a2 baseline build. |
-| DE45h | Reconcile every row against receipts and the bridge. Record local full gates, final independent Opus review, tested revision and coordinator confirmation of the delivered main ref. **Reconciled (2026-12-16), not complete**: all 43 P IDs once, every in-scope bridge row evidenced, P16/P24/P26's DE45h gaps closed, the post-abort-write control repaired (DE45h-F1); DE45h3 closed Linux PTY (45 passed) and ran the pinned chain on `c85357ce` (DE45b PASS; finding DE45h3-F1 in the completed phase's fresh-process attest, env-conformance host blocker); open: the live path, P22 (DE25e), the 16 MiB cells and D1 record, the journal-delivery cell, the pinned reference chain and the integrated gates on the delivered revision ([record](#de45h-status-and-final-record-2026-12-16)). | b–g, including any D1/other corrective slice and reruns, on one delivered revision. |
+| DE45h | Reconcile every row against receipts and the bridge. Record local full gates, final independent Opus review, tested revision and coordinator confirmation of the delivered main ref. **Reconciled (2026-12-16), not complete**: all 43 P IDs once, every in-scope bridge row evidenced, P16/P24/P26's DE45h gaps closed, the post-abort-write control repaired (DE45h-F1); DE45h3 closed Linux PTY (45 passed) and ran the pinned chain on `c85357ce` (DE45b PASS; finding DE45h3-F1 in the completed phase's fresh-process attest, env-conformance host blocker); DE45h4 repaired F1 and the DE45b/c/d chains passed whole on atlas, so the reference chain is closed; open: the live path, P22 (DE25e), the 16 MiB cells and D1 record, the journal-delivery cell and the integrated gates on the revision that carries the F1 repair ([record](#de45h-status-and-final-record-2026-12-16)). | b–g, including any D1/other corrective slice and reruns, on one delivered revision. |
 
 ## Capability checklist
 
@@ -2805,6 +2805,10 @@ gates): **integrated SHA `c85357ceab807d8df22c5c63752a546a3a6ed7d0`**
 that SHA: **32200 passed, 29 skipped**; `just docs-build` on the same tree
 (studio, DE45h3): no issues. The pinned reference chain and the Linux PTY
 modules ran on that SHA in [DE45h3](#de45h3-pinned-reference-chain-and-linux-pty-on-the-integrated-sha).
+[DE45h4](#de45h4-repair-of-de45h3-f1-and-the-chains-on-atlas) repaired
+DE45h3-F1 in `scripts/` on batch 82 (`6d0ba342`), and the DE45b/c/d chains
+then passed whole on atlas on that revision. The coordinator's gate must
+run on the integrated revision that carries the repair.
 Pin: `@earendil-works/pi-durable` 1.5.0, commit
 `f9a26365568127461c47a07a37dcb42c140a3ac5`, tree
 `b7734e15f2c1a10846284f77034a2214746a4da6`; Node 26.13.0 / npm 11.20.0
@@ -2879,7 +2883,7 @@ tested tree.
 | Step | Command | Result |
 | --- | --- | --- |
 | Inventory against the pin | `uv run python scripts/durable_parity_inventory.py check --pi-source /Users/jochen/src/pi-mono` | `documents: OK`, `pin f9a263655681: OK` (exit 0) |
-| Pinned reference chain | `uv run python scripts/durable_pi_comparison.py acceptance --pi-source /Users/jochen/src/pi-mono --output <fresh private root>/runs/parent` | exit 2, `REFERENCE EVIDENCE INVALID: Runtime version drift: node`. Atlas has Node v26.15.0 / npm 11.21.3 (Homebrew), not the pinned v26.13.0 / 11.20.0, and this slice installs nothing from the network. The DE45b/c/d phases need this acceptance, so none ran. DE45h3 ran the chain on studio with the official Node v26.13.0 on `c85357ce`: DE45b all PASS; finding DE45h3-F1 and a host blocker keep it **OPEN** ([DE45h3](#de45h3-pinned-reference-chain-and-linux-pty-on-the-integrated-sha)) |
+| Pinned reference chain | `uv run python scripts/durable_pi_comparison.py acceptance --pi-source /Users/jochen/src/pi-mono --output <fresh private root>/runs/parent` | exit 2, `REFERENCE EVIDENCE INVALID: Runtime version drift: node`. Atlas has Node v26.15.0 / npm 11.21.3 (Homebrew), not the pinned v26.13.0 / 11.20.0, and this slice installs nothing from the network. The DE45b/c/d phases need this acceptance, so none ran. DE45h3 ran the chain on studio with the official Node v26.13.0 on `c85357ce`: DE45b all PASS; finding DE45h3-F1 and a host blocker kept it open ([DE45h3](#de45h3-pinned-reference-chain-and-linux-pty-on-the-integrated-sha)). DE45h4 repaired F1 and ran the three chains on atlas with the same verified Node: every step and all 18 fresh-process attests exit 0, so the chain is **closed** ([DE45h4](#de45h4-repair-of-de45h3-f1-and-the-chains-on-atlas)) |
 | Docs | `just docs-build` | no issues |
 | Host Pythons with the real pinned guest | `PIPY_PI_SOURCE=… UV_OFFLINE=1 uv run --isolated --python <v> pytest -q tests/durable/test_codemode_journal_fixture.py tests/durable/test_codemode_replay_fixture.py` | 53 passed on each of 3.11.15, 3.12.15, 3.13.12, 3.14.10 and 3.15.3 (pin checks included) |
 | PTY (macOS) | `heavy-slot -- uv run pytest -q -n 2 tests/durable/test_tui_process.py tests/durable/test_cli_lifecycle.py tests/durable/test_cli_shared_io.py tests/durable/test_default_entry_point_audit.py` | 45 passed (90 s) |
@@ -2928,8 +2932,9 @@ many live tasks at once (DE45g2).
 5. **The reference chain is not run on another runtime.** The runner's
    strict `RUNTIME` check refuses Node v26.15.0, and relaxing it is not
    allowed. It stays OPEN until the pinned Node is available. DE45h3 ran
-   it with the official tarball on studio; F1 and a host blocker keep it
-   OPEN.
+   it with the official tarball on studio; F1 and a host blocker kept it
+   open. DE45h4 repaired F1 and ran it whole on atlas with the same
+   verified tarball, which closed it.
 6. **The evidence ledger is not edited.** DE45c decision 2 asked DE45h to
    answer the ledger's "native fork accounting" note for P19/P31. That
    ledger section belongs to pinned coverage rows, so the answer lives
@@ -2945,9 +2950,11 @@ many live tasks at once (DE45g2).
 | Overlapping execution of a parallel round's calls | P22 | behaviour | The DE25e slice lands concurrent parallel rounds and P22's round comparison shows overlap |
 | `de28f-publication/memory/16mib` (4 more quiet samples), `de28f-publication/sqlite/16mib` (5), then the D1 retention record; 61 DE45f grid cells | P01, P28, P43 | pending-quiet | Quiet atlas windows (start load ≤ 0.9) measure them; the D1 record follows the two 16 MiB cells |
 | WASI journal deliveries 100/1,000 after a killed real guest (`wasi-journal-reopen/sqlite/100` and `/1000`, cells since [DE45g7](#de45g7-the-wasi-journal-delivery-budget-cells)) | P36, P43 | pending-quiet | Baseline + 5 quiet samples pending: a quiet atlas window measures the baseline on `ae866625`'s `src`, then five quiet candidate samples per cell (the paired repeat if a first set fails) |
-| Full pinned reference chain on the delivered revision | all | evidence | DE45h3 ran it on `c85357ce`: DE45b passes whole; DE45c and DE45d fail only the `env-conformance-suite-v1` phase (host blocker: studio's `fseventsd` at 100% CPU, so three Pi `fs.watch` cases see no event) and DE45d's fresh-process `attest()` of the completed phase (DE45h3-F1). Closes when a slice repairs F1 with the shared lazy-import check and the DE45b/c/d chains then pass whole on the delivered revision, on a host whose Pi `fs.watch` cases pass |
-| Integrated gates | all | evidence | Recorded for `c85357ce` (gate 81: 32200 passed, 29 skipped; docs build clean). F1's repair changes `scripts/`, so the coordinator's gate runs again on the revision that carries it and is recorded here |
+| Integrated gates | all | evidence | Recorded for `c85357ce` (gate 81: 32200 passed, 29 skipped; docs build clean). DE45h4's F1 repair changes `scripts/` and tests, so the coordinator's gate must run on the integrated revision that carries it, and is recorded here |
 
+The full pinned reference chain is no longer listed: DE45h4 repaired
+DE45h3-F1 and the DE45b/c/d chains passed whole on atlas
+([DE45h4](#de45h4-repair-of-de45h3-f1-and-the-chains-on-atlas)).
 A later code change invalidates acceptance until the affected cases and
 the integrated gates pass again. DE45 and P01–P43 are recorded complete
 only after every item above is closed.
@@ -2974,8 +2981,11 @@ round, because neither says the product does something wrong:
 ### DE45h3 — pinned reference chain and Linux PTY on the integrated SHA
 
 **Status: evidence recorded (2026-12-16).** Linux PTY is closed. The
-pinned reference chain ran whole on the integrated SHA and stays OPEN for
-one finding (DE45h3-F1) and one host blocker. No file under `src/` or
+pinned reference chain ran whole on the integrated SHA and stayed open for
+one finding (DE45h3-F1) and one host blocker. Both are closed by
+[DE45h4](#de45h4-repair-of-de45h3-f1-and-the-chains-on-atlas): F1 is
+repaired, and on atlas the chains pass whole, including Pi's `fs.watch`
+cases. No file under `src/` or
 `scripts/` changed, and no check was relaxed; the runner's strict
 `RUNTIME` check passed on the pinned Node.
 
@@ -3008,7 +3018,7 @@ results.
 | DE45c | acceptance, reference, six traces, checkpoint, generation, tool, interrupted, details, headless, reporting, definition publication, env conformance, inventory; `attest()` of the eight phases | 23 of 26 exit 0. The headless, details, reporting and interrupted attests DE45c-R1 recorded pass. **`env-conformance-suite-v1` exits 1** (host blocker below). The checkpoint and generation attests fail with "native producer drift" (F1's pattern; DE45c never attested them in a fresh process) | 229 s |
 | DE45d | acceptance, reference, `env-conformance-v1` trace, completed, reporting, env line scan, env conformance, coding tools, tool search, codemode output, codemode models, telemetry, inventory; `attest()` of completed and reporting | 13 of 15 exit 0. The reporting attest passes. **The completed attest fails (DE45h3-F1)**, and **`env-conformance-suite-v1` exits 1** (host blocker) | 132 s |
 
-**Finding DE45h3-F1 (open, harness; no product behaviour).** The completed
+**Finding DE45h3-F1 (harness; no product behaviour; repaired in [DE45h4](#de45h4-repair-of-de45h3-f1-and-the-chains-on-atlas)).** The completed
 phase (`completed-projection-b-v1`) runs and exits 0, but its
 `attest(output, acceptance)` in a fresh process, which DE45d recorded as
 passing, now fails:
@@ -3030,7 +3040,8 @@ match the current bytes. The checkpoint (7 modules, among them `inbox.py`
 and `fork_context.py`) and generation (`inspection_read.py`) attests fail
 the same way. DE45c recorded neither as a fresh-process attest, so
 neither is part of a recorded chain, but the repair should cover all
-three. As the brief requires, nothing is fixed here.
+three. As the brief requires, nothing is fixed here; DE45h4 repaired
+all four phases that compared for equality (with the tool phase).
 
 **Host blocker: `env-conformance-suite-v1` on studio.** This Pi-side-only
 phase runs Pi's own env conformance suite on the pinned snapshot and
@@ -3107,3 +3118,111 @@ Decisions taken in DE45h3:
 5. **Integrated gates stay OPEN.** Gate 81 is recorded for `c85357ce`. The
    F1 repair changes `scripts/`, so the delivered revision is a later one
    and needs its own gate.
+
+### DE45h4 — repair of DE45h3-F1 and the chains on atlas
+
+**Status: landed on branch evidence (2026-12-16).** DE45h3-F1 is
+repaired, and the DE45b, DE45c and DE45d chains pass whole on atlas on
+the repaired revision, each phase's `attest()` in its own fresh process
+included. The pinned reference chain is closed. The integrated gates stay
+open until the coordinator's gate runs on the integrated revision that
+carries this repair. No file under `src/` changed, and no check was
+relaxed.
+
+**Cause.** The completed run records its loaded `pipy_harness` modules
+after the native run. DE44zl imports
+`src/pipy_harness/native/local_shell_record.py` lazily, so the run records
+187 modules, while a fresh attest process imports only the phase script
+and loads 186. `attest()` demanded that the two maps be equal. The
+checkpoint (7 lazily imported modules, among them `inbox.py` and
+`fork_context.py`) and generation (`inspection_read.py`) phases compared
+the same way. The tool phase has no lazy import today but compared the
+same way too.
+
+**Repair.** The rule of DE45b-F1 and DE45c-R1, as one shared check
+`check_native_modules(recorded, loaded, closure, label)` in
+`scripts/durable_checkpoint_comparison.py`. That script is the root of the
+checkpoint → generation → tool → completed load chain, and the four phases
+call the check at run and in `attest()`:
+
+- each recorded module is a `src/pipy_harness/*.py` module inside the
+  phase closure, with its current bytes;
+- the record holds every module the attesting process loaded, with the
+  same bytes;
+- it may add the modules the run imported lazily. At run, `loaded` is the
+  map taken before the native run.
+
+A module outside the closure, one with changed bytes, a closure file that
+is not a source module, and a loaded module missing from the record still
+fail. There is no allow-list. The lazily imported producer modules are part
+of the attested set, and their bytes are checked like every other module's.
+
+**Regression tests (fail without the repair).**
+
+| Test | Without the repair |
+| --- | --- |
+| `test_completed_comparison::test_fresh_attest_accepts_the_runs_lazy_local_shell_record`: a producer process runs `native()`, a fresh process only imports the script; `local_shell_record.py` is in the first map only. `attest()` itself (the steps before the module check stubbed) passes with the fresh map, and refuses a missing, a drifted and an outside entry | `EvidenceError: Completed native producer drift`, the error of DE45h3-F1 |
+| `test_completed_comparison::test_shared_producer_check_refuses_what_the_run_cannot_have_imported`: every refusal of the shared check, among them a module the attester loaded that the record lacks | the shared check does not exist |
+| `test_checkpoint_comparison` and `test_generation_comparison::test_fresh_attest_accepts_the_runs_lazy_producer_imports`: the same producer/fresh pair, with `inbox.py`/`fork_context.py` and `inspection_read.py` lazy | the shared check does not exist |
+| `test_tool_comparison::test_actual_producer_record_holds_the_fresh_pure_import_native_map` (was `…_have_identical_native_maps`): the shared rule instead of equality, plus a missing entry | the shared check does not exist |
+
+**Chains on atlas.** Host atlas, macOS 27.3 (26C62), arm64 (Apple M5
+Max). `fseventsd` was idle (0.0% CPU) and the load average was below 3.
+Revision: this slice's repair commit on main `6d0ba342` (batch 82, DE45h3
+and DE45g7), clean tree. Node is the official
+`node-v26.13.0-darwin-arm64.tar.gz`, copied from studio's archive. Its
+SHA-256 `d38bd5e5a2ddce6bbb5ce45e46e208337da4d51fffe611e567fd32073d6439f6`
+matches nodejs.org's `SHASUMS256.txt` for v26.13.0. It was extracted into
+the worker folder with its `bin` first on `PATH`: `node --version`
+v26.13.0, `npm --version` 11.20.0. Pin `f9a26365`. Each acceptance ran
+`npm ci --ignore-scripts` from the pinned lockfile into an empty private
+npm cache (286 packages). The DE45b, DE45c and DE45d recipes of
+[durable-reference.md](../durable-reference.md#de45b-audit-receipt) ran
+as written, each under its own fresh parent from
+`mktemp -d /tmp/pipy-de45<x>.XXXXXX`, resolved with `pwd -P`. Every phase
+that has an `attest()` was then attested in its own fresh Python process
+(13:43–13:51 UTC, through `heavy-slot`).
+
+| Chain | Steps | Result | Time |
+| --- | --- | --- | --- |
+| DE45b | acceptance, reference, 2 traces, storage, memory (+compare), guard (+compare), commit (+compare), SQLite, documents, session checkpoints, the seven task phases, `storage-jsonl-v1`, inventory; 8 attests | **31 of 31 exit 0**; `TRACE EQUAL`; inventory `documents: OK`, `pin f9a263655681: OK` | 229 s |
+| DE45c | acceptance, reference, 6 traces, checkpoint, generation, tool, interrupted, details, headless, reporting, definition publication, env conformance, inventory; 8 attests | **26 of 26 exit 0**. The checkpoint and generation attests that failed in DE45h3 pass. `env-conformance-suite-v1`: `equal: true` in 5 s | 162 s |
+| DE45d | acceptance, reference, `env-conformance-v1` trace, completed, reporting, env line scan, env conformance, coding tools, tool search, codemode output, codemode models, telemetry, inventory; attests of completed and reporting | **15 of 15 exit 0**. **The completed attest passes** (DE45h3-F1 closed). `env-conformance-suite-v1`: `equal: true` | 68 s |
+
+No step wrote to stderr. Pi's `fs.watch` cases pass on atlas. This
+confirms that the DE45h3 failures were studio's saturated `fseventsd`,
+not a pipy behaviour.
+
+**Fixture and manifests.** `de45h-reconciliation-v1.json` drops the
+`reference-chain` open item. Its `integrated-gates` item now names the
+revision that carries this repair. Its SHA-256 is now
+`518f320c513d610909cc864b5ba76c762a3dbc4340365635f8b87afcdb700e71`.
+`coverage.json` is unchanged, so every P row and DE45 stay `OPEN`. The
+manifests whose closures hold the four phase scripts, their tests,
+`CHANGELOG.md` or the changed docs were rehashed. No receipt changed: the
+DE45b–d receipts pin the revisions their phases ran on, and those runs
+stay valid.
+
+Decisions taken in DE45h4:
+
+1. **The shared check lives in the checkpoint script.** That script is the
+   root of the four phases, as `durable_headless_comparison.py` is for
+   DE45c-R1. The DE45b task-runtime check stays separate (DE45c-R1
+   decision 2), so the DE45b task-runtime manifest and receipt keep their
+   phase script.
+2. **The tool phase is repaired too.** It has no lazy import today, but
+   it compared for equality. The next lazy import would have broken its
+   attest the same way.
+3. **Each phase passes its own `require`.** Each phase script loads its
+   parents as separate module instances. An error raised with the
+   checkpoint's `EvidenceError` would escape the completed phase's
+   `main()`, which catches only its own, and end with a traceback
+   instead of exit 2. The tests assert the phase's own class.
+4. **The chain ran on atlas.** The verified tarball was copied from
+   studio, and atlas's `fseventsd` was idle. The recipes were not
+   changed.
+
+**Review.** Codex `gpt-6.2-sol`, effort high, round 1 against base
+`6d0ba342`: **ISSUES**, one Warning and no behaviour finding. The plan
+and the status table still named DE45h3-F1 as an open blocker. That is
+the record update of this slice, made without another round.

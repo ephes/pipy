@@ -8,6 +8,19 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- DE45h4 repairs finding DE45h3-F1. The completed phase's fresh-process
+  `attest()` refused a valid run with "native producer drift": the run
+  records `local_shell_record`, which DE44zl imports lazily, and a fresh
+  attesting process never loads it. The checkpoint, generation, tool and
+  completed phases now share one check at run and in `attest()`. Every
+  recorded module must be a `pipy_harness` source module inside the phase
+  closure with its current bytes. The record must hold every module the
+  attesting process loaded and may add the run's lazy imports. A refusal
+  still exits 2. With the verified official Node v26.13.0, the DE45b, DE45c
+  and DE45d chains then passed whole on atlas, with every fresh-process
+  attest and Pi's `fs.watch` conformance cases. That closes the pinned
+  reference chain. The integrated gates must run again on the revision
+  that carries the repair.
 - DE45h3 records the pinned reference chain and Linux PTY evidence on
   the integrated main `c85357ce`. Linux PTY is closed: the four PTY
   modules pass in a Linux container (45 passed, 0 skipped; `python:3.14`
