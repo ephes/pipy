@@ -209,7 +209,11 @@ negative exit1; malformed bodies separately require exit2. Raw schema-valid
 faulted tasks and doubled committed aggregate usage without changing settlement
 keys must fail the actual completed/usage predicates. Postexecution attestation
 runs in a separate fresh Python process and binds source, modules, artifacts,
-inputs, actual process receipts and both raw/common numeric profiles. Final
+inputs, actual process receipts and both raw/common numeric profiles. The
+recorded native modules must hold every module the attesting process loaded
+and may add the run's lazy imports, each inside the closure with its current
+bytes (DE45h4, the shared check of the checkpoint, generation and tool
+phases). Final
 independent review, full/platform/docs checks and two fresh cumulative18-phase
 chains still gate delivery. Full Durable feature completion is later work.
 

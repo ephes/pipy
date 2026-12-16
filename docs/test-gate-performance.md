@@ -142,7 +142,7 @@ Total setup + call + teardown seconds, ranked by baseline 1.
 | `tests/durable/test_sqlite_comparison.py::test_real_native_cursor_loss_is_causal_mismatch_with_bound_report` | 9.415 | 7.428 |
 | `tests/durable/test_details_comparison.py::test_actual_cli_next_history_reopen_and_absent_null` | 9.175 | 9.789 |
 | `tests/test_parity_probe_trust.py::test_legacy_parity_score_opts_into_trusted_workspace_fixtures` | 8.915 | 9.667 |
-| `tests/durable/test_tool_comparison.py::test_actual_producer_and_fresh_pure_import_have_identical_native_maps` | 8.677 | 12.227 |
+| `tests/durable/test_tool_comparison.py::test_actual_producer_record_holds_the_fresh_pure_import_native_map` | 8.677 | 12.227 |
 | `tests/durable/test_draft_tracker_comparison.py::test_private_source_mutants_defeated_by_designated_tests[if _equal(before, after):-if False:-test_restore_cancels_but_structural_identity_survives]` | 8.141 | 8.113 |
 | `tests/durable/test_tool_reporting_presence.py::test_public_retained_presence_ack_saved_request_and_auth_free_cli[deep1500]` | 8.128 | 7.995 |
 | `tests/test_parity_lessons.py::test_real_repo_ledger_is_valid` | 8.038 | 9.466 |

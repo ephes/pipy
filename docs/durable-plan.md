@@ -338,6 +338,12 @@ DE45b passes whole. The chain stays open for DE45h3-F1, the completed
 phase's fresh-process attest after DE44zl's lazy imports, and for a
 studio `fseventsd` blocker in Pi's own watch cases.
 [DE45h3](specs/2026-12-09-durable-de45-slices.md#de45h3-pinned-reference-chain-and-linux-pty-on-the-integrated-sha)
+DE45h4 repaired DE45h3-F1: the checkpoint, generation, tool and completed
+attests share the lazy-import check of DE45b-F1/DE45c-R1. The DE45b/c/d
+chains then passed whole on atlas (Pi's watch cases included), which
+closes the pinned reference chain. The integrated gates must run again on
+the revision that carries the repair.
+[DE45h4](specs/2026-12-09-durable-de45-slices.md#de45h4-repair-of-de45h3-f1-and-the-chains-on-atlas)
 DE45g7 added the WASI journal-delivery budget cells (100 and 1,000
 deliveries after SIGKILL of the real pinned guest) as relative cells of
 the fanout row; both are pending-quiet until a night run on atlas takes
