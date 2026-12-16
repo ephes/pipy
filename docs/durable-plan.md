@@ -332,6 +332,12 @@ rounds (DE25e), the 16 MiB cells and the D1 record, the WASI
 journal-delivery cell, the pinned reference chain, Linux PTY and the
 integrated gates stay open.
 [Final record](specs/2026-12-09-durable-de45-slices.md#de45h-status-and-final-record-2026-12-16)
+DE45h3 closed Linux PTY (45 passed in a Linux container) and ran the
+pinned reference chain on `c85357ce` with the official Node 26.13.0.
+DE45b passes whole. The chain stays open for DE45h3-F1, the completed
+phase's fresh-process attest after DE44zl's lazy imports, and for a
+studio `fseventsd` blocker in Pi's own watch cases.
+[DE45h3](specs/2026-12-09-durable-de45-slices.md#de45h3-pinned-reference-chain-and-linux-pty-on-the-integrated-sha)
 DE42 has started: `pipy durable tui` drives one store from the ordinary
 terminal UI, painting committed facts through the existing reducer and
 renderer. Killing it during a tool call and reopening shows one result on
