@@ -325,6 +325,13 @@ DE45q2 measured DE45g5's build on atlas: the 32-task reopen passes
 publication cells stay pending-quiet (atlas rebooted and stayed loaded),
 four more DE45f cells change nothing, and D1 is retained once they pass.
 [Quiet window after DE45g5](specs/2026-12-09-durable-de45-slices.md#de45q2-quiet-window-measurements-after-de45g5)
+DE45h reconciled the audit: every P ID once, every in-scope bridge row
+evidenced, P16/P24/P26's evidence gaps closed and the post-abort-write
+control repaired. DE45 is not complete: the live path, P22's overlapping
+rounds (DE25e), the 16 MiB cells and the D1 record, the WASI
+journal-delivery cell, the pinned reference chain, Linux PTY and the
+integrated gates stay open.
+[Final record](specs/2026-12-09-durable-de45-slices.md#de45h-status-and-final-record-2026-12-16)
 DE42 has started: `pipy durable tui` drives one store from the ordinary
 terminal UI, painting committed facts through the existing reducer and
 renderer. Killing it during a tool call and reopening shows one result on

@@ -77,7 +77,7 @@ the actual DE44 candidate. Earlier green opt-in runs are baselines.
 | DE45g5 | DE45g-F5 and the `de28f-publication/memory/16mib` drift, by deterministic counts against the DE45a2 baseline build (P43). **Landed on branch evidence**: the candidate does less work than the baseline on F5's path; the open's second scan of both tables is removed (half the open's calls); DE45q2 measured the repaired build on atlas: `fanout-reopen/sqlite/32` passes (1.07x), F5 closed; the Memory 16 MiB cell stays `pending-quiet` ([receipt](#de45g5-reopen-repair-of-de45g-f5-and-the-16-mib-drift)). | DE45g2, DE45q, the DE45a2 baseline build. |
 | DE45g6 | DE45g-F6: the 65,536-character value cap of a tool's result against Pi (P43). **Landed**: Pi has no such cap (its durable harness bounds the output with the tool's limits); the cap is gone from `ToolExecutionResult` and `AgentToolResultMessage`, a larger result completes on both paths with the whole result stored and the bound projection, F6 closed ([receipt](#de45g6-the-tool-result-value-cap-f6)). | DE45g4, DE13b, DE24e2. |
 | DE45q2 | Quiet-window measurements on atlas of DE45g5's build with the existing drivers: F5's cell, the two 16 MiB publication cells, DE45f grid cells. **Landed** (2026-12-15/16): F5 closed (21.0 ms against 19.6 ms, 1.07x); the 16 MiB cells stay `pending-quiet` (one quiet Memory sample, atlas rebooted and stayed loaded); four more DE45f cells measured, D1 still retained once the 16 MiB cells pass ([receipt](#de45q2-quiet-window-measurements-after-de45g5)). | DE45q, DE45g5, a quiet atlas. |
-| DE45h | Reconcile every row against receipts and the bridge. Record local full gates, final independent Opus review, tested revision and coordinator confirmation of the delivered main ref. | b–g, including any D1/other corrective slice and reruns, on one delivered revision. |
+| DE45h | Reconcile every row against receipts and the bridge. Record local full gates, final independent Opus review, tested revision and coordinator confirmation of the delivered main ref. **Reconciled (2026-12-16), not complete**: all 43 P IDs once, every in-scope bridge row evidenced, P16/P24/P26's DE45h gaps closed, the post-abort-write control repaired (DE45h-F1); open: the live path, P22 (DE25e), the 16 MiB cells and D1 record, the journal-delivery cell, the pinned reference chain (no Node 26.13.0 on atlas), Linux PTY and the integrated gates ([record](#de45h-status-and-final-record-2026-12-16)). | b–g, including any D1/other corrective slice and reruns, on one delivered revision. |
 
 ## Capability checklist
 
@@ -2600,3 +2600,169 @@ Opus verdict. The coordinator confirms the delivered ref against that SHA
 and records the integration gates locally. A subsequent code change
 invalidates final acceptance until the affected cases and integrated gates
 pass again. Only then record DE45 and P01–P43 complete.
+
+### DE45h status and final record (2026-12-16)
+
+**Status: reconciled on branch evidence; DE45 and P01–P43 are not
+complete.** Every P ID is reconciled once and every in-scope bridge row is
+evidenced. The three gaps DE45c left to DE45h are closed. A required
+negative control that could not see its mutation was repaired (DE45h-F1).
+What stays OPEN, and what closes it, is listed
+[below](#what-stays-open). `coverage.json` is unchanged: every P row and
+DE45 stay `OPEN`, and the reconciliation test refuses `LANDED` for any of
+them while an open item remains.
+
+**Tested revision.** Base `60f85073` (main, batch 80 with the DE45q2
+results). This slice adds tests, one fixture and docs; no file under `src/`
+changed. So the tested `src` tree is `04406ba6`, the tree of DE45q2's
+measured build `b2e56443`. This record does not pin a branch commit,
+because the coordinator cherry-picks. The coordinator records here the
+integrated main SHA and the results of its atlas batch gate on that SHA
+(full native suite, architecture guards, docs and public compatibility
+gates): **integrated SHA and gate results pending (coordinator)**.
+Pin: `@earendil-works/pi-durable` 1.5.0, commit
+`f9a26365568127461c47a07a37dcb42c140a3ac5`, tree
+`b7734e15f2c1a10846284f77034a2214746a4da6`; Node 26.13.0 / npm 11.20.0
+(the reference runner's `RUNTIME`).
+
+**Manifests and receipts (SHA-256 on the tested tree).** No hash-pinned
+manifest changed (`rehash.py`: nothing to update).
+
+| File | SHA-256 |
+| --- | --- |
+| `tests/fixtures/durable/de45h-reconciliation-v1.json` | `47f58152e6d6717d956596b985c382a6522e35920b1dc4b642c38c70d522ece9` |
+| `tests/fixtures/durable/de45b-receipt-v1.json` | `f3cb87fd191dc38852c8a3230a08305e83b672c6977d051c1102bafe867adb64` |
+| `tests/fixtures/durable/de45c-receipt-v1.json` | `8ce74a0563831c91366d83870f46256c632ed40a20b558a7250b2cc4dd0b9c0a` |
+| `tests/fixtures/durable/de45d-receipt-v1.json` | `e3b664a1af31b4a6cf6b607f8b2bccde0aadc2479f54afd7c3166844719ceba3` |
+| `tests/fixtures/durable/budget-acceptance-v1.json` (DE45g) | `dbf8f91250325bc8d586d8a473bc48ce16eab0277711fd51634b9a9b3c3f78c9` |
+| `tests/fixtures/durable/group-commit-d1-v1.json` (DE45f) | `f916bcf9d37c3dd3f28dca747b5ca5a5207f687fdfeab289692e6b53da58f282` |
+| `tests/fixtures/durable/parity-inventory-v1.json` (DE45a) | `272323825c951b4a551da06bb3d7b69d1aa7bcfecfcb958e23b6a4d6859204de` |
+| `tests/fixtures/durable/coverage.json` | `9f9b6c154d4ae001baf33b8fd4a39cdc11cbd07d0e73f8afbf0bc3e8ed07f7cd` |
+
+**Reconciliation.** `tests/fixtures/durable/de45h-reconciliation-v1.json`
+holds the rows that have no receipt of their own: P41 and P42 (DE45e) and
+P43 (DE45f/g). It also holds the DE45h closures, the resolution of every
+deferred budget cell and every DE45a2 pending item, the index of required
+negative controls and the open items. `tests/durable/test_de45h_reconciliation.py`
+enforces the following ([reproduction](../durable-reference.md#de45h-reconciliation-and-final-record)):
+
+| Check | Result |
+| --- | --- |
+| P IDs | 43 rows, each exactly once (DE45b 14, DE45c 16, DE45d 10, DE45e 2, DE45g 1), equal to the worksheet, the plan matrix and `coverage.json`, each in the slice the worksheet assigns |
+| Bridge | Every included U row is named by a row it belongs to. U56 (read-only access, DE43) by P41 and P42; U18/U19 by P29 and P43. No row names an excluded U row or one that is not its own. The seven X rows stay excluded with their DE45a reasons |
+| Differences | Each one names an existing source, a reason and an owner. DE45b's three pinned divergence files match their SHA-256 and give a reason for every item |
+| Gaps | Each receipt gap is closed by a DE45h closure that names existing tests, or is carried by an open item of the same kind |
+| Deferred cells | DE03d1 and DE27f budgets passed (DE45g). U58 progress: SQLite passes, Memory fails by F4's accepted envelope (DE45g4). The DE28f 4 MiB cells passed, and the 16 MiB cells and the D1 retention are open. P36's journal-delivery cell is open |
+| DE45a2 pending | `fanout-reopen-wasi/journal-deliveries` is open. DE38: no cell is due, because the preregistered P43 workloads have no DE38 row and DE45d audits P39's model children. DE44h is resolved: the switch landed, DE45e audited P41/P42 under it, and the frozen baseline file names no cell for it |
+| Negative controls | Each of the four required mutations has existing control tests whose module applies the mutation. Lost field: DE45b `lost-field`, DE45c `lost field` (also in every reading), DE45e2 `lost partial`. Repeated effect: DE45b `repeated-effect`, DE45c `repeated effect`, DE45e2 `second request`. Post-abort write: the four new DE45e2 abort-mark controls, plus DE45c `write after the cut`. Stale head: DE45b `stale-head`, DE45c `stale head`, DE45e2 `stale task head`. Each control test asserts that the unmutated reading passes and every mutated one fails |
+
+Mutating the fixture makes the test fail: dropping a row, the U56 names, a
+closure, a control's key or an open item each fails it.
+
+**Closures of the DE45h-owned gaps.**
+
+| Row | Gap | Decision and evidence |
+| --- | --- | --- |
+| P16 | Pi's provider-session and system-order cache e2e cases | Both pinned cases are live-only (`skipIf` without credentials). Their offline observations are already ported: `test_de44g_live_receipt::test_cache_and_session_identity_on_the_wire` (one session key on every turn and in the session header, kept across processes, new per child) and `test_context_derivation::test_a_system_message_that_only_user_messages_precede_leads` (#10542: the system message leads). The cache-hit ratios need credentials and join the row's `pending-live` gap. |
+| P24 | Model selection through a changed registration | Pi's `resolveAgent` takes the model only from the stored `pi.agent` (`harness/agent.ts`); a registration never selects one. New: `test_registry_agent_reopen::test_model_selection_follows_the_stored_agent_through_registry_changes` installs, replaces, uninstalls and reinstalls extensions, with a model written, changed and cleared between those steps. It reads both agents from a fresh Session on Memory and SQLite: the model follows the store and the tools follow the registry. |
+| P26 | In-flight generation handover | Pi (`examples/09-registry-reload.ts`): a phase that already started keeps its snapshot, and the next phase uses the new code. New: `test_agent_generation::test_a_reload_during_a_request_hands_over_at_the_next_request` reloads the registry while the first request is in flight. That request keeps the old tools and sections, its tool call runs once, and the request after the tool round offers the replacement's (Memory and SQLite). Installing the replacement before the run makes it fail. |
+
+**Finding DE45h-F1 (repaired here).** The abort-mark cut of DE45e2
+compared the writer's final projection with the reader's, but did not
+compare it with the state the mark allows. A write batch, a task write or
+a run entry after the mark therefore passed the comparison whenever every
+reading after the cut agreed on it. Only a work phase was seen, through
+the dispatch count. The new control
+`test_de45e2_progress_cuts::test_a_post_abort_write_fails_the_comparison`
+failed on the unrepaired check (`write batch after the mark passed the
+comparison`). The point now also checks the writer's final projection:
+
+- before the mark's COMMIT, no batch was written and the tasks are the
+  reopened ones;
+- after it, exactly six one-write batches ran, a running record and an
+  aborted record for leaf, child and parent;
+- every other field of the tasks is the reopened one, the unregistered
+  task is untouched, and no conversation has an entry.
+
+All four mutations now fail the comparison, and every DE45e2 case passes.
+This is a test fix only; no product behaviour was involved.
+
+**Commands and platforms.** Atlas: macOS 27.3, arm64 (M5 Max), on the
+tested tree.
+
+| Step | Command | Result |
+| --- | --- | --- |
+| Inventory against the pin | `uv run python scripts/durable_parity_inventory.py check --pi-source /Users/jochen/src/pi-mono` | `documents: OK`, `pin f9a263655681: OK` (exit 0) |
+| Pinned reference chain | `uv run python scripts/durable_pi_comparison.py acceptance --pi-source /Users/jochen/src/pi-mono --output <fresh private root>/runs/parent` | exit 2, `REFERENCE EVIDENCE INVALID: Runtime version drift: node`. Atlas has Node v26.15.0 / npm 11.21.3 (Homebrew), not the pinned v26.13.0 / 11.20.0, and this slice installs nothing from the network. The DE45b/c/d phases need this acceptance, so none ran: **OPEN** |
+| Docs | `just docs-build` | no issues |
+| Host Pythons with the real pinned guest | `PIPY_PI_SOURCE=… UV_OFFLINE=1 uv run --isolated --python <v> pytest -q tests/durable/test_codemode_journal_fixture.py tests/durable/test_codemode_replay_fixture.py` | 53 passed on each of 3.11.15, 3.12.15, 3.13.12, 3.14.10 and 3.15.3 (pin checks included) |
+| PTY (macOS) | `heavy-slot -- uv run pytest -q -n 2 tests/durable/test_tui_process.py tests/durable/test_cli_lifecycle.py tests/durable/test_cli_shared_io.py tests/durable/test_default_entry_point_audit.py` | 45 passed (90 s) |
+| PTY (Linux) | none | **OPEN**: no Linux host is documented. GitHub Actions run manually only, and the last CI run on main is from 2026-11-12. Scoped platform decision: the DE42 follow-ups make Linux PTY runs the coordinator's gate. The portable counterpart is the line-mode, `-p`, `--mode json` and `--mode rpc` rows of DE45e's SIGKILL table and the four PTY modules above, both run on macOS |
+| Affected tests and guards | the four changed or new test modules, the DE45b/c/d receipt tests, `test_parity_inventory`, `test_pi_comparison_coverage`, the architecture, god-file, extension-generation and details guards (`-n 2`) | 834 passed |
+
+**Timing tables (carried, not re-measured).** DE45g relative cells on
+atlas ([DE45q](#de45q-quiet-window-measurements-on-atlas),
+[DE45q2](#de45q2-quiet-window-measurements-after-de45g5)): the receipt
+counts 35 passed, 1 failed (`progress-linearity/memory`, F4's accepted
+limit) and 2 `pending-quiet`.
+
+| Cell (atlas) | Baseline | Candidate | Ratio (limit 1.25) | State |
+| --- | --- | --- | --- | --- |
+| `fanout-reopen/sqlite/32` (p95, five quiet samples) | 19.6 ms | 21.0 ms (`b2e56443`) | 1.07 | passed, F5 closed |
+| `de28f-publication/memory/16mib` (commit p95) | 3.90 ms | 5.84 ms, 1 quiet sample of 5 | 1.50 (one sample) | `pending-quiet` |
+| `de28f-publication/sqlite/16mib` | baseline (DE45q) | 0 quiet samples of 5 | — | `pending-quiet` |
+
+DE45f (D1): the decisive cells give a median gain of 8.1% (one tool) and
+6.4% (three tools), with no qualifying pair. pipy waits on the storage
+line for 0.06% and 0.03% of run time. 19 of 80 grid cells are measured
+and none qualifies; 61 are `pending-quiet`.
+
+**D1 decision: `retain-d1-if-budgets-pass`.** D1 is not replaced. It is
+recorded as retained once the two 16 MiB cells pass. Accepted envelope
+and deviations carried as declared differences of P43: F4's per-partial
+document term, the extension, MCP, `tool_search` and codemode producers'
+own 64 KiB text bounds (DE45g6), and the superlinear remainder of ending
+many live tasks at once (DE45g2).
+
+**Decisions taken in DE45h.**
+
+1. **The reconciliation is a fixture plus a test**, as the DE45b–d
+   receipts are. The rows that have receipts are not copied, so a later
+   receipt change is reconciled without editing two files.
+2. **P16's e2e cases are live evidence.** Their offline parts already
+   have native tests, so the evidence gap closes. Their cache-hit ratios
+   join the live path, which needs credentials.
+3. **P24's "model selection" is the stored agent's model.** A Pi
+   registration has no model field, so the observable is that registry
+   changes never move the model.
+4. **The journal-delivery budget cell is an open evidence item (DE45g7).**
+   DE45a2 listed it as pending with owner DE45g, but no driver cell or
+   baseline was ever added. Without it, P36's deferred cell and P43 cannot
+   pass.
+5. **The reference chain is not run on another runtime.** The runner's
+   strict `RUNTIME` check refuses Node v26.15.0, and relaxing it is not
+   allowed. It stays OPEN until the pinned Node is available.
+6. **The evidence ledger is not edited.** DE45c decision 2 asked DE45h to
+   answer the ledger's "native fork accounting" note for P19/P31. That
+   ledger section belongs to pinned coverage rows, so the answer lives
+   here instead: `test_de45c_fork_usage` replays Pi's `fork-usage`
+   observations (empty fork buckets, separate totals) on Memory, SQLite
+   and reopened SQLite, and DE45c-R2/R5 settle tool usage.
+
+#### What stays OPEN
+
+| Item | Rows | Kind | Closes by |
+| --- | --- | --- | --- |
+| One supported live path (start, stream, kill, reopen, tool, retry, cancel) and the two live cache e2e hit ratios | P16, P17 | pending-live | The owner runs it with provider credentials on the delivered revision and records it |
+| Overlapping execution of a parallel round's calls | P22 | behaviour | The DE25e slice lands concurrent parallel rounds and P22's round comparison shows overlap |
+| `de28f-publication/memory/16mib` (4 more quiet samples), `de28f-publication/sqlite/16mib` (5), then the D1 retention record; 61 DE45f grid cells | P01, P28, P43 | pending-quiet | Quiet atlas windows (start load ≤ 0.9) measure them; the D1 record follows the two 16 MiB cells |
+| WASI journal deliveries 100/1,000 after a killed real guest | P36, P43 | evidence | A DE45g7 slice adds the cell to `durable_budget_acceptance.py`, takes its baseline on `ae866625`, then five quiet samples |
+| Full pinned reference chain on the delivered revision | all | evidence | Rerun DE45b/c/d's recorded chains with the official Node v26.13.0 first on `PATH` and registry access, in fresh private roots, on the integrated SHA |
+| Linux PTY evidence | P41 | evidence | The coordinator's Linux gate, or a documented Linux host, runs the PTY modules above on the integrated SHA |
+| Integrated gates | all | evidence | The coordinator's atlas batch gate on the integrated SHA, recorded above |
+
+A later code change invalidates acceptance until the affected cases and
+the integrated gates pass again. DE45 and P01–P43 are recorded complete
+only after every item above is closed.
+
+**Independent verdict.** Pending: one fresh-context `claude-opus-5-5` (high) review of the whole DE45 delivery.
