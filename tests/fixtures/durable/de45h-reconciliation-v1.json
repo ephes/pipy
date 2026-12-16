@@ -1,0 +1,385 @@
+{
+  "schema_version": 1,
+  "slice": "DE45h",
+  "pin": {
+    "package": {
+      "name": "@earendil-works/pi-durable",
+      "version": "1.5.0"
+    },
+    "commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
+    "tree": "b7734e15f2c1a10846284f77034a2214746a4da6"
+  },
+  "receipts": [
+    {
+      "slice": "DE45b",
+      "path": "tests/fixtures/durable/de45b-receipt-v1.json"
+    },
+    {
+      "slice": "DE45c",
+      "path": "tests/fixtures/durable/de45c-receipt-v1.json"
+    },
+    {
+      "slice": "DE45d",
+      "path": "tests/fixtures/durable/de45d-receipt-v1.json"
+    }
+  ],
+  "rows": [
+    {
+      "id": "P41",
+      "slice": "DE45e",
+      "verdict": "holds-with-declared-differences",
+      "record": "docs/specs/2026-12-09-durable-de45-slices.md#de45e-ordinary-entry-points-under-the-released-default",
+      "tests": [
+        "test_default_entry_point_audit::test_each_entry_point_killed_mid_run_resumes_once_on_the_next_writer",
+        "test_default_entry_point_audit::test_no_session_runs_on_memory_on_every_entry_point",
+        "test_default_entry_point_audit::test_print_and_json_output_match_the_legacy_route",
+        "test_durable_viewer_modes::test_viewer_rpc_beside_a_live_writer_process_writes_its_later_events"
+      ],
+      "bridge": [
+        "U56"
+      ],
+      "differences": [
+        {
+          "source": "docs/specs/2026-12-09-durable-de45-slices.md",
+          "reason": "The legacy run's system message_start/message_end pair is absent on the durable route (no system message events)",
+          "owner": "DE44e (limit 5)"
+        },
+        {
+          "source": "docs/specs/2026-12-09-durable-de45-slices.md",
+          "reason": "A new SDK session without a tree is Memory under the default, so the SDK's SIGKILL row runs on an existing store",
+          "owner": "DE44c"
+        }
+      ],
+      "gaps": []
+    },
+    {
+      "id": "P42",
+      "slice": "DE45e",
+      "verdict": "holds",
+      "record": "docs/specs/2026-12-09-durable-de45-slices.md#de45e-ordinary-entry-points-under-the-released-default",
+      "tests": [
+        "test_legacy_activation::test_damaged_route_refuses_every_writer",
+        "test_legacy_reverse_export::test_races_and_process_death_at_every_export_cut",
+        "test_durable_viewer_modes::test_viewer_rpc_refuses_writes_with_read_only_and_writes_nothing",
+        "test_default_entry_point_audit::test_switch_zero_creates_legacy_trees_and_still_opens_stores_durably",
+        "test_default_entry_point_audit::test_a_backup_of_a_closed_store_restores_its_history"
+      ],
+      "bridge": [
+        "U56"
+      ],
+      "differences": [],
+      "gaps": []
+    },
+    {
+      "id": "P43",
+      "slice": "DE45g",
+      "verdict": "open",
+      "record": "docs/specs/2026-12-09-durable-de45-slices.md#de45g-budgets-and-acceptance",
+      "tests": [
+        "test_budget_acceptance::test_the_recorded_receipt_is_the_aggregate_of_the_recorded_samples",
+        "test_budget_acceptance::test_the_receipt_has_one_row_per_workload_and_every_cell",
+        "test_group_commit_probe::test_the_recorded_result_is_the_aggregate_of_the_recorded_samples",
+        "test_parity_inventory::test_committed_worksheet_is_exact_over_p_and_u_ids",
+        "test_de45h_reconciliation::test_every_p_id_is_reconciled_exactly_once"
+      ],
+      "bridge": [
+        "U18",
+        "U19"
+      ],
+      "differences": [
+        {
+          "source": "docs/specs/2026-12-09-durable-de45-slices.md",
+          "reason": "DE45g-F4: SQLite generation partials keep a shared per-partial document term; accepted as a documented service envelope (progress-linearity/memory stays failed by that limit)",
+          "owner": "DE45g4"
+        },
+        {
+          "source": "docs/specs/2026-12-09-durable-de45-slices.md",
+          "reason": "Extension, MCP, tool_search and codemode producers keep their own 64 KiB text bounds (ToolExecutionResult.PRODUCER_TEXT_BOUND); Pi bounds through each tool's limits",
+          "owner": "DE45g6"
+        },
+        {
+          "source": "docs/specs/2026-12-09-durable-de45-slices.md",
+          "reason": "Ending many live tasks at once stays superlinear in the live tasks (measured remainder)",
+          "owner": "DE45g2"
+        }
+      ],
+      "gaps": [
+        {
+          "item": "de28f-publication/memory/16mib: four more quiet samples on atlas (one of five so far), then the paired repeat if the first set fails",
+          "kind": "pending-quiet",
+          "owner": "coordinator, quiet atlas window (DE45q3)"
+        },
+        {
+          "item": "de28f-publication/sqlite/16mib: five quiet samples on atlas (none so far)",
+          "kind": "pending-quiet",
+          "owner": "coordinator, quiet atlas window (DE45q3)"
+        },
+        {
+          "item": "fanout-reopen-wasi/journal-deliveries: 100 and 1,000 journal deliveries after a killed real guest have no driver cell and no baseline (DE45a2 pending, owner DE45g; P36's deferred cell)",
+          "kind": "evidence",
+          "owner": "DE45g7 (driver cell and baseline on ae866625, then quiet samples)"
+        },
+        {
+          "item": "D1 retention record (retain-d1-if-budgets-pass turns into retained once the two 16 MiB cells pass)",
+          "kind": "pending-quiet",
+          "owner": "coordinator, after the 16 MiB cells"
+        },
+        {
+          "item": "61 of 80 DE45f grid cells pending-quiet (none can change the D1 decision; the decisive cells are measured)",
+          "kind": "pending-quiet",
+          "owner": "coordinator, quiet atlas windows of hours"
+        }
+      ]
+    }
+  ],
+  "deferred": [
+    {
+      "row": "P01",
+      "item": "D1 group-commit measurement and retain/replace decision (U13)",
+      "resolution": "open",
+      "open": "P43"
+    },
+    {
+      "row": "P02",
+      "item": "DE03d1 workload budgets",
+      "resolution": "passed",
+      "cells": [
+        "de03d1/sqlite"
+      ]
+    },
+    {
+      "row": "P05",
+      "item": "DE27f history/cache budgets",
+      "resolution": "passed",
+      "cells": [
+        "de27f-reads/memory",
+        "de27f-reads/sqlite",
+        "de27f-retention/memory",
+        "de27f-retention/sqlite"
+      ]
+    },
+    {
+      "row": "P27",
+      "item": "U58 cost: encoded delta bytes and producer CPU scale linearly for doubled chunks (progress and output budget row)",
+      "resolution": "accepted-limit",
+      "cells": [
+        "progress-linearity/memory",
+        "progress-linearity/sqlite"
+      ],
+      "note": "SQLite passes; Memory fails by DE45g-F4's accepted envelope (DE45g4)"
+    },
+    {
+      "row": "P28",
+      "item": "DE28f publication cells at 4 and 16 MiB (pending-quiet baselines)",
+      "resolution": "open",
+      "open": "P43",
+      "cells": [
+        "de28f-publication/memory/4mib",
+        "de28f-publication/sqlite/4mib",
+        "de28f-publication/memory/16mib",
+        "de28f-publication/sqlite/16mib"
+      ]
+    },
+    {
+      "row": "P36",
+      "item": "100 and 1,000 journal deliveries after a killed real guest (fanout row)",
+      "resolution": "open",
+      "open": "P43"
+    }
+  ],
+  "baseline_pending": [
+    {
+      "id": "fanout-reopen-wasi/journal-deliveries",
+      "resolution": "open",
+      "open": "P43"
+    },
+    {
+      "id": "DE38",
+      "resolution": "no cell due",
+      "note": "The preregistered P43 workloads have no DE38 row; P39's model children are audited by DE45d (test_codemode_models_comparison, test_de38b5_model_children), so no relative cell and no baseline is due"
+    },
+    {
+      "id": "DE44h",
+      "resolution": "resolved",
+      "note": "The default switch landed (DE44h) and DE45e audited P41/P42 under it; the baseline file's text is frozen DE45a2 evidence and names no cell"
+    }
+  ],
+  "closures": [
+    {
+      "row": "P16",
+      "gap": "Pi's provider-session and system-order cache e2e cases",
+      "decision": "Both pinned cases are live-only (skipIf without credentials). Their offline observations are ported: one provider session identity on every turn and in the session header, kept across processes and new per child; the system message leads with the initial tools fixed. The cache-hit ratios need live credentials and join the row's pending-live gap.",
+      "tests": [
+        "test_de44g_live_receipt::test_cache_and_session_identity_on_the_wire",
+        "test_context_derivation::test_a_system_message_that_only_user_messages_precede_leads"
+      ],
+      "remaining": "pending-live"
+    },
+    {
+      "row": "P24",
+      "gap": "model selection through a changed registration",
+      "decision": "Pi's resolveAgent takes the model only from the stored pi.agent; a registration never selects one. The new test reads both agents from a fresh Session after install, replace, uninstall and reinstall, with a model written, changed and cleared between them, on Memory and SQLite.",
+      "tests": [
+        "test_registry_agent_reopen::test_model_selection_follows_the_stored_agent_through_registry_changes",
+        "test_agent_generation::test_a_configured_model_other_than_the_generations_faults_first"
+      ],
+      "remaining": null
+    },
+    {
+      "row": "P26",
+      "gap": "in-flight generation handover",
+      "decision": "Pi: a phase that already started keeps the snapshot it took and the next phase uses the new code (examples/09-registry-reload.ts). The new test reloads the registry while the first request is in flight: that request keeps the old tools and sections, the call it made runs once, and the request after the tool round offers the replacement's, on Memory and SQLite.",
+      "tests": [
+        "test_agent_generation::test_a_reload_during_a_request_hands_over_at_the_next_request"
+      ],
+      "remaining": null
+    }
+  ],
+  "negative_controls": [
+    {
+      "mutation": "lost field",
+      "controls": [
+        {
+          "test": "test_de45b_submission_cuts::test_negative_controls_are_seen_by_the_comparison",
+          "key": "lost-field"
+        },
+        {
+          "test": "test_de45c_effect_cuts::test_negative_controls_fail_the_comparison",
+          "key": "lost field"
+        },
+        {
+          "test": "test_de45c_effect_cuts::test_negative_controls_fail_the_comparison",
+          "key": "lost field in every reading"
+        },
+        {
+          "test": "test_de45e2_progress_cuts::test_negative_controls_fail_the_comparison",
+          "key": "lost partial"
+        }
+      ]
+    },
+    {
+      "mutation": "repeated effect",
+      "controls": [
+        {
+          "test": "test_de45b_submission_cuts::test_negative_controls_are_seen_by_the_comparison",
+          "key": "repeated-effect"
+        },
+        {
+          "test": "test_de45c_effect_cuts::test_negative_controls_fail_the_comparison",
+          "key": "repeated effect"
+        },
+        {
+          "test": "test_de45e2_progress_cuts::test_negative_controls_fail_the_comparison",
+          "key": "second request"
+        }
+      ]
+    },
+    {
+      "mutation": "post-abort write",
+      "controls": [
+        {
+          "test": "test_de45e2_progress_cuts::test_a_post_abort_write_fails_the_comparison",
+          "key": "work phase after the mark"
+        },
+        {
+          "test": "test_de45e2_progress_cuts::test_a_post_abort_write_fails_the_comparison",
+          "key": "write batch after the mark"
+        },
+        {
+          "test": "test_de45e2_progress_cuts::test_a_post_abort_write_fails_the_comparison",
+          "key": "task write after the mark in every reading"
+        },
+        {
+          "test": "test_de45e2_progress_cuts::test_a_post_abort_write_fails_the_comparison",
+          "key": "run entry after the mark in every reading"
+        },
+        {
+          "test": "test_de45c_effect_cuts::test_negative_controls_fail_the_comparison",
+          "key": "write after the cut"
+        }
+      ]
+    },
+    {
+      "mutation": "stale head",
+      "controls": [
+        {
+          "test": "test_de45b_submission_cuts::test_negative_controls_are_seen_by_the_comparison",
+          "key": "stale-head"
+        },
+        {
+          "test": "test_de45c_effect_cuts::test_negative_controls_fail_the_comparison",
+          "key": "stale head"
+        },
+        {
+          "test": "test_de45e2_progress_cuts::test_negative_controls_fail_the_comparison",
+          "key": "stale task head"
+        }
+      ]
+    }
+  ],
+  "open": [
+    {
+      "id": "live-path",
+      "rows": [
+        "P16",
+        "P17"
+      ],
+      "kind": "pending-live",
+      "item": "One supported live path (start, stream, kill, reopen, tool, retry, cancel) and Pi's two live cache e2e cases' hit ratios",
+      "closes_by": "The owner runs the live path with provider credentials on the delivered revision and records it (DE45c wire inventory)"
+    },
+    {
+      "id": "parallel-overlap",
+      "rows": [
+        "P22"
+      ],
+      "kind": "behavior",
+      "item": "Execution of overlapping calls in a parallel round: native admits every call first but runs them one at a time",
+      "closes_by": "The DE25e slice (concurrent execution of a parallel round's tasks) lands and P22's round comparison shows overlapping execution"
+    },
+    {
+      "id": "budgets",
+      "rows": [
+        "P01",
+        "P28",
+        "P43"
+      ],
+      "kind": "pending-quiet",
+      "item": "P43's quiet-window gaps: the two 16 MiB publication cells, then the D1 retention record, and the 61 DE45f grid cells",
+      "closes_by": "Quiet atlas windows measure the Memory and SQLite 16 MiB cells (five quiet samples each, the paired repeat if a first set fails); once both pass, D1 is recorded retained; the grid cells as quiet windows of hours allow"
+    },
+    {
+      "id": "journal-deliveries",
+      "rows": [
+        "P36",
+        "P43"
+      ],
+      "kind": "evidence",
+      "item": "The WASI fanout cell: 100 and 1,000 journal deliveries after a killed real guest have no driver cell and no baseline",
+      "closes_by": "A DE45g7 slice adds the cell to durable_budget_acceptance.py, takes its baseline on the DE45a2 baseline build ae866625 first, then five quiet candidate samples on atlas"
+    },
+    {
+      "id": "reference-chain",
+      "rows": [],
+      "kind": "evidence",
+      "item": "The full pinned reference chain on the delivered revision: atlas has Node v26.15.0, not the pinned v26.13.0, and the runner's private npm ci needs the registry",
+      "closes_by": "Rerun the DE45b/c/d chains (docs/durable-reference.md) with the official Node v26.13.0 first on PATH and registry access, in fresh private roots, on the integrated SHA"
+    },
+    {
+      "id": "linux-pty",
+      "rows": [
+        "P41"
+      ],
+      "kind": "evidence",
+      "item": "Linux PTY evidence on the delivered revision (macOS PTY ran on atlas)",
+      "closes_by": "The coordinator's Linux gate (or a reachable Linux host) runs the PTY modules on the integrated SHA; the portable counterpart is the line-mode, print, JSON and RPC rows of the SIGKILL table"
+    },
+    {
+      "id": "integrated-gates",
+      "rows": [],
+      "kind": "evidence",
+      "item": "Full native suite, architecture guards, docs and public compatibility gates on the integrated SHA",
+      "closes_by": "The coordinator's atlas batch gate after the merge, recorded in the final record"
+    }
+  ]
+}

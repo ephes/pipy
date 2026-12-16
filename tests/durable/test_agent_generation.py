@@ -735,3 +735,44 @@ def test_a_baseline_keeps_an_application_system_message_and_stops(
     }
     # The baseline was committed (one commit before the request checkpoint).
     assert kinds == ["pi.user", "app.note", "summary", "pi.system"]
+
+
+class Reloading(MultiRound):
+    """Reloads the registry while the first request is in flight (P26)."""
+
+    def __init__(self, rounds, reload):
+        super().__init__(rounds)
+        self.reload = reload
+
+    def post_json(self, url, **kwargs):
+        if not self.calls:
+            self.reload()
+        return super().post_json(url, **kwargs)
+
+
+def test_a_reload_during_a_request_hands_over_at_the_next_request(session, tmp_path):
+    """Pi 1.5.0 ``examples/09-registry-reload.ts``: a phase that already
+    started keeps the snapshot it took, the next phase uses the new code.
+    The request in flight keeps the old tools and sections; the request
+    after the tool round offers the replacement's."""
+    old = text("preamble", "You code.", tag=False)
+    rig = Rig(tmp_path, (("read",), ()), sections=(old,))
+    read = rig.ports["read"]
+    replacement = Extension(
+        "coding",
+        tools=(DurableTool(read.definition),),
+        sections=(text("preamble", "You code, v2.", tag=False),),
+    )
+    rig.wire = Reloading(rig.wire.rounds, lambda: rig.registry.install(replacement))
+    rig.generation = definition(tmp_path, rig.wire, agent=AgentSource(rig.registry))
+    conversation, record = rig.run(session)
+    assert record["state"]["outcome"]["status"] == "completed", record
+    # The call the in-flight response made ran once.
+    assert len(rig.calls) == 1
+    assert wire_tools(rig.wire, 0) == ["read", "bash"]
+    assert wire_tools(rig.wire, 1) == ["read"]
+    first, second = requests(entries(session, conversation))
+    assert [t.name for t in first.available_tools] == ["read", "bash"]
+    assert [t.name for t in second.available_tools] == ["read"]
+    assert "v2" not in first.system_prompt
+    assert "You code, v2." in second.system_prompt
