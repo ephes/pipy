@@ -2082,8 +2082,8 @@
     },
     {
       "path": "src/pipy_harness/native/durable/tool_graph.py",
-      "current_sha256": "21a8246436dbcca7f34d9e5afe9f5c3b8d4fa126d0f7818b24ec26bff1339251",
-      "disposition": "Compare result using its recorded arena version, without changing raw task status/ownership/control validation.; DE43c4 reads the coded details of an aborted round's harness results, details ABI unchanged"
+      "current_sha256": "b658d5fadaf845aae0976d1a3dd5f534356be6a1495bb152f9f4fe6d9e50ffe2",
+      "disposition": "Compare result using its recorded arena version, without changing raw task status/ownership/control validation.; DE43c4 reads the coded details of an aborted round's harness results, details ABI unchanged; DE25e skips unsettled earlier siblings of a concurrent round, details ABI unchanged"
     },
     {
       "path": "src/pipy_harness/native/export_distribution.py",

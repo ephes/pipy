@@ -637,10 +637,11 @@ def test_schema_array_genuine_operator_retry_keeps_nonce_and_new_key(
         tmp_path, backend, port_type=_SchemaInfrastructureFailureFirst
     )
     try:
+        # The round's later call ran beside the held one (DE25e).
         assert counts(tmp_path) == {
-            "calls": 1,
-            "applications": 1,
-            "prepares": 1,
+            "calls": 2,
+            "applications": 2,
+            "prepares": 2,
             "providers": 1,
         }
         initial_round = session.snapshot(ROUND_DOC, task_id=parent).value.thaw()
@@ -710,10 +711,11 @@ def test_schema_retry_changed_current_declaration_has_no_new_effect_or_nonce(
         tmp_path, "sqlite", port_type=_SchemaInfrastructureFailureFirst
     )
     try:
+        # The round's later call ran beside the held one (DE25e).
         assert counts(tmp_path) == {
-            "calls": 1,
-            "applications": 1,
-            "prepares": 1,
+            "calls": 2,
+            "applications": 2,
+            "prepares": 2,
             "providers": 1,
         }
     finally:

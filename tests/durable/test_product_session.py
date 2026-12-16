@@ -263,6 +263,7 @@ def test_tool_authorized_retry_stays_paused_until_resume(tmp_path):
     from tool_support import (
         CountedWire,
         Keyed,
+        calls_of,
         counts,
         reporting_infrastructure_failure,
     )
@@ -270,7 +271,7 @@ def test_tool_authorized_retry_stays_paused_until_resume(tmp_path):
     class InfrastructureFailureFirst(Keyed):
         def invoke(self, request, context):
             result = super().invoke(request, context)
-            if self.definition.name == "keyed" and counts(self.root)["calls"] == 1:
+            if self.definition.name == "keyed" and calls_of(self.root, "keyed") == 1:
                 return reporting_infrastructure_failure(
                     self.root, request, context, result
                 )
@@ -477,16 +478,19 @@ def test_held_child_beyond_terminal_page_returns_and_public_inspect_pages(tmp_pa
                 running = asyncio.create_task(product.resume())
                 try:
                     await asyncio.wait_for(blocked.wait(), 10)
-                    assert counts(tmp_path) == {
-                        "calls": 1,
-                        "applications": 1,
-                        "prepares": 1,
-                        "providers": 1,
-                    }
+                    # The round's second call runs beside the first (DE25e).
+                    assert counts(tmp_path)["providers"] == 1
+                    assert counts(tmp_path)["calls"] in (1, 2)
                     held = await asyncio.wait_for(running, 2)
                 finally:
                     running.cancel()
                     await asyncio.gather(running, return_exceptions=True)
+                assert counts(tmp_path) == {
+                    "calls": 2,
+                    "applications": 2,
+                    "prepares": 2,
+                    "providers": 1,
+                }
                 assert held.status == "held" and held.inspection.status == "waiting"
                 assert held.inspection.reason is None
                 first = await product.inspect()

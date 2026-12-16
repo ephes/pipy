@@ -49,10 +49,11 @@ def test_actual_infrastructure_hold_decision_then_next_answer_and_cold_nonce(tmp
             )
             task_id = child.task_id
             before = counts(tmp_path)
+            # The round's later call ran beside the held one (DE25e).
             assert before == {
-                "calls": 1,
-                "applications": 1,
-                "prepares": 1,
+                "calls": 2,
+                "applications": 2,
+                "prepares": 2,
                 "providers": 1,
             }
             assert (

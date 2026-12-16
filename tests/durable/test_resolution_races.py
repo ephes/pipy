@@ -2,11 +2,12 @@
 
 import asyncio
 import threading
+import time
 
 import pytest
 from generation_support import Wire, admit, definition, seed
 from test_resolution import setup
-from tool_support import counts
+from tool_support import calls_of, counts
 
 from pipy_harness.native.durable import resolution, tool_execution
 from pipy_harness.native.durable.generation_transport import owned_call
@@ -56,10 +57,21 @@ def test_pending_blocked_wrapper_still_physically_owned_and_late_runtime_cannot_
         child = runtime.task_id
         assert inspect_task(session, child).status == "pending"
         assert inspect_task(session, child).phase == "blocked"
+        # The round's later call runs beside the held one (DE25e): the
+        # target reads the round once that call settled.
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline and not any(
+            r.to_tree()["id"] != child
+            and r.to_tree()["kind"] == "pi.tool"
+            and r.to_tree()["state"]["status"] == "terminal"
+            for r in scheduler.inspect()
+        ):
+            time.sleep(0.01)
         target = scheduler.resolution_target(child)
         with pytest.raises(ResolutionError) as error:
             scheduler.resolve(target, nonce="4" * 32)
-        assert error.value.code == "busy" and counts(tmp_path)["calls"] == 1
+        # The round's later call may run beside the held one (DE25e).
+        assert error.value.code == "busy" and calls_of(tmp_path, "keyed") == 1
         release.set()
         creator.join(10)
         assert not creator.is_alive() and not errors and len(box) == 1

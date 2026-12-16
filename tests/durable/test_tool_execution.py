@@ -172,10 +172,11 @@ def test_actual_parent_owned_children_parent_order_and_new_request(
             for entry in sorted(entries, key=lambda item: item.id)
             if entry.to_tree()["kind"] == "pi.tool-result"
         ]
-        # Every call, the unoffered one too, settles in its task (DE25a).
-        assert [
+        # Every call, the unoffered one too, settles in its task (DE25a), as
+        # it completes (DE25e: the round's calls run beside each other).
+        assert sorted(
             decode_canonical(r["model"][0]).provider_correlation_id for r in results
-        ] == ["call:0", "call:1", "call:2"]
+        ) == ["call:0", "call:1", "call:2"]
         assert all(
             row["owner"] == parent and row["state"]["status"] == "terminal"
             for row in rows

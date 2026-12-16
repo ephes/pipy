@@ -147,12 +147,29 @@ def entries(session, conversation) -> list[dict]:
     return [e.to_tree() for e in sorted(found, key=lambda e: e.id)]
 
 
-def results(session, conversation) -> list[Any]:
+def transcript(session, conversation) -> list[Any]:
+    """The tool results in transcript order: a parallel round's calls run
+    beside each other (DE25e), so this is their completion order."""
     return [
         (row, decode_canonical(row["model"][0]))
         for row in entries(session, conversation)
         if row["kind"] == "pi.tool-result"
     ]
+
+
+def results(session, conversation) -> list[Any]:
+    """The tool results in call order (the fixtures' ``call:<n>``), each
+    round after the one before: a round's results follow its assistant
+    entry and precede the next one, in completion order (DE25e)."""
+    keyed, round_ = [], 0
+    for row in entries(session, conversation):
+        if row["kind"] == "pi.assistant":
+            round_ += 1
+        elif row["kind"] == "pi.tool-result":
+            message: Any = decode_canonical(row["model"][0])
+            index = int(message.provider_correlation_id.split(":")[1])
+            keyed.append(((round_, index), (row, message)))
+    return [item for _, item in sorted(keyed, key=lambda pair: pair[0])]
 
 
 def tool_rows(scheduler) -> list[dict]:
@@ -199,9 +216,12 @@ def test_an_unoffered_call_settles_in_its_own_flagged_task(session, tmp_path):
         "<harness>\n[error (tool_unavailable)] Tool bash is not available\n</harness>"
     )
     assert bash_message.content.value == unavailable
-    # afterTool ran on the unoffered call's result, in call order.
-    assert [a[0] for a in rig.after] == ["bash", "read"]
-    assert rig.after[0][1:] == ("tool_unavailable", "")
+    # afterTool ran on the unoffered call's result too, as each call ended
+    # (completion order, DE25e).
+    assert sorted(rig.after) == [
+        ("bash", "tool_unavailable", ""),
+        ("read", None, "actual:read"),
+    ]
     assert [content for _, content in sent(rig.wire, 1)] == [
         unavailable,
         "actual:read",
@@ -213,9 +233,9 @@ def test_parallel_rounds_admit_every_call_before_the_first_runs(session, tmp_pat
     conversation, parent = rig.run(session)
     assert parent["state"]["outcome"]["status"] == "completed", parent
     rows = tool_rows(rig.scheduler)
-    (first, _), (second, _) = results(session, conversation)
+    found = [row["id"] for row, _ in results(session, conversation)]
     # Both tasks exist before the first result (one ID namespace).
-    assert rows[1]["id"] < first["id"] < second["id"]
+    assert rows[1]["id"] < min(found)
 
 
 @pytest.mark.parametrize(

@@ -19,21 +19,16 @@ from pipy_harness.native.durable.storage import EntryQuery
 
 
 def final_target(connection, parent):
+    """The round's final tool commit: the call that ends last (in any order,
+    DE25e) wakes the owner in the same commit."""
     rows = [
         sqlite._decode(row[0]) for row in connection.execute("SELECT record FROM tasks")
     ]
-    last = next(
-        (
-            r
-            for r in rows
-            if r["kind"] == "pi.tool" and r["input"]["callId"] == "call:1"
-        ),
-        None,
-    )
+    calls = [r for r in rows if r["kind"] == "pi.tool"]
     owner = next(r for r in rows if r["id"] == parent)
     return (
-        last is not None
-        and last["state"]["status"] == "terminal"
+        len(calls) == 2
+        and all(r["state"]["status"] == "terminal" for r in calls)
         and owner["state"]["status"] == "pending"
     )
 
@@ -113,12 +108,13 @@ def test_real_final_tool_commit_fault_seals_owner_and_reopen_reuses_receipt(
             sqlite._decode(row[0]) for row in reader.execute("SELECT record FROM tasks")
         ]
         assert reader.execute("PRAGMA integrity_check").fetchone() == ("ok",)
-    last = next(
-        r for r in rows if r["kind"] == "pi.tool" and r["input"]["callId"] == "call:1"
-    )
+    statuses = sorted(r["state"]["status"] for r in rows if r["kind"] == "pi.tool")
     owner = next(r for r in rows if r["id"] == parent)
-    assert (last["state"]["status"], owner["state"]["status"]) == (
-        ("running", "waiting") if fault == "before" else ("terminal", "pending")
+    # The call whose final commit failed stays running (whichever ended last).
+    assert (statuses, owner["state"]["status"]) == (
+        (["running", "terminal"], "waiting")
+        if fault == "before"
+        else (["terminal", "terminal"], "pending")
     )
     (tmp_path / "fault-backend.json").write_text(
         json.dumps(

@@ -743,7 +743,9 @@ say('reconnected',before=before,counts=finished,code=code,first=first,
 
 @pytest.mark.parametrize("cut", ["provider-inflight", "effect"])
 def test_killed_rpc_process_hands_the_run_to_the_next_rpc_process(tmp_path, cut):
-    with Child(RPC_PROGRAM, str(tmp_path), SUPPORT, cut, home=tmp_path) as child:
+    with Child(
+        RPC_PROGRAM, str(tmp_path), SUPPORT, cut, home=tmp_path, sequential_rounds=True
+    ) as child:
         before = child.expect(cut)
         child.kill_child_only()
         assert child.wait() == -signal.SIGKILL

@@ -18,6 +18,7 @@ from pipy_harness.native.durable import (
     completed_values,
     inspection_read,
     resolution_policy,
+    round_lane,
     tool_execution,
     tool_graph,
 )
@@ -122,6 +123,9 @@ def actual_fact2(tmp_path_factory):
         await holder["product"]._session.aread_on_line(capture)
 
     monkeypatch.setattr(tool_execution._Tool, "settle", settle)
+    # The captured worlds are those of a round whose calls run one at a time
+    # (the open world: the first call settled, the second still pending).
+    monkeypatch.setattr(round_lane, "ROUND_CONCURRENCY", 1)
     ports = [Port("first"), Port("second")]
     template = snapshot_provider_request(
         replace(

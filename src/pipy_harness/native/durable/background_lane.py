@@ -115,16 +115,21 @@ def parkable(scheduler: TaskScheduler, owner: _Invocation) -> bool:
     detach = _DETACH.get(owner)
     if detach is None:
         return False
+    from .round_lane import pooled
+
     with scheduler._guard:
         if detach.is_set():
             return owner in _PARKED.get(scheduler, ())
-        return scheduler._invocation is owner and owner.execution.mode == "run"
+        # A round lane's call parks from its owned slot (DE25e).
+        lane = owner in pooled(scheduler)
+        main = scheduler._invocation is owner or lane
+        return main and owner.execution.mode == "run"
 
 
 def park(scheduler: TaskScheduler, owner: _Invocation) -> bool:
     """Called on the phase host when ``owner`` starts an awaited wait: a
-    run in the main slot leaves it for an owned slot. Whether the run is
-    parked afterwards."""
+    run in the main slot leaves it for an owned slot, a round lane's call
+    (DE25e) stays in its own. Whether the run is parked afterwards."""
     detach = _DETACH.get(owner)
     if detach is None:
         return False
@@ -134,18 +139,24 @@ def park(scheduler: TaskScheduler, owner: _Invocation) -> bool:
         return False
     # ``_observe`` fences a marked run in every slot under this guard
     # (DE31k), so a mark published on either side of the move fences it.
+    from .round_lane import pooled, unpool
+
     with scheduler._guard:
         record = scheduler._index.get(owner.task_id)
+        lane = owner in pooled(scheduler)
         if (
-            scheduler._invocation is not owner
+            (scheduler._invocation is not owner and not lane)
             or owner.ended
             or owner.mark_published
             or scheduler._owner._line_sealed
             or record is None
         ):
             return False
-        scheduler._invocation = None
-        scheduler._owned_invocations[owner.task_id] = owner
+        if lane:  # already in its owned slot (DE25e)
+            unpool(scheduler, owner)
+        else:
+            scheduler._invocation = None
+            scheduler._owned_invocations[owner.task_id] = owner
         _PARKED.setdefault(scheduler, set()).add(owner)
         if record.to_tree()["background"] is not True:
             # A foreground turn keeps its conversation's order (DE31k).
@@ -230,6 +241,7 @@ async def held(
     paused, every task outside the scopes parked runs wait for beside it."""
     from .conversation_drain import _AWAITED
     from .ordinary_ownership import _capture_async
+    from .round_lane import rounds
 
     with scheduler._guard:
         awaited = [
@@ -247,13 +259,23 @@ async def held(
         ]
         paused = not scheduler._enabled
         served = _beside(scheduler) if paused else []
-    if not awaited and not paused:
+        # A running round keeps its conversation's other work back; only its
+        # own calls may start beside it (DE25e).
+        lanes = rounds(scheduler)
+    if not awaited and not paused and not lanes:
         return set()
     if ownership is None:
         ownership = await _capture_async(tx)
     scope: set[int] = set()
     for cid, crossing in awaited:
         scope.update(ownership.conversation_targets(cid, background=crossing))
+    by_id = {row["id"]: row for row in rows}
+    for cid, lane in lanes:
+        scope.update(
+            id
+            for id in ownership.conversation_targets(cid, background=False)
+            if id not in by_id or not lane.admits(by_id[id])
+        )
     if paused:
         retain: set[int] = set()
         for cid, crossing in served:

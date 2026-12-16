@@ -556,10 +556,26 @@ async def _ordered_call(
             ):
                 return None
             return call
-        # An earlier call must have its result (call order); a terminate
-        # result holds nothing after it (DE25b).
+        if beside(slot, rows):
+            continue
+        # An earlier call that ended must have its result (call order).
         await result(tx, parent, round_value["assistant"], call, slot, rows, entries)
     return None
+
+
+def beside(slot: Tree, rows: list[Tree]) -> bool:
+    """An earlier call of the round whose task has not settled: it runs
+    beside a later one (DE25e), so its missing result does not hold that
+    call. An earlier call with an outcome (``completing`` or ``terminal``)
+    still needs its valid result."""
+    task_id = slot.get("taskId")
+    if task_id is None:
+        return False
+    row = next((r for r in rows if r["id"] == task_id), None)
+    return row is not None and row["state"]["status"] in UNSETTLED
+
+
+UNSETTLED = ("pending", "running", "waiting", "sleeping")
 
 
 @dataclass(frozen=True, slots=True)

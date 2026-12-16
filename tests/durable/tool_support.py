@@ -38,6 +38,15 @@ def counts(root):
         }
 
 
+def calls_of(root, name):
+    """Invocations of one tool: siblings of a parallel round run beside it
+    (DE25e), so the global count says nothing about its own first call."""
+    with closing(sqlite3.connect(root / "effects.sqlite")) as db, db:
+        return db.execute(
+            "SELECT COUNT(*) FROM calls WHERE name=?", (name,)
+        ).fetchone()[0]
+
+
 class Keyed:
     def __init__(
         self,
@@ -152,7 +161,7 @@ def reporting_faults(root):
 class InfrastructureFailureFirst(Keyed):
     def invoke(self, request, context):
         result = super().invoke(request, context)
-        if self.definition.name == "keyed" and counts(self.root)["calls"] == 1:
+        if self.definition.name == "keyed" and calls_of(self.root, "keyed") == 1:
             return reporting_infrastructure_failure(self.root, request, context, result)
         return result
 

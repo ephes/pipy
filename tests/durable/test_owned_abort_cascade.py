@@ -348,6 +348,11 @@ def hold_builtin_phase(generation, tool, hold, monkeypatch, kind, phase):
 def test_builtin_run_is_fenced_and_signalled_by_atomic_owner_mark(
     rig, tmp_path, monkeypatch, kind, phase
 ):
+    from pipy_harness.native.durable import round_lane
+
+    # One held run whose storage reads are counted: its round's other calls
+    # would read beside it (DE25e), so they run one at a time here.
+    monkeypatch.setattr(round_lane, "ROUND_CONCURRENCY", 1)
     generation, tool, snapshot = definitions(tmp_path)
     scope = definition("mixed.owner")
     parent = rig.create(scope)
@@ -640,6 +645,8 @@ def test_abort_orders_existing_results_of_a_blocked_tool_round(
             if row.to_tree()["kind"] == "pi.tool-result"
         ]
 
-    # The unoffered call settles in its own task in call order (DE25a).
-    assert names(entries) == ["keyed", "unoffered", "later"]
+    # The unoffered call settles in its own task (DE25a); the transcript
+    # holds the results as they completed (DE25e), the round's view in call
+    # order.
+    assert sorted(names(entries)) == ["keyed", "later", "unoffered"]
     assert names(ordered_entries(entries, index)) == ["keyed", "unoffered", "later"]

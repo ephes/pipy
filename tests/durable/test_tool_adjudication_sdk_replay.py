@@ -74,7 +74,10 @@ async def material(product, admission, task_id):
                 for r in store.scan_entries(
                     EntryQuery({"conversationId": admission.conversation_id}), 100
                 ).items
+                # The held call's own result; the round's later call ran
+                # beside it and has its result (DE25e).
                 if r.to_tree()["kind"] == "pi.tool-result"
+                and r.to_tree().get("byTaskId") == task_id
             ],
         }
 
@@ -121,10 +124,11 @@ def test_actual_cli_fresh_decision_explicit_resume_and_authfree_ack(tmp_path):
     async def scenario():
         async with held_product(tmp_path) as (product, admission, task_id):
             before = counts(tmp_path)
+            # The round's later call ran beside the held one (DE25e).
             assert before == {
-                "calls": 1,
-                "applications": 1,
-                "prepares": 1,
+                "calls": 2,
+                "applications": 2,
+                "prepares": 2,
                 "providers": 1,
             }
         code, out, err, origins = await asyncio.to_thread(

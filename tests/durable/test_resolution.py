@@ -105,10 +105,12 @@ def setup(root, backend, *, port_type=InfrastructureFailureFirst):
             assert reporting_faults(root) == [
                 ("keyed", child["state"]["checkpoint"]["intent"]["key"], 1, 1)
             ]
+            # The round's later call ran beside the held one (DE25e): only
+            # its result exists.
             assert counts(root) == {
-                "calls": 1,
-                "applications": 1,
-                "prepares": 1,
+                "calls": 2,
+                "applications": 2,
+                "prepares": 2,
                 "providers": 1,
             }
             entries = session.read_on_line(
@@ -118,8 +120,9 @@ def setup(root, backend, *, port_type=InfrastructureFailureFirst):
                     ).items
                 )
             )
-            assert not any(
-                entry.to_tree()["kind"] == "pi.tool-result" for entry in entries
+            assert (
+                sum(entry.to_tree()["kind"] == "pi.tool-result" for entry in entries)
+                == 1
             )
             from pipy_harness.native.durable.inspection_read import document_exists
             from pipy_harness.native.durable.tool_execution import RECEIPT_DOC
@@ -142,9 +145,9 @@ def test_new_authorized_owned_child_atomic_round_and_private_old_outcome(
     session, scheduler, cid, parent, old, idle = setup(tmp_path, backend)
     try:
         assert counts(tmp_path) == {
-            "calls": 1,
-            "applications": 1,
-            "prepares": 1,
+            "calls": 2,
+            "applications": 2,
+            "prepares": 2,
             "providers": 1,
         }
         initial_round = session.snapshot(ROUND_DOC, task_id=parent).value.thaw()
@@ -202,7 +205,7 @@ def test_new_authorized_owned_child_atomic_round_and_private_old_outcome(
             keys = [r[0] for r in db.execute("SELECT key FROM calls")]
         assert (
             len(set(keys)) == 3
-            and old["state"]["checkpoint"]["intent"]["key"] == keys[0]
+            and old["state"]["checkpoint"]["intent"]["key"] in keys[:2]
         )
         ledger = session.snapshot(USAGE_DOC, conversation_id=cid).value.thaw()
         assert (
@@ -348,7 +351,8 @@ def test_actual_failed_settle_receipt_is_held_never_retried(
             old = session.commit(lambda tx: tx.task(old["id"])).to_tree()
         assert old["state"]["checkpoint"]["intent"] is None
         before = counts(tmp_path)
-        assert before == {"calls": 1, "applications": 1, "prepares": 1, "providers": 1}
+        # The round's later call ran beside the held one (DE25e).
+        assert before == {"calls": 2, "applications": 2, "prepares": 2, "providers": 1}
         receipt = session.snapshot(tool_execution.RECEIPT_DOC, task_id=old["id"]).value
         target = scheduler.resolution_target(old["id"])
         report = inspect_task(session, old["id"]).to_tree()

@@ -92,7 +92,8 @@ def test_a_round_whose_every_result_terminates_ends_the_run(
     assert len(rig.wire.calls) == 1
     (answer,) = assistants(session, conversation)
     completed_with(parent, answer)
-    assert [c[0] for c in rig.calls] == ["read", "bash"]
+    # A parallel round's calls run beside each other (DE25e).
+    assert sorted(c[0] for c in rig.calls) == ["bash", "read"]
     assert [m.terminate for _, m in results(session, conversation)] == [True, True]
 
 
@@ -102,7 +103,7 @@ def test_a_terminate_result_holds_no_later_call(session, tmp_path, sequential):
     # terminate result runs, and the run goes on to its next request.
     rig = rig_with(tmp_path, (("read", "bash"), ()), ("read",), sequential=sequential)
     conversation, parent = rig.run(session)
-    assert [c[0] for c in rig.calls] == ["read", "bash"]
+    assert sorted(c[0] for c in rig.calls) == ["bash", "read"]
     assert len(rig.wire.calls) == 2
     assert [content for _, content in sent(rig.wire, 1)] == [
         "actual:read",
@@ -169,7 +170,8 @@ def test_a_terminated_run_holds_for_its_after_run_tasks(session, tmp_path):
             "reason": "terminate",
             "first": first,
             "answer": answer["id"],
-            "last": found[-1][0]["id"],
+            # The newest result: the calls complete in any order (DE25e).
+            "last": max(row["id"] for row, _ in found),
         }
     ]
     assert probe.runs == ["terminated"]

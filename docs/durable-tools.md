@@ -12,7 +12,9 @@ DE15/28; public product activation stays DE11/12.
 The following records the original DE08 boundary. [DE25a tool
 rounds](#tool-rounds-de25a) supersede its round admission: every call now
 has a `pi.tool` version 3 task, an unoffered one included, and a sequential
-round starts one call at a time. The [C1 recovered-execute
+round starts one call at a time. [DE25e](#concurrent-parallel-rounds-de25e)
+supersedes its sequential execution and its "earliest unfinished child"
+rule for parallel rounds: their calls run beside each other. The [C1 recovered-execute
 continuation](#interrupted-recovered-execute-continuation-de13c1) below supersedes
 its unsafe-execute hold policy for intact nonblocked intents only.
 
@@ -650,10 +652,10 @@ task.
   generation's `tools` phase starts the next call, in call order, and
   waits again; only when every call has started does it close the round.
   Without an agent source a round is parallel.
-- **Parallel rounds** create every task at admission. Native still runs one
-  task at a time in call order (the scheduler has one slot), so
-  completions never come back out of order; the closed round's result
-  order is the call order either way.
+- **Parallel rounds** create every task at admission, and their calls run
+  beside each other ([DE25e](#concurrent-parallel-rounds-de25e)); the
+  closed round's result order is the call order whatever the completion
+  order.
 - **Abort.** A call that has not started has no task, so an abort cannot
   launch it: the generation's abort closure writes the `aborted` Harness
   result `Tool <name> was aborted` for it, or `tool_unavailable` (`Tool
@@ -685,11 +687,78 @@ its tool tasks are `pi.tool` version 3 and an older pipy refuses the store
 (`unavailable`, without writes), as Pi refuses a store after its version
 bump. Copy the store first if an older pipy must still read it.
 
-Tool tasks still run one at a time, also in a parallel round; concurrent
-execution is revisited after DE26 (owner decision, DE25e). Only codemode's
-paid calls run their children side by side (DE38b5). Each tool's `invoke`
-runs on a thread of its own (DE38b5), not on the loop's default executor
-that the session's commits use.
+Each tool's `invoke` runs on a thread of its own (DE38b5), not on the
+loop's default executor that the session's commits use.
+
+## Concurrent parallel rounds (DE25e)
+
+A parallel round's calls run at the same time, as Pi 1.5 starts every
+runnable task at once (`scheduler.ts` `#invocations`); `round_lane.py`.
+
+- **Round lane.** When the scheduler's main drain reserves a run of a
+  model-issued `pi.tool` task, it also reserves the round's other admitted
+  calls (unmarked tasks of the same generation answering the same
+  assistant entry), in call order, and runs them beside it. Each
+  reservation is an ordinary reservation transaction with every check of
+  the main slot. A call that becomes runnable while others run (a sleeper
+  whose deadline arrives, an operator's retry) joins them. The lane
+  ends when none of its calls runs; only then does the main drain go on,
+  so the generation settles the round after every call ended. No other
+  work of the round's conversation starts beside it.
+- **Bound.** At most 8 calls of a round run at once (`ROUND_CONCURRENCY`);
+  a ninth starts when one of the first eight ends. Pi has no bound; native
+  bounds it because every running call holds a worker thread of its own.
+- **Order.** Calls start in call order and complete in any order. Each
+  call appends its result and runs its `afterTool` hooks as it ends, so the
+  transcript holds a round's results in completion order, as in Pi. The
+  round's settlement (controls, terminate, the last handoff, `maxTurns`),
+  `afterTools`, the next request (Pi `orderToolResults`) and the completed
+  projection read them in call order.
+- **Authority.** A live earlier call no longer holds a later one
+  (reservation, runtime commits, read-only recovery and an operator's
+  tool retry alike). An earlier call that has its outcome still needs its
+  valid result: an earlier call that ends without one (a fault, an abort
+  of that call alone) holds a later call at its next commit, which returns
+  it to `pending`. An operator's retry of a call no longer requires the
+  later calls to be unstarted. A sequential round still creates its next
+  call only after the earlier ones settled.
+- **Sequential rounds** (host `tool_execution="sequential"` or an offered
+  sequential tool) run one call at a time, unchanged.
+- **Abort and close.** A conversation abort marks every call of the round;
+  the fence signals each running call in whatever slot it runs, a call not
+  yet started runs its abort handler without running, and the generation's
+  abort closure writes results for calls never started, in call order. A
+  close returns every running call to `pending`; the reopen runs it again
+  under its replay rule. Pause stops the lane from starting further calls
+  and waits for the running ones.
+- **Crash.** A SIGKILL can leave any subset of a round's calls running.
+  Each is recovered on its own: a committed result is never run again, a
+  safe call cut in its effect runs again under its key, an unsafe one
+  settles interrupted, and a call that had not recorded its intent runs
+  once (`test_round_lane.py`).
+- **Parking.** A lane call that waits for a conversation parks like the
+  main run (DE31i/k). While any parked call waits for work only the main
+  drain runs (an ownerless conversation), the main drain stops waiting for
+  any lane and runs that work while the rounds' other calls go on; a parked foreground call holds its
+  conversation, so no further call of that round starts until it ends.
+- **Child conversations.** A round in a conversation an owner awaits (a
+  subagent's tool round) runs on the owner's owned drain, one call at a
+  time, as before (declared deviation; only the main drain runs lanes).
+- **Holds.** A call held for an operator does not stop its siblings: they
+  run beside it and keep their results, and the decided or retried call
+  closes the round. A changed catalog (DE13e) therefore finds no unstarted
+  slot in a parallel round; its refusal still guards a sequential round's
+  next call and a store an older pipy wrote.
+- **Events.** Live tool events keep call order: a running call's start and
+  progress show once every earlier call of its round has shown its result,
+  so a live stream and a replay of the same store agree. A call that runs a
+  nested call shows with it (a replay has no nested calls), and a shown
+  call's updates never wait. Pi shows each call's start as it starts
+  (declared difference).
+
+Nested calls a tool makes still run one at a time on the caller's owned
+drain, except codemode's paid calls, which run their children side by side
+(DE38b5).
 
 ## Round settlement (DE25b1)
 
@@ -2005,7 +2074,8 @@ pending = [models.generate_images.submit(painter, {"input": [...]}) for _ in ran
   as a task of its own (end and seal checks at each reservation, the
   drain's failure boundary around each child), and the drain ends only
   when none runs. A script's ordinary nested tools and other owned work
-  still run one at a time (DE25e). A tool's `invoke` runs on a thread of
+  still run one at a time (DE25e runs only a model's parallel round
+  concurrently). A tool's `invoke` runs on a thread of
   its own, not on the loop's default executor that the session's commits
   share, so four providers blocked until their cancel never keep the
   commit that publishes the cancel from running.
@@ -2574,7 +2644,8 @@ the store's text form, its writes with the receipt and the separate
 ordinary store (DE37a), the output bound and the layout's differences
 (DE37c), the error property's spelling and the call
 rows (DE37b), model globals
-(DE38) and nested calls that run in turn (DE25e). Not a Pi capture: the
+(DE38) and nested calls that run in turn (a script's nested calls are not
+a parallel round; DE25e). Not a Pi capture: the
 pinned comparison of the durable tool is DE38c's. See the
 [work order](specs/2026-12-08-durable-de35-slices.md#de35c-acceptance) and
 [the fixture](durable-reference.md#native-codemode-journal-fixture-de35c).

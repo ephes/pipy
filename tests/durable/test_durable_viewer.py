@@ -291,7 +291,14 @@ def test_viewer_leaves_a_killed_writers_run_to_the_next_writer(tmp_path):
     folds and runs nothing, stays open while the next writer process
     recovers the run, and sees that recovery by polling."""
     path = tmp_path / "product.sqlite"
-    with Child(PROGRAM, str(tmp_path), SUPPORT, "effect", home=tmp_path) as child:
+    with Child(
+        PROGRAM,
+        str(tmp_path),
+        SUPPORT,
+        "effect",
+        home=tmp_path,
+        sequential_rounds=True,
+    ) as child:
         before = child.expect("effect")
         # Beside the live (blocked) writer process.
         with open_durable_viewer(path, workspace=tmp_path) as viewer:

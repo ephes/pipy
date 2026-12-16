@@ -18,6 +18,7 @@ from test_tool_lifecycle import independent_opener
 
 from pipy_harness.native.agent.content import ToolPartialResult
 from pipy_harness.native.agent.request import snapshot_provider_request
+from pipy_harness.native.durable import run_slots
 from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import (
@@ -361,9 +362,9 @@ def _matrix_capture(
         elif fault == "closed":
             session.request_close()
         elif fault == "ended":
+            # A round's call runs in an owned slot of its round lane (DE25e).
             with scheduler._guard:
-                invocation = scheduler._invocation
-            assert invocation is not None
+                (invocation,) = run_slots.slots(scheduler)
             scheduler._end(invocation)
         try:
             return original_capture(self, output)

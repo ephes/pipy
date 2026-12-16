@@ -85,7 +85,9 @@ def receipt_cut_with_evidence(root, monkeypatch):
 
     def capture(code, *args, **kwargs):
         child = original(code, *args, **kwargs)
-        if code != program or args != expected_args or kwargs != {"home": root}:
+        # The cut child runs the round's calls one at a time (DE25e).
+        expected_kwargs = {"home": root, "sequential_rounds": True}
+        if code != program or args != expected_args or kwargs != expected_kwargs:
             return child
         try:
             return Capture(child)
