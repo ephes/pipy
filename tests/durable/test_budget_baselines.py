@@ -525,23 +525,63 @@ def test_a_cell_added_after_an_os_update_keeps_its_own_machine_record() -> None:
         drv.aggregate(first + [{**wasi[0], "machine": studio}])
 
 
-def test_the_watchdog_ends_the_samples_whole_process_group() -> None:
-    """DE45g7 review: a sample's own children (the WASI seed) end with it,
-    so a sample cut by its watchdog leaves nothing beside the next one."""
+@needs_codemode_runtime
+def test_a_wasi_run_whose_sample_died_ends_with_its_guest(tmp_path: Path) -> None:
+    """DE45g7 review: when the watchdog kills a sample, the killed run it
+    started (and that run's guest) end too, so nothing runs beside the next
+    sample."""
     import subprocess
 
-    leader = subprocess.Popen(
-        ["/bin/sh", "-c", "sleep 60 & echo $!; wait"],
-        stdout=subprocess.PIPE,
-        text=True,
-        start_new_session=True,
+    middle = (
+        "import os, subprocess, sys, time\n"
+        "child = subprocess.Popen([*sys.argv[1:], str(os.getpid())])\n"
+        "print(child.pid, flush=True)\n"
+        "time.sleep(600)\n"
     )
-    assert leader.stdout is not None
-    grandchild = int(leader.stdout.readline())
-    drv._kill_group(leader.pid)
-    assert leader.wait(timeout=10) == -9
-    with pytest.raises(ProcessLookupError):
-        os.kill(grandchild, 0)
+    seed = [
+        sys.executable,
+        "-I",
+        "-c",
+        drv.WASI_CHILD,
+        str(tmp_path / "killed.sqlite"),
+        "100000",
+        str(ROOT / "scripts"),
+        str(ROOT / "src"),
+        str(tmp_path),
+        "60",
+    ]
+    sample = subprocess.Popen(
+        [sys.executable, "-I", "-c", middle, *seed], stdout=subprocess.PIPE, text=True
+    )
+    assert sample.stdout is not None
+    run = int(sample.stdout.readline())
+    guests: list[int] = []
+    deadline = time.monotonic() + 60
+    while not guests and time.monotonic() < deadline:
+        found = subprocess.run(
+            ["pgrep", "-P", str(run)], capture_output=True, text=True
+        )
+        guests = [int(pid) for pid in found.stdout.split()]
+        time.sleep(0.2)
+    assert guests, "the killed run never started its guest"
+    sample.kill()
+    sample.wait(timeout=10)
+    deadline = time.monotonic() + 10
+    alive = [run, *guests]
+    while alive and time.monotonic() < deadline:
+        alive = [pid for pid in alive if _running(pid)]
+        time.sleep(0.1)
+    assert alive == []
+
+
+def _running(pid: int) -> bool:
+    """A live process; a zombie (killed, not yet reaped) is not running."""
+    import subprocess
+
+    found = subprocess.run(
+        ["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True
+    )
+    return bool(found.stdout.strip()) and not found.stdout.strip().startswith("Z")
 
 
 @needs_codemode_runtime

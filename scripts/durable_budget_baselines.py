@@ -737,15 +737,26 @@ def _task_statuses(path: Path) -> dict[str, int]:
 # -- WASI journal deliveries after a killed real guest (DE45g7) -----------------------
 
 WASI_CHILD = r"""
-import json, os, signal, sys, threading
+import json, os, signal, sys, threading, time
 from pathlib import Path
 sys.path.insert(0, sys.argv[3])
 from durable_budget_baselines import use_checkout_src, wasi_kill_guests, _WasiHost
 use_checkout_src(Path(sys.argv[4]))
+root = Path(sys.argv[5])
+parent = int(sys.argv[7])
+
+def orphaned():
+    # A sample ended by its watchdog takes this run and its guest with it.
+    while os.getppid() == parent:
+        time.sleep(0.2)
+    wasi_kill_guests(root / "orphaned-guests.json")
+    os.kill(os.getpid(), signal.SIGKILL)
+
+threading.Thread(target=orphaned, daemon=True).start()
 from pipy_harness.native.durable import codemode_journal
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
-path, deliveries, root = sys.argv[1], int(sys.argv[2]), Path(sys.argv[5])
+path, deliveries = sys.argv[1], int(sys.argv[2])
 
 def observe(event, value):
     # Right after the commit of the journal that holds the last result: the
@@ -1006,6 +1017,7 @@ def wasi_journal_reopen(deliveries: int, root: Path) -> dict[str, Any]:  # noqa:
             str(_src()),
             str(root),
             str(WASI_SEED_S),
+            str(os.getpid()),
         ],
         capture_output=True,
         timeout=WASI_SEED_S + 30,
@@ -1432,19 +1444,6 @@ def machine() -> dict[str, Any]:
     return info
 
 
-def _kill_group(pgid: int) -> None:
-    """SIGKILL what is left of a sample's process group and wait (at most
-    ten seconds) until it is gone."""
-    deadline = time.monotonic() + 10.0
-    try:
-        os.killpg(pgid, signal.SIGKILL)
-        while time.monotonic() < deadline:
-            os.killpg(pgid, 0)
-            time.sleep(0.05)
-    except (ProcessLookupError, PermissionError):
-        return
-
-
 def measure(cell_id: str, ref: str, samples: Path, timeout: float) -> dict[str, Any]:
     if cell_id not in CELL_IDS:
         raise SystemExit(f"unknown cell {cell_id}")
@@ -1473,19 +1472,14 @@ def measure(cell_id: str, ref: str, samples: Path, timeout: float) -> dict[str, 
             ],
             stdout=subprocess.PIPE,
             stderr=errors,
-            # Its own process group, so the watchdog also ends a child it
-            # started (the WASI seed; a codemode guest leaves when its host's
-            # pipes close).
-            start_new_session=True,
         )
-        timer = threading.Timer(timeout, _kill_group, (child.pid,))
+        timer = threading.Timer(timeout, child.kill)
         timer.start()
         try:
             out = child.stdout.read() if child.stdout else b""
             _pid, status, usage = os.wait4(child.pid, 0)
         finally:
             timer.cancel()
-            _kill_group(child.pid)
         errors.seek(0)
         err = errors.read()
     child.returncode = os.waitstatus_to_exitcode(status)

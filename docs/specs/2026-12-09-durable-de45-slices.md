@@ -2636,7 +2636,10 @@ Decisions:
    workload unchanged (trials on atlas under a load of 2 to 5, not
    recorded, one timed reopen each): 100 deliveries catch up in 6.3 s
    (whole trial 45 s), 300 in 40.6 s (285 s). At 1,000 it is slow, not
-   broken: the killed run alone took over 46 minutes. The cost is most
+   broken: the killed run took about 50 minutes and one reopen caught up
+   in 414 s (outcome 423 s; the trial took 64 minutes with one timed
+   reopen), so a full sample of eleven reopens takes about two hours
+   and ten minutes under load. The cost is most
    likely DE45g-F2's (not profiled here): before DE45g2 every
    scheduler transaction scans every task, so each of the N nested
    calls (killed run) and each replayed delivery (reopen) pays for all
@@ -2669,11 +2672,16 @@ Decisions:
    pre-switch build decides the cell; a quiet sample that fails it is a
    finding for the night run's report.
 
-8. **A watchdog ends the whole sample.** `measure` starts each sample in
-   its own process group and its watchdog SIGKILLs the group, so a cut
-   WASI sample takes its seed child with it (a codemode guest leaves as
-   soon as its host's pipes close: about 0.25 s in a probe); this holds
-   for every cell.
+8. **A cut sample leaves nothing running.** `measure`'s watchdog kills
+   the sample process as before. The WASI killed run (the sample's child)
+   watches its parent: once the sample is gone it SIGKILLs its guest's
+   process group and itself. A reopen's guest leaves as soon as its
+   host's pipes close (about 0.25 s in a probe); one still in its setup
+   finishes the setup first (seconds: the killed run compiled and cached
+   the module). Review round 2's first
+   repair (a process group per sample, killed by the watchdog) was
+   withdrawn: signalling a group after its leader is reaped can hit a
+   reused id, and the outer `timeout` would no longer reach the sample.
 
 **Smoke sample (diagnostic, never counted).** One `measure` per cell on
 atlas (2026-12-16, 07:55 and 07:56 UTC, build `c85357ce`, Python 3.15.3,
