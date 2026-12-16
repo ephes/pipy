@@ -553,19 +553,21 @@ def test_a_wasi_run_whose_sample_died_ends_with_its_guest(tmp_path: Path) -> Non
     sample = subprocess.Popen(
         [sys.executable, "-I", "-c", middle, *seed], stdout=subprocess.PIPE, text=True
     )
-    assert sample.stdout is not None
-    run = int(sample.stdout.readline())
-    guests: list[int] = []
-    deadline = time.monotonic() + 60
-    while not guests and time.monotonic() < deadline:
-        found = subprocess.run(
-            ["pgrep", "-P", str(run)], capture_output=True, text=True
-        )
-        guests = [int(pid) for pid in found.stdout.split()]
-        time.sleep(0.2)
-    assert guests, "the killed run never started its guest"
-    sample.kill()
-    sample.wait(timeout=10)
+    try:
+        assert sample.stdout is not None
+        run = int(sample.stdout.readline())
+        guests: list[int] = []
+        deadline = time.monotonic() + 60
+        while not guests and time.monotonic() < deadline:
+            found = subprocess.run(
+                ["pgrep", "-P", str(run)], capture_output=True, text=True
+            )
+            guests = [int(pid) for pid in found.stdout.split()]
+            time.sleep(0.2)
+        assert guests, "the killed run never started its guest"
+    finally:
+        sample.kill()
+        sample.wait(timeout=10)
     deadline = time.monotonic() + 10
     alive = [run, *guests]
     while alive and time.monotonic() < deadline:

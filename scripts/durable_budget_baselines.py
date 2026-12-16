@@ -746,10 +746,10 @@ root = Path(sys.argv[5])
 parent = int(sys.argv[7])
 
 def orphaned():
-    # A sample ended by its watchdog takes this run and its guest with it.
+    # A sample ended by its watchdog ends this run too; its guest leaves
+    # when this host's pipes close.
     while os.getppid() == parent:
         time.sleep(0.2)
-    wasi_kill_guests(root / "orphaned-guests.json")
     os.kill(os.getpid(), signal.SIGKILL)
 
 threading.Thread(target=orphaned, daemon=True).start()

@@ -2672,16 +2672,19 @@ Decisions:
    pre-switch build decides the cell; a quiet sample that fails it is a
    finding for the night run's report.
 
-8. **A cut sample leaves nothing running.** `measure`'s watchdog kills
-   the sample process as before. The WASI killed run (the sample's child)
-   watches its parent: once the sample is gone it SIGKILLs its guest's
-   process group and itself. A reopen's guest leaves as soon as its
+8. **A cut WASI sample leaves nothing running.** `measure`'s watchdog
+   kills the sample process as before. The WASI killed run (the sample's
+   child) watches its parent: once the sample is gone it SIGKILLs
+   itself, and its guest, like a reopen's guest, leaves as soon as its
    host's pipes close (about 0.25 s in a probe); one still in its setup
    finishes the setup first (seconds: the killed run compiled and cached
    the module). Review round 2's first
    repair (a process group per sample, killed by the watchdog) was
    withdrawn: signalling a group after its leader is reaped can hit a
    reused id, and the outer `timeout` would no longer reach the sample.
+   Round 3's remaining points are not this slice's: the watchdog's
+   `kill` racing `wait4` on an exited sample and the fanout seed outliving
+   a cut sample are as on main before DE45g7 (pre-existing, unchanged).
 
 **Smoke sample (diagnostic, never counted).** One `measure` per cell on
 atlas (2026-12-16, 07:55 and 07:56 UTC, build `c85357ce`, Python 3.15.3,
