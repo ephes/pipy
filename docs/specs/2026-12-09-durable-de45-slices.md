@@ -2468,7 +2468,8 @@ former cap whole through the loop's transcript checks.
 
 ## DE45q2 — quiet-window measurements after DE45g5
 
-**Status: measured on atlas (macOS 27.2.1, arm64, M5 Max, 18 cores) from
+**Status: measured on atlas (arm64, M5 Max, 18 cores; macOS 27.2.1 until
+the reboot at about 22:30 UTC, 27.3 after it) from
 2026-12-15 09:00 UTC to 2026-12-16 05:30 UTC with the existing drivers on
 main's build `b2e56443` (DE45g5's single open scan, DE45g6's uncapped tool
 results; `src` tree `04406ba6`) and the baselines' interpreter (Python
@@ -2509,7 +2510,17 @@ Decisions:
    media analysis after the restart, other projects' test runs): the loop
    found a start at 0.9 once (23:47 UTC, the Memory 16 MiB cell, which
    ended noisy at 2.40); its ten-minute readings after the restart never
-   went below 1.24.
+   went below 1.24. The reboot installed macOS 27.3 (every baseline and
+   every earlier sample ran on 27.2.1). Only the 23:47 UTC sample ran on
+   27.3, and it is noisy; F5's five samples and all DE45f samples of this
+   window ran on 27.2.1. Decision for the next window, as DE45q decision 4
+   did for the interpreter: DE45g compares host and build, so the Memory
+   16 MiB set keeps pooling this build's quiet samples on atlas, and each
+   sample's machine record names its OS. The set's first five may then
+   mix 27.2.1 and 27.3; a failed first set is decided by the paired repeat,
+   whose five samples all run on 27.3, so the OS mix alone cannot fail the
+   cell. The OS change is recorded here, not removed, and no baseline is
+   re-measured (DE45a2: no raised baseline).
 3. **Candidates on the baselines' interpreter.** The clone's environment
    is Python 3.15.2 with SQLite 3.53.1, the machine record of every DE45a2
    baseline, so DE45q decision 4's interpreter difference does not apply
@@ -2563,6 +2574,12 @@ Decisions:
    retention can be recorded. The 61 DE45f grid cells need quiet windows of
    hours (DE45q decision 2). The next quiet atlas window runs the 16 MiB
    cells first.
+
+Review (Codex `gpt-6.2-sol`, high) of the F5 closure in the driver's
+findings and the records, one round: ISSUES with one Warning, fixed without
+another round (a record, no behaviour finding): the status named macOS
+27.2.1 for the whole window, but the reboot installed 27.3 (decision 2 now
+records it and how the next window pools the Memory 16 MiB set).
 
 ## DE45h — close on the delivered revision
 
