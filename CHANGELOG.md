@@ -19,6 +19,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
   It also stays open for a host blocker on studio: Pi's own `fs.watch`
   conformance cases fail while `fseventsd` is saturated. The integrated
   gates are recorded for `c85357ce` (gate 81: 32200 passed, 29 skipped).
+- DE45g7 adds the WASI journal-delivery budget cells
+  `wasi-journal-reopen/sqlite/100` and `/1000` to the DE45a2 baseline
+  driver and the fanout row of the DE45g receipt: one durable `codemode`
+  call on the real pinned guest journals 100 or 1,000 tool results, its
+  guest and host are SIGKILLed, and each reopen measures the time to catch
+  up (every journaled result delivered once, nothing new launched before)
+  and to the stored outcome, with peak RSS. The cells use the 1.25x rule
+  with the paired repeat and stay `pending-quiet` until a night run on
+  atlas takes the baseline on `ae866625` and five quiet candidate samples.
+  The DE45a2 aggregate now requires one host per file and one machine
+  record per cell (atlas moved to macOS 27.3 after the first baselines).
 - DE45h reconciles the DE45 audit:
   `tests/fixtures/durable/de45h-reconciliation-v1.json` and
   `tests/durable/test_de45h_reconciliation.py` enforce that every P ID

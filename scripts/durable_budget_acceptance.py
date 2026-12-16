@@ -71,10 +71,11 @@ RELATIVE_ROWS = {
     "de27f-write-tail": "de27f",
     "de28f-publication": "de28f",
     "fanout-reopen": "fanout-wasi",
+    # DE45g7: the journal-delivery cells (DE45a2's former pending item).
+    "wasi-journal-reopen": "fanout-wasi",
 }
 # DE45a2's pending items and the row they belong to (``None``: no table row).
 PENDING_ROWS: dict[str, str | None] = {
-    "fanout-reopen-wasi/journal-deliveries": "fanout-wasi",
     "DE38": "fanout-wasi",
     "DE44h": None,
 }

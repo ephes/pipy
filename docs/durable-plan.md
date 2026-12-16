@@ -338,6 +338,11 @@ DE45b passes whole. The chain stays open for DE45h3-F1, the completed
 phase's fresh-process attest after DE44zl's lazy imports, and for a
 studio `fseventsd` blocker in Pi's own watch cases.
 [DE45h3](specs/2026-12-09-durable-de45-slices.md#de45h3-pinned-reference-chain-and-linux-pty-on-the-integrated-sha)
+DE45g7 added the WASI journal-delivery budget cells (100 and 1,000
+deliveries after SIGKILL of the real pinned guest) as relative cells of
+the fanout row; both are pending-quiet until a night run on atlas takes
+the baseline on `ae866625` and five quiet candidate samples.
+[WASI cells](specs/2026-12-09-durable-de45-slices.md#de45g7-the-wasi-journal-delivery-budget-cells)
 DE42 has started: `pipy durable tui` drives one store from the ordinary
 terminal UI, painting committed facts through the existing reducer and
 renderer. Killing it during a tool call and reopening shows one result on

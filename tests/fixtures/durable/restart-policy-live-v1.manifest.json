@@ -3,10 +3,10 @@
   "phase": "restart-policy-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "migration": "4d4ee0aa270ac50df23ab0d6a429f646ae2256babb956d4c83b39007a43a04af"
+    "migration": "a2a33106abf6a3850752be24db6aad84374ca14a5feb8e1d69640d05f482af5b"
   },
   "closure": {
-    "CHANGELOG.md": "ea64c6ec7e51f71202f0b8b56ce41ef491784a2a636ff20bc5d0d38646409ad0",
+    "CHANGELOG.md": "99fc5ddbbc34cf13f251870295445e81c4718cd8fce42e2a3437003dcd0dabcd",
     "docs/architecture.md": "d2acd9f23e461357ec21d185ccf199703b348cdc14afc8174c3bedc642299cd1",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -16,7 +16,7 @@
     "docs/durable-headless.md": "2ae9bf4605b532a20b0e9275fdddf1754121aaf577cdd3d7abbca46bd28b9719",
     "docs/durable-inspection.md": "8326e239f64c7708ca323c7314b789f820a48ce9b8d91d6d72b894c1f868bd77",
     "docs/durable-product-session.md": "8e12c064c51510a95d6400c7eaf5a6ae536fb2c484a06b92b9081265105498ef",
-    "docs/durable-reference.md": "3732fcc1dbd748a8e0c6bfa3479c2ce71c03965eacd906986c1bc087e34e50e6",
+    "docs/durable-reference.md": "c239339c2150aedff2c68e5c9f85c1af11785c9a0b8d348641775950852c9e84",
     "docs/durable-restart-parking.md": "7a18102f2f39b9c5f74c4a66f4d76f59b4e03441525672c01efe5dc051f3a511",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
