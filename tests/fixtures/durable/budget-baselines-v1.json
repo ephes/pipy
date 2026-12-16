@@ -416,16 +416,36 @@
   },
   "wasi-journal-reopen/sqlite/100": {
    "backend": "sqlite",
-   "baseline": null,
+   "baseline": {
+    "median_outcome_s": 6.14979858299921,
+    "p95_s": 5.741883958995459,
+    "peak_rss_bytes": 134250496
+   },
    "failed": 0,
-   "noisy": 0,
-   "overlapped": 0,
-   "quiet": 0,
-   "samples": 0,
+   "limits": {
+    "p95_s": 7.177354948744323,
+    "peak_rss_bytes": 167813120.0
+   },
+   "machine": {
+    "cpus": 18,
+    "host": "atlas",
+    "hw.memsize": "68719476736",
+    "hw.model": "Mac17,7",
+    "machdep.cpu.brand_string": "Apple M5 Max",
+    "machine": "arm64",
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "python": "3.15.2",
+    "sqlite": "3.53.1",
+    "timer": "time.perf_counter"
+   },
+   "noisy": 1,
+   "overlapped": 1,
+   "quiet": 5,
+   "samples": 6,
    "size": {
     "journal_deliveries": 100
    },
-   "status": "pending-quiet",
+   "status": "baseline",
    "superseded": 0,
    "workload": "wasi-journal-reopen",
    "workload_digest": "sha256:0a312ef34772edddb3c1df7b3009f06a17053b494e43dddb22c42278ff2b32ea"
