@@ -8,6 +8,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- DE45h3 records the pinned reference chain and Linux PTY evidence on
+  the integrated main `c85357ce`. Linux PTY is closed: the four PTY
+  modules pass in a Linux container (45 passed, 0 skipped; `python:3.14`
+  pinned by digest, aarch64), so P41 holds with its declared differences.
+  The DE45b/c/d chains ran on the official Node v26.13.0 (tarball checked
+  against nodejs.org's `SHASUMS256.txt`). DE45b passes whole. The chain
+  stays open for finding DE45h3-F1: the completed phase's fresh-process
+  `attest()` reports native producer drift after DE44zl's lazy imports.
+  It also stays open for a host blocker on studio: Pi's own `fs.watch`
+  conformance cases fail while `fseventsd` is saturated. The integrated
+  gates are recorded for `c85357ce` (gate 81: 32200 passed, 29 skipped).
 - DE45h reconciles the DE45 audit:
   `tests/fixtures/durable/de45h-reconciliation-v1.json` and
   `tests/durable/test_de45h_reconciliation.py` enforce that every P ID

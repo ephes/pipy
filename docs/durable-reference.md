@@ -2763,6 +2763,33 @@ uv run python scripts/durable_parity_inventory.py check --pi-source /Users/joche
 
 The Pi side of the full chain is the DE45b, DE45c and DE45d sections
 below, run with Node v26.13.0 first on `PATH` into fresh private roots.
+Check the tarball against nodejs.org's `SHASUMS256.txt` for v26.13.0
+first. On macOS, resolve each root before you use it
+(`scratch="$(cd "$(mktemp -d /tmp/pipy-de45b.XXXXXX)" && pwd -P)"`):
+a phase's `attest()` compares the run's recorded paths exactly and
+refuses `/tmp/...` against `/private/tmp/...`. To attest a phase in its
+own fresh process:
+
+```sh
+uv run python -c 'import sys; from pathlib import Path; sys.path.insert(0, "scripts")
+import durable_completed_comparison as m; m.attest(Path(sys.argv[1]), Path(sys.argv[2]))' \
+  "$s/completed" "$s/parent"
+```
+
+The PTY modules on Linux (DE45h3) run in a container from the archived
+tree, on a tmpfs: the durable store refuses an `overlay` root, and the
+full `python` image has `ps`:
+
+```sh
+git archive -o pipy.tar <sha>
+docker run --rm --tmpfs /tmp:rw,exec,size=6g -v "$PWD:/in:ro" \
+  python@sha256:6e0ded1be251c2867fe9707635a10ba2ea53a32b34f54a5dbb5abfd173309803 sh -c '
+  export HOME=/tmp/home; mkdir -p $HOME /tmp/work && tar -xf /in/pipy.tar -C /tmp/work
+  cd /tmp/work && pip install -q uv==0.11.16 && uv sync --locked --all-groups
+  PIPY_TEST_WORKERS=2 uv run pytest -q -n 2 -rs tests/durable/test_tui_process.py \
+    tests/durable/test_cli_lifecycle.py tests/durable/test_cli_shared_io.py \
+    tests/durable/test_default_entry_point_audit.py'
+```
 The reconciliation test fails when a P ID is missing or duplicated. It
 also fails when an included bridge row is unnamed, a difference has no
 source or owner, a gap is neither closed nor carried open, a deferred cell
