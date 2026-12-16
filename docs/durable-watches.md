@@ -454,13 +454,15 @@ load at most 0.9 to 1.2 at the start), DE45q measured the same 16-watcher
 publication with eight timed publications per sample: medians of five
 samples on the current build (`4a9fc012`), and the SQLite 16 MiB values
 from the pre-switch baseline (`ae866625`, Python 3.15.2) because that
-cell has no candidate sample yet:
+cell has no candidate sample yet. The second Memory 16 MiB value is the
+one quiet sample of DE45q2 (2026-12-15, build `b2e56443`, Python 3.15.2,
+SQLite 3.53.1):
 
 | Measure (16 watchers, atlas) | 1 MiB | 4 MiB | 16 MiB |
 | --- | --- | --- | --- |
-| commit p95, Memory / SQLite | 3.5 ms / 10.3 ms | 3.9 ms / 9.5 ms | 5.1 ms (one sample) / 11.0 ms (baseline) |
-| delivery to every watcher, Memory / SQLite | 2.1 s / 3.6 s | 8.6 s / 14.3 s | 35.7 s (one sample) / 57.6 s (baseline) |
-| mounting all watchers, Memory / SQLite | 2.1 s / 3.7 s | 8.2 s / 13.9 s | 32.9 s / 54.5 s (baseline) |
+| commit p95, Memory / SQLite | 3.5 ms / 10.3 ms | 3.9 ms / 9.5 ms | 5.1 and 5.8 ms (one sample each) / 11.0 ms (baseline) |
+| delivery to every watcher, Memory / SQLite | 2.1 s / 3.6 s | 8.6 s / 14.3 s | 35.7 and 34.3 s (one sample each) / 57.6 s (baseline) |
+| mounting all watchers, Memory / SQLite | 2.1 s / 3.7 s | 8.2 s / 13.9 s | 32.9 and 32.4 s / 54.5 s (baseline) |
 | process peak RSS, Memory / SQLite | 0.31 GB / 0.34 GB | 0.93 GB / 1.07 GB | 3.48 GB / 3.99 GB (baseline) |
 
 Delivery grows with the history because each completed projection
