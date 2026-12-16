@@ -27,7 +27,11 @@ owns those workloads and records the baselines:
   workload digest and exits 1 on any difference.
 
 The workloads use only public native storage, Session, scheduler and watch
-APIs, so the same driver can run against an older checkout of ``src``.
+APIs, so the same driver can run against an older checkout of ``src``. The
+WASI journal-delivery cells (DE45g7) also drive the durable ``codemode`` tool
+on the installed real pinned guest through a generation on a fixed provider
+wire, and read the rerun's steps through ``codemode_journal._observe`` (the
+module's seam for kill points, present since DE35b).
 """
 
 from __future__ import annotations
@@ -39,6 +43,7 @@ import json
 import math
 import os
 import platform
+import pwd
 import re
 import resource
 import shutil
@@ -74,6 +79,22 @@ PUBLICATION_PAD_DIGITS = 54
 REOPEN_WARMUP = 1
 REOPEN_TIMED = 10
 WAIT_S = 120.0
+# DE45g7: journal deliveries of one codemode call after a killed real guest.
+WASI_DELIVERIES = (100, 1_000)
+# The wait for the killed run and for each reopen's outcome. On ae866625 the
+# 1,000-delivery killed run alone took over 46 minutes under load (its
+# scheduler scans every task in each transaction, DE45g-F2); the sample's
+# own ``--timeout`` bounds the whole sample.
+WASI_SEED_S = 10_800.0
+# The script: N sequential echo calls whose results the killed run journaled,
+# then one call past the journal (the first new effect of a rerun).
+WASI_SCRIPT = (
+    "total = 0\n"
+    "for i in range({deliveries}):\n"
+    "    total += len(str(tools.echo({{'v': i}})))\n"
+    "last = tools.echo({{'v': 'after'}})\n"
+    "text(str([total, str(last)]))\n"
+)
 
 WORKLOADS: dict[str, dict[str, Any]] = {
     "de27f-write-tail": {
@@ -133,20 +154,36 @@ WORKLOADS: dict[str, dict[str, Any]] = {
         "p95_of": "the timed reopen-to-first-runnable intervals",
         "also": ["catchup_s"],
     },
+    "wasi-journal-reopen": {
+        "g_row": "Fanout, reopen and WASI",
+        "measures": (
+            "p95 reopen-to-catch-up of N journal deliveries, outcome time and "
+            "peak RSS after SIGKILL of the real pinned guest and its host"
+        ),
+        "procedure": (
+            "A child process runs one durable codemode call on the installed "
+            "real pinned guest whose script makes N sequential echo calls and "
+            "then one more; right after the commit of the journal that holds "
+            "the N-th result it SIGKILLs the guest's process group and then "
+            "itself (it blocks after the signal). Each reopen "
+            f"({REOPEN_WARMUP} warm-up, {REOPEN_TIMED} timed) opens a fresh "
+            "copy of the killed SQLite file and WAL: open, scheduler open and "
+            "resume until the rerun's barrier passed (p95_s: every journaled "
+            "result delivered once and acknowledged, no launch or admission "
+            "before it) and until the call's outcome is stored (outcome_s); "
+            "the one call past the journal is the only tool run of a reopen."
+        ),
+        "warmup_reopens": REOPEN_WARMUP,
+        "timed_reopens": REOPEN_TIMED,
+        "script": WASI_SCRIPT,
+        "p95_of": "the timed reopen-to-catch-up intervals",
+        "also": ["outcome_s"],
+    },
 }
 
 
 # Items of DE45g and the DE45 checklist this build cannot baseline or read.
 PENDING: dict[str, dict[str, str]] = {
-    "fanout-reopen-wasi/journal-deliveries": {
-        "owner": "DE45g",
-        "reason": (
-            "No native workload drives the durable codemode tool through a "
-            "killed real guest at 100/1,000 journal deliveries on this build; "
-            "DE45g adds it to this driver and takes its baseline on the "
-            "pre-switch src before any candidate sample."
-        ),
-    },
     "DE38": {
         "owner": "DE45g",
         "reason": (
@@ -198,6 +235,16 @@ def _cells() -> list[dict[str, Any]]:
                 "workload": "fanout-reopen",
                 "backend": "sqlite",
                 "size": {"tasks": tasks},
+            }
+        )
+    # DE45g7: the fanout row's WASI cells (SQLite: Memory has no reopen).
+    for deliveries in WASI_DELIVERIES:
+        cells.append(
+            {
+                "id": f"wasi-journal-reopen/sqlite/{deliveries}",
+                "workload": "wasi-journal-reopen",
+                "backend": "sqlite",
+                "size": {"journal_deliveries": deliveries},
             }
         )
     return cells
@@ -684,6 +731,385 @@ def _task_statuses(path: Path) -> dict[str, int]:
         store.close()
 
 
+# -- WASI journal deliveries after a killed real guest (DE45g7) -----------------------
+
+WASI_CHILD = r"""
+import json, os, signal, sys, threading
+from pathlib import Path
+sys.path.insert(0, sys.argv[3])
+from durable_budget_baselines import use_checkout_src, wasi_kill_guests, _WasiHost
+use_checkout_src(Path(sys.argv[4]))
+from pipy_harness.native.durable import codemode_journal
+from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.sqlite import open_sqlite_storage
+path, deliveries, root = sys.argv[1], int(sys.argv[2]), Path(sys.argv[5])
+
+def observe(event, value):
+    # Right after the commit of the journal that holds the last result: the
+    # guest waits for that result's delivery. SIGKILL it, then this host.
+    if event == "journal" and len(value["entries"]) >= deliveries:
+        wasi_kill_guests(root / "guests.json")
+        os.kill(os.getpid(), signal.SIGKILL)
+        threading.Event().wait(30)
+        raise SystemExit("SIGKILL was not delivered")
+
+codemode_journal._observe = observe
+session = Session(open_sqlite_storage(path, mode="create"))
+host = _WasiHost(session, root, deliveries)
+(root / "admitted.json").write_text(json.dumps(host.admit()))
+threading.Event().wait(float(sys.argv[6]))
+raise SystemExit("the journal never held every result")
+"""
+
+
+def wasi_kill_guests(record: Path) -> None:
+    """SIGKILL this process's codemode workers (each leads its own process
+    group) and record their pids."""
+    found = subprocess.run(
+        ["pgrep", "-P", str(os.getpid())], capture_output=True, text=True
+    ).stdout.split()
+    pids = [int(pid) for pid in found]
+    record.write_text(json.dumps(pids))
+    for pid in pids:
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+
+class _WasiEcho:
+    """``echo``: answers ``echo <v>`` and counts each run."""
+
+    def __init__(self, runs: list[Any]) -> None:
+        from pipy_harness.native.tools.base import ToolDefinition
+
+        self.runs = runs
+        self.definition = ToolDefinition(
+            "echo",
+            "Echo a value back",
+            {"type": "object", "properties": {"v": {"description": "A value"}}},
+            schema_mode="foreign",
+        )
+
+    def invoke(self, request: Any, context: Any) -> Any:
+        from pipy_harness.native.tools.base import ToolExecutionResult
+
+        value = request.arguments.get("v")
+        self.runs.append(value)
+        return ToolExecutionResult(
+            request.tool_request_id,
+            f"echo {value}",
+            provider_correlation_id=request.provider_correlation_id,
+        )
+
+
+class _WasiWire:
+    """A fixed provider wire: the first turn calls ``codemode`` with the
+    script, every later one answers ``done`` (stateless, so a reopened
+    process continues it)."""
+
+    def __init__(self, code: str) -> None:
+        self.code = code
+
+    def post_json(self, url: str, **kwargs: Any) -> Any:
+        from pipy_harness.native.http import JsonResponse
+
+        body = kwargs["body"]
+        turn = sum(1 for m in body["messages"] if m["role"] == "assistant")
+        message: dict[str, Any] = {"content": "done" if turn else ""}
+        if not turn:
+            arguments = json.dumps({"code": self.code})
+            message["tool_calls"] = [
+                {
+                    "id": "call-codemode",
+                    "type": "function",
+                    "function": {"name": "codemode", "arguments": arguments},
+                }
+            ]
+        return JsonResponse(
+            200,
+            {
+                "choices": [
+                    {
+                        "message": message,
+                        "finish_reason": "tool_calls" if not turn else "stop",
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 2,
+                    "completion_tokens": 1,
+                    "total_tokens": 3,
+                },
+            },
+        )
+
+
+class _WasiHost:
+    """One Session with the durable ``codemode`` tool on the installed real
+    pinned runtime, an ``echo`` tool and a generation on a fixed wire."""
+
+    def __init__(self, session: Any, root: Path, deliveries: int) -> None:
+        from pipy_harness.native.catalog import NativeModelSpec
+        from pipy_harness.native.codemode import default_paths
+        from pipy_harness.native.codemode.runtime import RUNTIME_PIN, CodemodePaths
+        from pipy_harness.native.durable.codemode_tool import (
+            CodemodeToolOptions,
+            codemode_extension,
+        )
+        from pipy_harness.native.durable.conversations import Conversations
+        from pipy_harness.native.durable.generation import define_generation
+        from pipy_harness.native.durable.generation_agent import AgentSource
+        from pipy_harness.native.durable.generation_backoff import GenerationRetry
+        from pipy_harness.native.durable.registry import Extension, Registry
+        from pipy_harness.native.durable.tool_execution import (
+            ToolRegistration,
+            define_tool_task,
+        )
+        from pipy_harness.native.durable.tool_resolution import executable_tool
+
+        self.session, self.root = session, root
+        self.runs: list[Any] = []
+        # The installed runtime under the sample's private root (its compile
+        # cache stays there, shared by the killed run and every reopen).
+        home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+        runtime = default_paths(home).runtime_dir()
+        if not runtime.is_dir():
+            raise RuntimeError(f"codemode runtime is not installed at {runtime}")
+        link = root / "codemode" / "runtime" / RUNTIME_PIN.dir_name
+        if not link.exists():
+            link.parent.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(runtime)
+        registry: Any = Registry()
+        echo = executable_tool(
+            ToolRegistration(_WasiEcho(self.runs), "baseline.echo", "1", "safe")
+        )
+        registry.install(Extension("tool:echo", tools=(echo,)))
+        options = CodemodeToolOptions(paths=CodemodePaths(root / "codemode"))
+        registry.install(codemode_extension(options))
+        self.registry = registry
+        self.source = AgentSource(registry)
+        self.generation = define_generation(
+            NativeModelSpec("openai", "gpt-test", "Test", "openai-completions"),
+            auth_path=root / "auth.json",
+            env={},
+            runtime_api_key="fixture-key",
+            http_client=_WasiWire(WASI_SCRIPT.format(deliveries=deliveries)),
+            agent=True,
+            retry=GenerationRetry(False, 0, 0),
+        )
+        self.tool = define_tool_task({}, workspace_root=root)
+        self.conversations = Conversations(session)
+        self.scheduler: Any = None
+
+    def open(self) -> Any:
+        from pipy_harness.native.durable.scheduler import TaskScheduler
+
+        self.scheduler = TaskScheduler(
+            self.session, [self.generation, self.tool], agent=self.source
+        )
+        self.conversations.attach(self.scheduler)
+        self.scheduler.open()
+        self.scheduler.resume()
+        return self.scheduler
+
+    def admit(self) -> dict[str, int]:
+        """One user entry and a generation answering it on a new
+        conversation; returns their ids."""
+        from pipy_harness.native.agent.content import ProductContent
+        from pipy_harness.native.agent.messages import AgentUserMessage
+        from pipy_harness.native.agent.request import snapshot_provider_request
+        from pipy_harness.native.durable.canonical_codec import encode_canonical
+        from pipy_harness.native.durable.generation import message_entry
+        from pipy_harness.native.models import ProviderRequest
+
+        tools = tuple(tool.definition for _, tool in self.registry.snapshot().tools())
+        snapshot = encode_canonical(
+            snapshot_provider_request(
+                ProviderRequest(
+                    "", "go", "openai", "gpt-test", self.root, available_tools=tools
+                )
+            )
+        )
+
+        def change(tx: Any) -> dict[str, int]:
+            cid = tx.create_conversation({"kind": "ownerless"}).id
+            tx.append_entry(cid, message_entry(AgentUserMessage(ProductContent("go"))))
+            task = tx.create_task(
+                self.generation,
+                snapshot,
+                ownership={"kind": "conversation"},
+                conversation_id=cid,
+            )
+            return {"conversation": int(cid), "generation": int(task)}
+
+        ids = dict(self.session.commit(change))
+        self.open()
+        return ids
+
+
+def _wasi_result(session: Any, cid: int) -> tuple[str, bool]:
+    """The stored ``codemode`` tool result of the conversation."""
+    from pipy_harness.native.durable.canonical_codec import decode_canonical
+    from pipy_harness.native.durable.storage import EntryQuery
+
+    found = []
+    cursor = None
+    while True:
+        page = session.commit(
+            lambda tx, c=cursor: tx.scan_entries(
+                EntryQuery({"conversationId": cid}), 100, c
+            )
+        )
+        for entry in page.items:
+            tree = entry.to_tree()
+            if tree.get("kind") == "pi.tool-result":
+                message = decode_canonical(tree["model"][0])
+                if message.tool_name == "codemode":
+                    found.append(message)
+        cursor = page.next
+        if cursor is None:
+            break
+    if len(found) != 1:
+        raise RuntimeError(f"{len(found)} codemode results")
+    return str(found[0].content.value), bool(found[0].is_error)
+
+
+def wasi_expected(deliveries: int) -> str:
+    total = sum(len(f"echo {i}") for i in range(deliveries))
+    return str([total, "echo after"])
+
+
+def wasi_journal_reopen(deliveries: int, root: Path) -> dict[str, Any]:  # noqa: C901
+    """A child runs one ``codemode`` call of ``deliveries`` sequential tool
+    calls on SQLite and is SIGKILLed with its guest right after the commit of
+    the journal that holds the last result. Each reopen (``REOPEN_WARMUP``
+    warm-up, ``REOPEN_TIMED`` timed) opens a fresh copy of the killed file:
+    open, scheduler open and resume until the rerun's barrier passed (every
+    journaled result delivered once and acknowledged, ``p95_s``) and until
+    the call's outcome is stored (``outcome_s``)."""
+    from pipy_harness.native.durable import codemode_journal
+    from pipy_harness.native.durable.session_core import Session
+    from pipy_harness.native.durable.sqlite import open_sqlite_storage
+
+    killed = root / "killed.sqlite"
+    child = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            WASI_CHILD,
+            str(killed),
+            str(deliveries),
+            str(Path(__file__).resolve().parent),
+            str(_src()),
+            str(root),
+            str(WASI_SEED_S),
+        ],
+        capture_output=True,
+        timeout=WASI_SEED_S + 30,
+    )
+    if child.returncode != -signal.SIGKILL:
+        raise RuntimeError(
+            f"wasi child: {child.returncode} {child.stderr.decode()[-2000:]}"
+        )
+    guests = json.loads((root / "guests.json").read_text())
+    ids = json.loads((root / "admitted.json").read_text())
+    if len(guests) != 1:
+        raise RuntimeError(f"the killed host had {len(guests)} codemode workers")
+    catchup: list[float] = []
+    outcome: list[float] = []
+    reopens: list[dict[str, Any]] = []
+    expected = wasi_expected(deliveries)
+    for attempt in range(REOPEN_WARMUP + REOPEN_TIMED):
+        copy = root / f"reopen-{attempt}.sqlite"
+        for suffix in ("", "-wal"):
+            source = Path(f"{killed}{suffix}")
+            if source.exists():
+                shutil.copyfile(source, f"{copy}{suffix}")
+        events: list[tuple[str, Any, float]] = []
+        barrier = threading.Event()
+        stored = threading.Event()
+
+        def observe(event: str, value: Any) -> None:
+            now = time.perf_counter()
+            if event in ("delivered", "idle"):
+                value = list(value)
+            elif event not in ("launch", "admission"):
+                value = None
+            events.append((event, value, now))
+            if event == "idle" and value[0] >= deliveries:
+                barrier.set()
+            if event == "result":
+                stored.set()
+
+        codemode_journal._observe = observe
+        began = time.perf_counter()
+        session = Session(open_sqlite_storage(str(copy), mode="open"))
+        try:
+            host = _WasiHost(session, root, deliveries)
+            scheduler = host.open()
+            if not stored.wait(WASI_SEED_S):
+                raise RuntimeError("the rerun stored no outcome")
+            record = asyncio.run(
+                asyncio.wait_for(scheduler.await_task(ids["generation"]), WAIT_S)
+            )
+            status = record.to_tree()["state"]["outcome"]["status"]
+            text, is_error = _wasi_result(session, ids["conversation"])
+        finally:
+            codemode_journal._observe = None
+            session.close(timeout=WAIT_S)
+        cut = next(
+            i
+            for i, (e, v, _t) in enumerate(events)
+            if e == "idle" and v[0] >= deliveries
+        )
+        before, after = events[:cut], events[cut + 1 :]
+        delivered = [v[1] for e, v, _t in before if e == "delivered"]
+        found = {
+            "generation": status,
+            "is_error": is_error,
+            "output_ok": text.endswith(expected),
+            "delivered_before_barrier": len(delivered),
+            "distinct_delivered": len(set(delivered)),
+            "effects_before_barrier": sum(
+                1 for e, _v, _t in before if e in ("launch", "admission")
+            ),
+            "launches_after_barrier": sum(1 for e, _v, _t in after if e == "launch"),
+            "tool_runs": list(host.runs),
+        }
+        reopens.append(found)
+        want = {
+            "generation": "completed",
+            "is_error": False,
+            "output_ok": True,
+            "delivered_before_barrier": deliveries,
+            "distinct_delivered": deliveries,
+            "effects_before_barrier": 0,
+            "launches_after_barrier": 1,
+            "tool_runs": ["after"],
+        }
+        if found != want:
+            raise RuntimeError(f"wasi reopen {attempt}: {found} != {want}")
+        if attempt >= REOPEN_WARMUP:
+            catchup.append(events[cut][2] - began)
+            result_at = next(t for e, _v, t in events if e == "result")
+            outcome.append(result_at - began)
+    return {
+        "p95_s": p95(catchup),
+        "latencies_s": catchup,
+        "outcome_s": statistics.median(outcome),
+        "outcome_latencies_s": outcome,
+        "counts": {
+            "deliveries": deliveries,
+            "reopens": len(reopens),
+            "killed_guests": len(guests),
+            "delivered_per_reopen": deliveries,
+            "effects_before_catch_up": 0,
+            "new_tool_runs_per_reopen": 1,
+        },
+    }
+
+
 def _src() -> Path:
     return Path(__file__).resolve().parents[1] / "src"
 
@@ -714,8 +1140,10 @@ def run_sample(cell_id: str) -> dict[str, Any]:
             metrics = write_tail(cell["backend"], size["tail_deltas"], root)
         elif cell["workload"] == "de28f-publication":
             metrics = publication(cell["backend"], size["transcript_mib"] << 20, root)
-        else:
+        elif cell["workload"] == "fanout-reopen":
             metrics = fanout_reopen(size["tasks"], root)
+        else:
+            metrics = wasi_journal_reopen(size["journal_deliveries"], root)
     metrics["self_maxrss_bytes"] = _maxrss_bytes(
         resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     )
@@ -1122,19 +1550,25 @@ def _current(cell_id: str, samples: list[dict[str, Any]]) -> list[dict[str, Any]
 def aggregate(samples: list[dict[str, Any]]) -> dict[str, Any]:
     """Per cell: the median of the first five quiet, successful samples."""
     # A superseded sample is never used, so only the others must share one
-    # build and one machine record (DE45q: samples taken on another Python
-    # and SQLite of the same host stay in the file, superseded).
+    # build and one host, and each cell's one machine record (DE45q: samples
+    # taken on another Python and SQLite of the same host stay in the file,
+    # superseded). DE45g7: a cell added later may be measured after an OS
+    # update of the host; its machine record is then recorded with the cell.
     in_use = [s for s in samples if "superseded" not in s]
     builds = {canonical(s["build"]) for s in in_use}
     if len(builds) > 1:
         raise ValueError("samples from more than one build")
-    machines = {canonical(s["machine"]) for s in in_use}
-    if len(machines) > 1:
-        raise ValueError("samples from more than one machine")
+    hosts = {canonical(s["machine"].get("host")) for s in in_use}
+    if len(hosts) > 1:
+        raise ValueError("samples from more than one machine (host)")
+    file_machine = canonical(in_use[0]["machine"]) if in_use else None
     cells: dict[str, Any] = {}
     for cell in CELLS:
         everything = [s for s in samples if s["cell"] == cell["id"]]
         mine = _current(cell["id"], everything)
+        machines = {canonical(s["machine"]) for s in mine}
+        if len(machines) > 1:
+            raise ValueError(f"{cell['id']}: samples from more than one machine")
         digest = cell_digest(cell["id"])
         ran = [s for s in mine if s["exit"] == 0]
         failed = [s for s in mine if s["exit"] != 0]
@@ -1152,6 +1586,8 @@ def aggregate(samples: list[dict[str, Any]]) -> dict[str, Any]:
             "overlapped": sum(1 for s in ran if s["overlap"]),
             "failed": len(failed),
         }
+        if machines and machines != {file_machine}:
+            entry["machine"] = mine[0]["machine"]
         if len(used) < SAMPLES_PER_CELL:
             entry["status"] = "pending-quiet"
             entry["baseline"] = None

@@ -2508,8 +2508,9 @@ DE45g compares the time/RSS cells that have no absolute ceiling with a
 baseline taken on the same host from the pre-switch build.
 `scripts/durable_budget_baselines.py` owns those workloads (DE27f write
 tail and checkpoint, DE28f publication with 16 watchers at 1/4/16 MiB,
-fanout reopen after SIGKILL with 32/128 tasks) and records one sample per
-call. Run every sample alone in an exclusive slot; `measure` records the
+fanout reopen after SIGKILL with 32/128 tasks, and since DE45g7 100/1,000
+codemode journal deliveries after SIGKILL of the real pinned guest) and
+records one sample per call. Run every sample alone in an exclusive slot; `measure` records the
 host load before and after the sample and appends one line to the samples
 file:
 
@@ -2551,15 +2552,23 @@ baseline of a cell is the median of its first five quiet samples
 (successful, not noisy, not overlapped; p95 latency and peak RSS), and a
 cell with fewer is `pending-quiet`. A raw line with a `superseded` reason
 stays in the file and is counted but never used. The samples that are not
-superseded must share one build and one machine record (host, OS, CPU,
-Python, SQLite): measure a baseline with the interpreter of the earlier
-samples (on atlas Python 3.15.2 with SQLite 3.53.1, for example
-`UV_PYTHON=3.15.2 uv sync` in a checkout holding the baseline build's
-`src`). All 16 cells are baselines since 2026-12-15
-([DE45q](specs/2026-12-09-durable-de45-slices.md#de45q-quiet-window-measurements-on-atlas)).
+superseded must share one build and one host, and each cell's samples
+one machine record (OS, CPU, Python, SQLite); a cell whose record differs
+from the file's names its own `machine` (DE45g7: atlas moved from macOS
+27.2.1 to 27.3 after the first 16 cells). Measure a baseline with the
+interpreter of the earlier samples (on atlas Python 3.15.2 with SQLite
+3.53.1, for example `UV_PYTHON=3.15.2 uv sync` in a checkout holding the
+baseline build's `src`). The first 16 cells are baselines since 2026-12-15
+([DE45q](specs/2026-12-09-durable-de45-slices.md#de45q-quiet-window-measurements-on-atlas));
+the two WASI cells `wasi-journal-reopen/sqlite/100` and `/1000` (DE45g7)
+are `pending-quiet`. Their workload needs the codemode runtime installed
+for the measuring user; a 1,000-delivery sample takes about 10 minutes on
+main and hours on `ae866625` (give it `timeout 14400` and
+`--timeout 14340` there), and the night run's exact commands are in the
+[DE45g7 record](specs/2026-12-09-durable-de45-slices.md#de45g7-the-wasi-journal-delivery-budget-cells).
 Each cell has its own workload
 digest, so adding a cell keeps the samples of the others. The aggregate also lists the
-items this build cannot baseline (the WASI journal cells, DE38, DE44h) with
+items this build cannot baseline (DE38, DE44h) with
 their owners and reasons (`PENDING` in the driver); `check` exits 1 when the aggregate or the workload digest
 differs from the samples. Decisions and the pending items are in the
 [DE45 work order](specs/2026-12-09-durable-de45-slices.md#de45a2-same-host-baselines-and-candidate-re-read).
@@ -2743,6 +2752,17 @@ closed as an accepted limit with the service envelope in
 ```sh
 uv run python -I scripts/durable_budget_acceptance.py run --cell output-spill/sqlite
 ```
+
+DE45g7 added the fanout row's WASI cells `wasi-journal-reopen/sqlite/100`
+and `/1000` as relative cells (DE45a2's driver, `measure` as above): one
+durable `codemode` call on the installed real pinned guest makes 100 or
+1,000 sequential tool calls and one more; its host SIGKILLs the guest and
+then itself right after the journal holds the last result, and each of
+ten timed reopens of a copy measures reopen to catch-up (`p95_s`: every
+journaled result delivered once, nothing launched or admitted before) and
+to the stored outcome. Both cells are `pending-quiet` until their baseline
+on `ae866625` and five quiet candidate samples are taken
+([decisions and commands](specs/2026-12-09-durable-de45-slices.md#de45g7-the-wasi-journal-delivery-budget-cells)).
 
 ## DE45h reconciliation and final record
 

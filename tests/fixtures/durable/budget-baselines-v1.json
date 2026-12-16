@@ -413,6 +413,38 @@
    "superseded": 1,
    "workload": "fanout-reopen",
    "workload_digest": "sha256:045c2a423897b8e593da52412ba23cc5dbe096416a8da2eaa2b0f9a3aab6e1d4"
+  },
+  "wasi-journal-reopen/sqlite/100": {
+   "backend": "sqlite",
+   "baseline": null,
+   "failed": 0,
+   "noisy": 0,
+   "overlapped": 0,
+   "quiet": 0,
+   "samples": 0,
+   "size": {
+    "journal_deliveries": 100
+   },
+   "status": "pending-quiet",
+   "superseded": 0,
+   "workload": "wasi-journal-reopen",
+   "workload_digest": "sha256:9febaab9be4a4127db77afa386f1bc231e0bb930c5d06aa0476c2ff337442a0a"
+  },
+  "wasi-journal-reopen/sqlite/1000": {
+   "backend": "sqlite",
+   "baseline": null,
+   "failed": 0,
+   "noisy": 0,
+   "overlapped": 0,
+   "quiet": 0,
+   "samples": 0,
+   "size": {
+    "journal_deliveries": 1000
+   },
+   "status": "pending-quiet",
+   "superseded": 0,
+   "workload": "wasi-journal-reopen",
+   "workload_digest": "sha256:f66b3e9b1c534499931def0da75fc52314f611074ae2e6b47c88bb6787d0fbc6"
   }
  },
  "machine": {
@@ -435,10 +467,6 @@
   "DE44h": {
    "owner": "DE44h",
    "reason": "Default switch blocked by DE44g limit 8 (P41, P42, DE45e dependency); nothing measured."
-  },
-  "fanout-reopen-wasi/journal-deliveries": {
-   "owner": "DE45g",
-   "reason": "No native workload drives the durable codemode tool through a killed real guest at 100/1,000 journal deliveries on this build; DE45g adds it to this driver and takes its baseline on the pre-switch src before any candidate sample."
   }
  },
  "schema": 1,

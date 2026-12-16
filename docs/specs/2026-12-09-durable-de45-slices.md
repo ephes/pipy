@@ -77,6 +77,7 @@ the actual DE44 candidate. Earlier green opt-in runs are baselines.
 | DE45g5 | DE45g-F5 and the `de28f-publication/memory/16mib` drift, by deterministic counts against the DE45a2 baseline build (P43). **Landed on branch evidence**: the candidate does less work than the baseline on F5's path; the open's second scan of both tables is removed (half the open's calls); DE45q2 measured the repaired build on atlas: `fanout-reopen/sqlite/32` passes (1.07x), F5 closed; the Memory 16 MiB cell stays `pending-quiet` ([receipt](#de45g5-reopen-repair-of-de45g-f5-and-the-16-mib-drift)). | DE45g2, DE45q, the DE45a2 baseline build. |
 | DE45g6 | DE45g-F6: the 65,536-character value cap of a tool's result against Pi (P43). **Landed**: Pi has no such cap (its durable harness bounds the output with the tool's limits); the cap is gone from `ToolExecutionResult` and `AgentToolResultMessage`, a larger result completes on both paths with the whole result stored and the bound projection, F6 closed ([receipt](#de45g6-the-tool-result-value-cap-f6)). | DE45g4, DE13b, DE24e2. |
 | DE45q2 | Quiet-window measurements on atlas of DE45g5's build with the existing drivers: F5's cell, the two 16 MiB publication cells, DE45f grid cells. **Landed** (2026-12-15/16): F5 closed (21.0 ms against 19.6 ms, 1.07x); the 16 MiB cells stay `pending-quiet` (one quiet Memory sample, atlas rebooted and stayed loaded); four more DE45f cells measured, D1 still retained once the 16 MiB cells pass ([receipt](#de45q2-quiet-window-measurements-after-de45g5)). | DE45q, DE45g5, a quiet atlas. |
+| DE45g7 | The WASI journal-delivery budget cells (P36, P43): 100 and 1,000 journal deliveries after SIGKILL of the real pinned guest, as relative cells of the fanout row. **Cells landed, `pending-quiet`**: driver, tests and fixtures; baseline on `ae866625` + 5 quiet candidate samples pending (a night run on atlas) ([status](#de45g7-the-wasi-journal-delivery-budget-cells)). | DE45a2, DE45g, DE36, the DE45a2 baseline build. |
 | DE45h | Reconcile every row against receipts and the bridge. Record local full gates, final independent Opus review, tested revision and coordinator confirmation of the delivered main ref. **Reconciled (2026-12-16), not complete**: all 43 P IDs once, every in-scope bridge row evidenced, P16/P24/P26's DE45h gaps closed, the post-abort-write control repaired (DE45h-F1); open: the live path, P22 (DE25e), the 16 MiB cells and D1 record, the journal-delivery cell, the pinned reference chain (no Node 26.13.0 on atlas), Linux PTY and the integrated gates ([record](#de45h-status-and-final-record-2026-12-16)). | b–g, including any D1/other corrective slice and reruns, on one delivered revision. |
 
 ## Capability checklist
@@ -395,7 +396,7 @@ Pending, with owners (also in the aggregate's `pending`):
 
 | Item | Owner | Reason |
 | --- | --- | --- |
-| WASI journal deliveries 100/1,000 after a killed real guest (fanout row) | DE45g | No native workload drives the durable codemode tool through a killed guest at those sizes on this build (DE36d's stress uses three short scripts). DE45g adds it to the driver and takes its baseline on `ae866625` first. |
+| WASI journal deliveries 100/1,000 after a killed real guest (fanout row) (**cells since [DE45g7](#de45g7-the-wasi-journal-delivery-budget-cells)**: `wasi-journal-reopen/sqlite/100` and `/1000`, `pending-quiet`; no longer a pending item) | DE45g | No native workload drives the durable codemode tool through a killed guest at those sizes on this build (DE36d's stress uses three short scripts). DE45g adds it to the driver and takes its baseline on `ae866625` first. |
 | DE38 models and installation (P39; DE45d dependency) | DE45g | Delivered (DE38a1–DE38c2, closed by the `codemode-models-v1` comparison; DE45d audits P39). No relative cell of DE45g measures DE38's model children, so no baseline is due; DE45g adds the cell and its baseline on the pre-switch `src` first if it needs one. |
 | DE44h default switch (P41, P42; DE45e dependency) | DE44h | Blocked by DE44g's limit 8. Nothing measured; DE45 audits h on the integrated revision. |
 
@@ -1601,7 +1602,8 @@ Decisions taken in DE45g:
 8. **Not re-measured here.** Long imported histories and fork replay at
    their owning fixtures' sizes stay with DE41 and DE45b's receipts; the
    WASI journal deliveries, DE38 and DE44h stay pending with the owners
-   DE45a2 lists.
+   DE45a2 lists (DE45g7 added the journal deliveries as two relative
+   cells of the fanout row).
 
 Results on studio (raw values, checks and machine per cell in the
 receipt):
@@ -2581,6 +2583,162 @@ another round (a record, no behaviour finding): the status named macOS
 27.2.1 for the whole window, but the reboot installed 27.3 (decision 2 now
 records it and how the next window pools the Memory 16 MiB set).
 
+## DE45g7 — the WASI journal-delivery budget cells
+
+**Status: the driver cells, their tests and fixtures landed; the cells are
+`pending-quiet` with no baseline and no sample (baseline + 5 quiet samples
+pending, a night run on atlas takes them).** DE45a2 listed "WASI journal
+deliveries 100/1,000 after a killed real guest" as pending with owner
+DE45g, and DE45h (decision 4) carried it as an open item of P36 and P43.
+DE45g7 adds the two relative cells `wasi-journal-reopen/sqlite/100` and
+`wasi-journal-reopen/sqlite/1000` to DE45a2's driver
+(`scripts/durable_budget_baselines.py`) and to the fanout row of DE45g's
+receipt; no file under `src/` changed.
+[Reproduction](../durable-reference.md#same-host-budget-baselines-de45a2)
+
+Decisions:
+
+1. **Relative cells beside the fanout cells.** The workload sits in DE45a2's
+   driver like every relative cell, with its own workload digest (the
+   reopen counts, the statistic and the script text). DE45g's driver maps
+   it to the `fanout-wasi` row (`RELATIVE_ROWS`); the DE45a2 pending item
+   `fanout-reopen-wasi/journal-deliveries` is gone, because the cells now
+   carry its status. The 1.25x rule with the paired repeat, the quiet,
+   noisy and overlap rules and the start load rules are DE45a2's and
+   DE45g's unchanged. The DE45a2 aggregate gained two `pending-quiet`
+   entries; no recorded baseline moved. DE45g's workload digest changed
+   (it covers the relative digests and the pending items).
+2. **The workload.** A child process runs one durable `codemode` call
+   (generation on a fixed provider wire, the installed real pinned
+   CPython 3.14.7 WASI guest, a private codemode root) on a new SQLite
+   store. Its script makes N sequential `echo` calls and then one more.
+   Right after the commit of the journal that holds the N-th result (the
+   guest waits for that result's delivery), the child SIGKILLs the
+   guest's process group, then itself, and blocks after the signal. Each
+   reopen (one warm-up, ten timed, as the fanout cells) opens a fresh
+   copy of the killed file and WAL: open, scheduler open and resume until
+   the rerun's barrier passes (`p95_s`, reopen to catch-up: the `idle`
+   that acknowledged the N-th replayed result), and until the call's
+   outcome is stored (`outcome_s`, median). Peak RSS is `wait4` of the
+   sample process, as for every cell. SQLite only: Memory has no reopen.
+3. **Correctness of every reopen, or no sample.** Each reopen must deliver
+   exactly N journaled results, each once, before the barrier; launch and
+   admit nothing before it; launch exactly one call after it; run the
+   `echo` tool exactly once (the call past the journal); store the
+   uninterrupted output; and complete the generation. The killed host must
+   have had exactly one guest. Any difference fails the sample (exit 1).
+   The kill point and the rerun's steps are read through
+   `codemode_journal._observe`, the module's seam since DE35b (the
+   baseline build has it too).
+4. **Baseline build: `ae866625` for both cells.** `ae866625` runs the
+   workload unchanged (trials on atlas under a load of 2 to 5, not
+   recorded, one timed reopen each): 100 deliveries catch up in 6.3 s
+   (whole trial 45 s), 300 in 40.6 s (285 s). At 1,000 it is slow, not
+   broken: the killed run alone took over 46 minutes. The cost is most
+   likely DE45g-F2's (not profiled here): before DE45g2 every
+   scheduler transaction scans every task, so each of the N nested
+   calls (killed run) and each replayed delivery (reopen) pays for all
+   earlier ones. No other pre-switch build avoids it (DE45g2 landed
+   after the default switch, DE44h), so picking another pre-switch build
+   would not help, and a post-switch baseline would not be the
+   preregistered comparison. The baseline stays on `ae866625`'s `src`;
+   the 1,000 cell's five quiet baseline samples need long exclusive
+   slots and may span several quiet windows (the night run takes the
+   100 cell first). This is the cost of the preregistered rule, recorded
+   here instead of a cheaper workload.
+5. **One host per file, one machine record per cell.** Atlas moved from
+   macOS 27.2.1 to 27.3 after the 16 cells' baselines, and DE45a2's
+   aggregate refused samples of more than one machine record in the file,
+   so no new baseline sample could have been aggregated. The aggregate now
+   requires one host over the samples in use and one machine record per
+   cell; a cell whose record differs from the file's (the first sample in
+   use) names its own `machine`. One build per file stays.
+6. **Timeouts and start load.** A 100-delivery sample takes about 40 s
+   on main and 45 s to a minute on `ae866625`; a 1,000-delivery sample
+   about 11 minutes on main and hours on `ae866625` (all under load). The
+   night run uses `timeout 900`/`--timeout 840` for the 100 cell,
+   `timeout 3600`/`--timeout 3540` for the 1,000 cell on main and
+   `timeout 14400`/`--timeout 14340` for it on `ae866625`, and the
+   128-task fanout's start load of at most 1.0 for every sample (a
+   single-core sample of minutes or hours).
+7. **Observed, not judged.** On main the catch-up grows faster than the
+   deliveries (trial under a load of 2 to 7: 1.7 s for 100, 35 s for
+   1,000, 17 and 35 ms per delivery). The relative rule against the
+   pre-switch build decides the cell; a quiet sample that fails it is a
+   finding for the night run's report.
+
+**Smoke sample (diagnostic, never counted).** One `measure` per cell on
+atlas (2026-12-16, 07:55 and 07:56 UTC, build `c85357ce`, Python 3.15.3,
+macOS 27.3), each in `heavy-slot --exclusive`, written to a scratch file
+outside the repository: both exited 0 with every reopen's checks held (11
+reopens, all deliveries once, no effect before catch-up, one new tool run
+each, one killed guest). 100 deliveries: catch-up p95 1.82 s, outcome
+1.95 s, peak RSS 133,971,968 B, about 40 s. 1,000 deliveries: catch-up p95
+38.6 s, outcome 40.5 s, peak RSS 340,279,296 B, 11 minutes 22 s. Both are
+noisy (1-minute load 2.6 to 4.3) and overlapped (a trial of this slice
+held another slot), so neither could count, and neither is in a
+recorded samples file.
+
+**Night run (baseline, then five quiet candidate samples).** In a quiet
+window on atlas (start load at most 1.0, each sample alone in an exclusive
+slot, DE45a2's rules), first the baseline in a worktree that holds
+`ae866625`'s `src` with the current drivers, on the baselines' Python
+3.15.2:
+
+```sh
+git -C ~/projects/pipy worktree add --detach /tmp/pipy-de45g7-base origin/main
+cd /tmp/pipy-de45g7-base
+rm -rf src && git checkout ae866625 -- src && git add -A src
+git commit -qm "Measure ae866625's src"   # local only, never pushed
+UV_PYTHON=3.15.2 uv sync
+# five quiet samples per cell, or three that do not count; 100 first
+heavy-slot --exclusive -- timeout 900 .venv/bin/python -I \
+  scripts/durable_budget_baselines.py measure --cell wasi-journal-reopen/sqlite/100 \
+  --build ae866625 \
+  --samples ~/projects/pipy/tests/fixtures/durable/budget-baselines-v1.samples.jsonl \
+  --timeout 840
+heavy-slot --exclusive -- timeout 14400 .venv/bin/python -I \
+  scripts/durable_budget_baselines.py measure --cell wasi-journal-reopen/sqlite/1000 \
+  --build ae866625 \
+  --samples ~/projects/pipy/tests/fixtures/durable/budget-baselines-v1.samples.jsonl \
+  --timeout 14340
+```
+
+Then, in the main clone on the candidate (`<main>` is the integrated
+commit; its `src` must be the checkout's):
+
+```sh
+heavy-slot --exclusive -- timeout 3600 .venv/bin/python -I \
+  scripts/durable_budget_baselines.py measure --cell wasi-journal-reopen/sqlite/1000 \
+  --build <main> \
+  --samples tests/fixtures/durable/budget-acceptance-v1.candidate.samples.jsonl \
+  --timeout 3540   # /100: timeout 900, --timeout 840; five quiet samples each
+uv run python -I scripts/durable_budget_baselines.py aggregate \
+  --samples tests/fixtures/durable/budget-baselines-v1.samples.jsonl \
+  --out tests/fixtures/durable/budget-baselines-v1.json
+uv run python -I scripts/durable_budget_acceptance.py aggregate
+uv run python -I scripts/durable_budget_baselines.py check \
+  --samples tests/fixtures/durable/budget-baselines-v1.samples.jsonl \
+  --baselines tests/fixtures/durable/budget-baselines-v1.json
+uv run python -I scripts/durable_budget_acceptance.py check
+```
+
+The baseline samples go into the clone's samples file (the worktree's
+`measure` writes there by path), then `aggregate` runs once in the clone.
+A failed first candidate set makes the cell `repeat-due` until a second
+full set of five decides.
+
+**Tests.** `test_budget_baselines` (the two cells, their digest, the
+baseline statistic on synthetic samples, the per-cell machine record and
+the workload at three deliveries with the real guest),
+`test_budget_acceptance` (the relative rule with the paired repeat on
+synthetic samples, the receipt's two `pending-quiet` cells, the new
+workload digest) and `test_de45h_reconciliation` (P36's deferred cell names
+both cells; the open item is `pending-quiet`). Without the driver change
+the new tests fail (the acceptance module does not collect, five baseline
+tests fail).
+
+
 ## DE45h — close on the delivered revision
 
 Reconcile the row-by-row receipts with `tests/fixtures/durable/coverage.json`,
@@ -2654,7 +2812,7 @@ enforces the following ([reproduction](../durable-reference.md#de45h-reconciliat
 | Differences | Each one names an existing source, a reason and an owner. DE45b's three pinned divergence files match their SHA-256 and give a reason for every item |
 | Gaps | Each receipt gap is closed by a DE45h closure that names existing tests, or is carried by an open item of the same kind |
 | Deferred cells | DE03d1 and DE27f budgets passed (DE45g). U58 progress: SQLite passes; Memory fails only F4's accepted CPU-ratio check, and F4 is `accepted` (DE45g4). The DE28f 4 MiB cells passed, and the 16 MiB cells and the D1 retention are open. P36's journal-delivery cell is open |
-| DE45a2 pending | `fanout-reopen-wasi/journal-deliveries` is open. DE38: no cell is due, because the preregistered P43 workloads have no DE38 row and DE45d audits P39's model children. DE44h is resolved: the switch landed, DE45e audited P41/P42 under it, and the frozen baseline file names no cell for it |
+| DE45a2 pending | `fanout-reopen-wasi/journal-deliveries` is open (since DE45g7 the cells `wasi-journal-reopen/sqlite/100` and `/1000`, `pending-quiet`; P36's deferred cell names them). DE38: no cell is due, because the preregistered P43 workloads have no DE38 row and DE45d audits P39's model children. DE44h is resolved: the switch landed, DE45e audited P41/P42 under it, and the frozen baseline file names no cell for it |
 | Negative controls | Each of the four required mutations has existing control tests whose module applies the mutation. Lost field: DE45b `lost-field`, DE45c `lost field` (also in every reading), DE45e2 `lost partial`. Repeated effect: DE45b `repeated-effect`, DE45c `repeated effect`, DE45e2 `second request`. Post-abort write: the four new DE45e2 abort-mark controls, plus DE45c `write after the cut`. Stale head: DE45b `stale-head`, DE45c `stale head`, DE45e2 `stale task head`. Each control test asserts that the unmutated reading passes and every mutated one fails |
 
 Mutating the fixture makes the test fail: dropping a row, the U56 names, a
@@ -2757,7 +2915,7 @@ many live tasks at once (DE45g2).
 | One supported live path (start, stream, kill, reopen, tool, retry, cancel) and the two live cache e2e hit ratios | P16, P17 | pending-live | The owner runs it with provider credentials on the delivered revision and records it |
 | Overlapping execution of a parallel round's calls | P22 | behaviour | The DE25e slice lands concurrent parallel rounds and P22's round comparison shows overlap |
 | `de28f-publication/memory/16mib` (4 more quiet samples), `de28f-publication/sqlite/16mib` (5), then the D1 retention record; 61 DE45f grid cells | P01, P28, P43 | pending-quiet | Quiet atlas windows (start load ≤ 0.9) measure them; the D1 record follows the two 16 MiB cells |
-| WASI journal deliveries 100/1,000 after a killed real guest | P36, P43 | evidence | A DE45g7 slice adds the cell to `durable_budget_acceptance.py`, takes its baseline on `ae866625`, then five quiet samples |
+| WASI journal deliveries 100/1,000 after a killed real guest (`wasi-journal-reopen/sqlite/100` and `/1000`, cells since [DE45g7](#de45g7-the-wasi-journal-delivery-budget-cells)) | P36, P43 | pending-quiet | Baseline + 5 quiet samples pending: a quiet atlas window measures the baseline on `ae866625`'s `src`, then five quiet candidate samples per cell (the paired repeat if a first set fails) |
 | Full pinned reference chain on the delivered revision | all | evidence | Rerun DE45b/c/d's recorded chains with the official Node v26.13.0 first on `PATH` and registry access, in fresh private roots, on the integrated SHA |
 | Linux PTY evidence | P41 | evidence | The coordinator's Linux gate, or a documented Linux host, runs the PTY modules above on the integrated SHA |
 | Integrated gates | all | evidence | The coordinator's atlas batch gate on the integrated SHA, recorded above |

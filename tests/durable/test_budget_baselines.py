@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from codemode_driver import real_runtime_skip_reason
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests/fixtures/durable"
@@ -42,6 +43,11 @@ def _driver() -> Any:
 
 
 drv = _driver()
+
+
+needs_codemode_runtime = pytest.mark.skipif(
+    real_runtime_skip_reason() is not None, reason=str(real_runtime_skip_reason())
+)
 
 MAC_UPTIME = "12:26  up 10 days, 21:01, 5 users, load averages: 3.01 3.37 3.66\n"
 LINUX_UPTIME = " 12:26:44 up 10 days,  3 users,  load average: 0.52, 1.10, 2.01\n"
@@ -437,9 +443,104 @@ def test_every_relative_cell_is_a_baseline_or_pending_with_an_owner() -> None:
     for cell in recorded["cells"].values():
         assert cell["status"] in {"baseline", "pending-quiet"}
     pending = recorded["pending"]
-    for key in ("DE38", "DE44h", "fanout-reopen-wasi/journal-deliveries"):
+    for key in ("DE38", "DE44h"):
         assert pending[key]["owner"], key
         assert pending[key]["reason"], key
+    # DE45g7: the journal deliveries are cells now, not a pending item.
+    assert set(pending) == {"DE38", "DE44h"}
+    for size in drv.WASI_DELIVERIES:
+        cell = recorded["cells"][f"wasi-journal-reopen/sqlite/{size}"]
+        assert cell["status"] == "pending-quiet" and cell["samples"] == 0
+
+
+WASI_CELLS = ("wasi-journal-reopen/sqlite/100", "wasi-journal-reopen/sqlite/1000")
+
+
+def test_the_wasi_cells_are_the_fanout_rows_journal_deliveries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """DE45g7: 100 and 1,000 journal deliveries after a killed real guest,
+    on SQLite, with the fanout cells' reopen counts and statistic."""
+    wasi = [c for c in drv.CELLS if c["workload"] == "wasi-journal-reopen"]
+    assert [c["id"] for c in wasi] == list(WASI_CELLS)
+    assert [c["size"] for c in wasi] == [
+        {"journal_deliveries": 100},
+        {"journal_deliveries": 1_000},
+    ]
+    assert {c["backend"] for c in wasi} == {"sqlite"}
+    workload = drv.WORKLOADS["wasi-journal-reopen"]
+    fanout = drv.WORKLOADS["fanout-reopen"]
+    for key in ("warmup_reopens", "timed_reopens"):
+        assert workload[key] == fanout[key], key
+    assert workload["also"] == ["outcome_s"]
+    assert "fanout-reopen-wasi/journal-deliveries" not in drv.PENDING
+    # The script is part of the digest: changing it moves only these cells.
+    before = {cell: drv.cell_digest(cell) for cell in drv.CELL_IDS}
+    assert len(set(before.values())) == len(before)
+    monkeypatch.setitem(
+        drv.WORKLOADS, "wasi-journal-reopen", {**workload, "script": "text('x')\n"}
+    )
+    for cell, digest in before.items():
+        assert (drv.cell_digest(cell) != digest) == (cell in WASI_CELLS), cell
+
+
+def test_a_wasi_baseline_is_the_median_of_five_quiet_samples() -> None:
+    cell = WASI_CELLS[1]
+    samples = [
+        sample(cell, 30.0, 900, after=2.5),  # noisy: excluded
+        *(sample(cell, p, r) for p, r in [(4.0, 40), (2.0, 20), (3.0, 30)]),
+    ]
+    entry = drv.aggregate(samples)["cells"][cell]
+    assert entry["status"] == "pending-quiet" and entry["quiet"] == 3
+    samples += [sample(cell, 1.0, 10), sample(cell, 5.0, 50), sample(cell, 9.0, 90)]
+    entry = drv.aggregate(samples)["cells"][cell]
+    assert entry["status"] == "baseline"
+    assert entry["baseline"] == {
+        "p95_s": 3.0,
+        "peak_rss_bytes": 30,
+        "median_outcome_s": 6.0,
+    }
+    assert entry["limits"] == {"p95_s": 3.75, "peak_rss_bytes": 37.5}
+    assert drv.aggregate(samples)["cells"][WASI_CELLS[0]]["samples"] == 0
+
+
+def test_a_cell_added_after_an_os_update_keeps_its_own_machine_record() -> None:
+    """DE45g7: atlas moved from macOS 27.2.1 to 27.3 after the 16 cells'
+    baselines; a new cell's samples share one machine record per cell and
+    one host per file, and the cell names its record."""
+    old = {"host": "atlas", "platform": "macOS-27.2.1"}
+    new = {"host": "atlas", "platform": "macOS-27.3"}
+    first = [{**sample(CELL, 1.0, 10), "machine": old} for _ in range(5)]
+    wasi = [{**sample(WASI_CELLS[0], 2.0, 20), "machine": new} for _ in range(5)]
+    result = drv.aggregate(first + wasi)
+    assert result["machine"] == old
+    assert "machine" not in result["cells"][CELL]
+    assert result["cells"][WASI_CELLS[0]]["machine"] == new
+    assert result["cells"][WASI_CELLS[0]]["status"] == "baseline"
+    # One cell never mixes machine records, and a file never mixes hosts.
+    with pytest.raises(ValueError, match="more than one machine"):
+        drv.aggregate(first + [{**first[0], "machine": new}])
+    studio = {**new, "host": "studio"}
+    with pytest.raises(ValueError, match=r"more than one machine \(host\)"):
+        drv.aggregate(first + [{**wasi[0], "machine": studio}])
+
+
+@needs_codemode_runtime
+def test_the_wasi_workload_delivers_every_journaled_result_once_after_the_kill(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(drv, "REOPEN_TIMED", 1)
+    result = drv.wasi_journal_reopen(3, tmp_path)
+    assert result["counts"] == {
+        "deliveries": 3,
+        "reopens": 2,
+        "killed_guests": 1,
+        "delivered_per_reopen": 3,
+        "effects_before_catch_up": 0,
+        "new_tool_runs_per_reopen": 1,
+    }
+    assert len(result["latencies_s"]) == len(result["outcome_latencies_s"]) == 1
+    assert result["p95_s"] <= result["outcome_s"]
 
 
 def test_the_write_tail_workload_reads_back_its_tail_and_checkpoint(

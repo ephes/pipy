@@ -30,11 +30,11 @@ SAMPLES = FIXTURES / "budget-acceptance-v1.samples.jsonl"
 CANDIDATES = FIXTURES / "budget-acceptance-v1.candidate.samples.jsonl"
 BASELINES = FIXTURES / "budget-baselines-v1.json"
 RECEIPT = FIXTURES / "budget-acceptance-v1.json"
-# The frozen DE45g workloads as DE45g4 extended them (cells, limits, the
-# DE45a2 cell digests and the pending items). A change needs a new spec
-# decision and new samples.
+# The frozen DE45g workloads as DE45g7 extended them (cells, limits, the
+# DE45a2 cell digests, the two journal-delivery cells and the pending
+# items). A change needs a new spec decision and new samples.
 WORKLOAD_DIGEST = (
-    "sha256:8ea15ceeb96abe4b6f2ebc5b8e3836680e32dc63af0fbcf629fc17508bbda30c"
+    "sha256:388ca883312ff82260839ab69a6338514385c1ed92e316502a748e3511e810b8"
 )
 
 
@@ -272,6 +272,66 @@ def test_a_relative_cell_without_a_baseline_stays_pending_quiet() -> None:
     candidates = [relative_sample(cell["id"], 0.1, 1) for _ in range(5)]
     entry = drv._relative_entry(cell, BASE, candidates)
     assert entry["status"] == "pending-quiet" and "DE45a2 baseline" in entry["needs"]
+
+
+WASI = "wasi-journal-reopen/sqlite/1000"
+WASI_BASE = {
+    "build": {"commit": "ae866625"},
+    "machine": {"host": "atlas"},
+    "cells": {
+        WASI: {
+            "status": "baseline",
+            "workload_digest": base.cell_digest(WASI),
+            "baseline": {"p95_s": 30.0, "peak_rss_bytes": 1000},
+            "limits": {"p95_s": 37.5, "peak_rss_bytes": 1250},
+        }
+    },
+}
+
+
+def test_the_wasi_cells_take_the_relative_rule_with_the_paired_repeat() -> None:
+    """DE45g7: the journal-delivery cells are relative cells of the fanout
+    row; 1.25x of the baseline on the same host, a failed first set needs a
+    second full set, which decides."""
+    cells = {c["id"]: c for c in base.CELLS}
+    for size in (100, 1_000):
+        cell_id = f"wasi-journal-reopen/sqlite/{size}"
+        assert drv.RELATIVE_ROWS[cells[cell_id]["workload"]] == "fanout-wasi"
+    cell = cells[WASI]
+    # No baseline yet: pending-quiet whatever the candidates say.
+    fast = [relative_sample(WASI, 30.0, 1000) for _ in range(5)]
+    entry = drv._relative_entry(cell, {**WASI_BASE, "cells": {}}, fast)
+    assert entry["status"] == "pending-quiet" and "DE45a2 baseline" in entry["needs"]
+    assert drv._relative_entry(cell, WASI_BASE, fast[:4])["status"] == "pending-quiet"
+    assert drv._relative_entry(cell, WASI_BASE, fast)["status"] == "passed"
+    # The limit is inclusive; one more step over it fails the set.
+    edge = [relative_sample(WASI, 37.5, 1250) for _ in range(5)]
+    assert drv._relative_entry(cell, WASI_BASE, edge)["status"] == "passed"
+    slow = [relative_sample(WASI, 37.6, 1000) for _ in range(5)]
+    assert drv._relative_entry(cell, WASI_BASE, slow)["status"] == "repeat-due"
+    assert drv._relative_entry(cell, WASI_BASE, slow + fast)["status"] == "passed"
+    heavy = [relative_sample(WASI, 30.0, 1251) for _ in range(5)]
+    entry = drv._relative_entry(cell, WASI_BASE, slow + heavy)
+    assert entry["status"] == "failed" and len(entry["sets"]) == 2
+    # Noisy candidates never count.
+    noisy = [
+        {**s, "noisy": True, "load_after": {"at": "t", "load_1m": 3.0}} for s in fast
+    ]
+    assert drv._relative_entry(cell, WASI_BASE, noisy)["quiet"] == 0
+
+
+def test_the_receipt_lists_the_wasi_cells_pending_their_baseline() -> None:
+    receipt = json.loads(RECEIPT.read_text(encoding="utf-8"))
+    (row,) = [row for row in receipt["rows"] if row["id"] == "fanout-wasi"]
+    cells = {c["id"]: c for c in row["cells"]}
+    for size in (100, 1_000):
+        entry = cells[f"wasi-journal-reopen/sqlite/{size}"]
+        assert entry["kind"] == "relative"
+        assert entry["size"] == {"journal_deliveries": size}
+        assert entry["status"] == "pending-quiet"
+        assert entry["baseline_status"] == "pending-quiet"
+        assert entry["candidate_samples"] == 0
+    assert [p["id"] for p in row["pending"]] == ["DE38"]
 
 
 def test_every_check_cell_belongs_to_a_row_and_has_its_own_digest() -> None:

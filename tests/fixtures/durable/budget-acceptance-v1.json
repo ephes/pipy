@@ -1,5 +1,5 @@
 {
- "baselines_digest": "sha256:ef9c61151e5eb1cb6de8122e98eda8c7207755a9b3c333c4cc3e737dee34c288",
+ "baselines_digest": "sha256:00641ce4843280e9a665497b72ad435ed947f5a375d867089d28247f865588f9",
  "findings": {
   "DE45g-F1": {
    "cells": [
@@ -12314,16 +12314,58 @@
      },
      "status": "passed",
      "workload_digest": "sha256:eef5b2d2cf13f776a0c566b5d0fadb102e172cd1ab034dff49a4139649121946"
+    },
+    {
+     "backend": "sqlite",
+     "baseline": null,
+     "baseline_build": {
+      "commit": "ae8666255b9bf815f013a39174bdfe5b11f19f58",
+      "src_tree": "63800f239968e3b2476c7673402733b3376fc6a7"
+     },
+     "baseline_host": "atlas",
+     "baseline_status": "pending-quiet",
+     "candidate_build": null,
+     "candidate_samples": 0,
+     "id": "wasi-journal-reopen/sqlite/100",
+     "kind": "relative",
+     "limits": null,
+     "needs": "a DE45a2 baseline (five quiet samples on the pre-switch build) of the current workload digest",
+     "other_build": 0,
+     "other_host": 0,
+     "quiet": 0,
+     "size": {
+      "journal_deliveries": 100
+     },
+     "status": "pending-quiet",
+     "workload_digest": "sha256:9febaab9be4a4127db77afa386f1bc231e0bb930c5d06aa0476c2ff337442a0a"
+    },
+    {
+     "backend": "sqlite",
+     "baseline": null,
+     "baseline_build": {
+      "commit": "ae8666255b9bf815f013a39174bdfe5b11f19f58",
+      "src_tree": "63800f239968e3b2476c7673402733b3376fc6a7"
+     },
+     "baseline_host": "atlas",
+     "baseline_status": "pending-quiet",
+     "candidate_build": null,
+     "candidate_samples": 0,
+     "id": "wasi-journal-reopen/sqlite/1000",
+     "kind": "relative",
+     "limits": null,
+     "needs": "a DE45a2 baseline (five quiet samples on the pre-switch build) of the current workload digest",
+     "other_build": 0,
+     "other_host": 0,
+     "quiet": 0,
+     "size": {
+      "journal_deliveries": 1000
+     },
+     "status": "pending-quiet",
+     "workload_digest": "sha256:f66b3e9b1c534499931def0da75fc52314f611074ae2e6b47c88bb6787d0fbc6"
     }
    ],
    "id": "fanout-wasi",
    "pending": [
-    {
-     "id": "fanout-reopen-wasi/journal-deliveries",
-     "owner": "DE45g",
-     "reason": "No native workload drives the durable codemode tool through a killed real guest at 100/1,000 journal deliveries on this build; DE45g adds it to this driver and takes its baseline on the pre-switch src before any candidate sample.",
-     "status": "pending"
-    },
     {
      "id": "DE38",
      "owner": "DE45g",
@@ -12333,7 +12375,8 @@
    ],
    "status_counts": {
     "passed": 4,
-    "pending": 2
+    "pending": 1,
+    "pending-quiet": 2
    },
    "workload": "Fanout, reopen and WASI"
   }
@@ -12343,7 +12386,7 @@
  "status_counts": {
   "failed": 1,
   "passed": 35,
-  "pending-quiet": 2
+  "pending-quiet": 4
  },
- "workload_digest": "sha256:8ea15ceeb96abe4b6f2ebc5b8e3836680e32dc63af0fbcf629fc17508bbda30c"
+ "workload_digest": "sha256:388ca883312ff82260839ab69a6338514385c1ed92e316502a748e3511e810b8"
 }

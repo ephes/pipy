@@ -332,6 +332,11 @@ rounds (DE25e), the 16 MiB cells and the D1 record, the WASI
 journal-delivery cell, the pinned reference chain, Linux PTY and the
 integrated gates stay open.
 [Final record](specs/2026-12-09-durable-de45-slices.md#de45h-status-and-final-record-2026-12-16)
+DE45g7 added the WASI journal-delivery budget cells (100 and 1,000
+deliveries after SIGKILL of the real pinned guest) as relative cells of
+the fanout row; both are pending-quiet until a night run on atlas takes
+the baseline on `ae866625` and five quiet candidate samples.
+[WASI cells](specs/2026-12-09-durable-de45-slices.md#de45g7-the-wasi-journal-delivery-budget-cells)
 DE42 has started: `pipy durable tui` drives one store from the ordinary
 terminal UI, painting committed facts through the existing reducer and
 renderer. Killing it during a tool call and reopening shows one result on

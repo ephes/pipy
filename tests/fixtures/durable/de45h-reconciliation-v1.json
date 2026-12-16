@@ -115,9 +115,9 @@
           "owner": "coordinator, quiet atlas window (DE45q3)"
         },
         {
-          "item": "fanout-reopen-wasi/journal-deliveries: 100 and 1,000 journal deliveries after a killed real guest have no driver cell and no baseline (DE45a2 pending, owner DE45g; P36's deferred cell)",
-          "kind": "evidence",
-          "owner": "DE45g7 (driver cell and baseline on ae866625, then quiet samples)"
+          "item": "wasi-journal-reopen/sqlite/100 and /1000: 100 and 1,000 journal deliveries after a killed real guest (P36's deferred cell); the driver cells exist since DE45g7, the baseline on ae866625 and five quiet candidate samples are pending",
+          "kind": "pending-quiet",
+          "owner": "coordinator, quiet atlas window (DE45g7 night run)"
         },
         {
           "item": "D1 retention record (retain-d1-if-budgets-pass turns into retained once the two 16 MiB cells pass)",
@@ -184,15 +184,14 @@
       "row": "P36",
       "item": "100 and 1,000 journal deliveries after a killed real guest (fanout row)",
       "resolution": "open",
-      "open": "P43"
+      "open": "P43",
+      "cells": [
+        "wasi-journal-reopen/sqlite/100",
+        "wasi-journal-reopen/sqlite/1000"
+      ]
     }
   ],
   "baseline_pending": [
-    {
-      "id": "fanout-reopen-wasi/journal-deliveries",
-      "resolution": "open",
-      "open": "P43"
-    },
     {
       "id": "DE38",
       "resolution": "no cell due",
@@ -354,9 +353,9 @@
         "P36",
         "P43"
       ],
-      "kind": "evidence",
-      "item": "The WASI fanout cell: 100 and 1,000 journal deliveries after a killed real guest have no driver cell and no baseline",
-      "closes_by": "A DE45g7 slice adds the cell to durable_budget_acceptance.py, takes its baseline on the DE45a2 baseline build ae866625 first, then five quiet candidate samples on atlas"
+      "kind": "pending-quiet",
+      "item": "The WASI fanout cells wasi-journal-reopen/sqlite/100 and /1000 (DE45g7): 100 and 1,000 journal deliveries after a killed real guest; baseline + 5 quiet samples pending",
+      "closes_by": "A quiet atlas window measures the DE45a2 baseline on ae866625's src (five quiet samples per cell), then five quiet candidate samples on main; each cell passes at most 1.25x the baseline (the paired repeat if a first set fails)"
     },
     {
       "id": "reference-chain",
