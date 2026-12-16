@@ -715,6 +715,13 @@ def configuration():
     return config
 
 
+def check_native_modules(recorded, loaded, closure, label, require=None):
+    """The shared producer check of DE45h4, raising this phase's error."""
+    canonical.check_native_modules(
+        recorded, loaded, closure, label, require or d.require
+    )
+
+
 def native_modules():
     modules = {}
     for name, module in tuple(sys.modules.items()):
@@ -797,8 +804,10 @@ def execute(acceptance, output):
     )
     o.module_dependencies(snapshot, modules, run["installed_dependencies"])
     expected = trace(d.load(output / "observed.json"))
+    before = native_modules()
     actual = asyncio.run(native(output / "stores"))
     imports = native_modules()
+    check_native_modules(imports, before, CLOSURE, "Tool")
     d.dump(output / "native.json", actual)
     status = compare(expected, actual)
     controls = []
@@ -1024,9 +1033,8 @@ def attest(folder, acceptance):
         and o.sha(snapshot / DESTINATION) == o.sha(DRIVER),
         "Tool loaded modules drift",
     )
-    d.require(
-        d.same(value["native_module_sha256"], native_modules()),
-        "Tool native producer drift",
+    check_native_modules(
+        value["native_module_sha256"], native_modules(), CLOSURE, "Tool"
     )
     results = {
         "node-version": 0,

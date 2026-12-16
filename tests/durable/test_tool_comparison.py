@@ -126,7 +126,7 @@ def test_faulted_raw_terminal_parent_cannot_match_completed_round(native_run):
     assert m.compare(actual, changed) == 1
 
 
-def test_actual_producer_and_fresh_pure_import_have_identical_native_maps(tmp_path):
+def test_actual_producer_record_holds_the_fresh_pure_import_native_map(tmp_path):
     program = r"""
 import asyncio
 from pathlib import Path
@@ -149,7 +149,13 @@ say('modules', role=sys.argv[2], modules=comparison.native_modules())
     producer = proofs["producer"]["events"][0]
     reader = proofs["pure-import"]["events"][0]
     assert producer["pid"] != reader["pid"]
-    assert producer["modules"] == reader["modules"]
+    # The shared check of DE45h4: the run's record holds every module the
+    # fresh reader loads and may add the run's lazy imports.
+    m.check_native_modules(producer["modules"], reader["modules"], m.CLOSURE, "Tool")
+    dropped = sorted(reader["modules"])[0]
+    missing = {k: v for k, v in producer["modules"].items() if k != dropped}
+    with pytest.raises(m.o.EvidenceError, match="Tool native producer drift"):
+        m.check_native_modules(missing, reader["modules"], m.CLOSURE, "Tool")
     assert "src/pipy_harness/native/durable/tool_recovery.py" in producer["modules"]
     assert not (tmp_path / "pure-import").exists()
     (tmp_path / "fresh-native-import-proof.json").write_text(json.dumps(proofs))
