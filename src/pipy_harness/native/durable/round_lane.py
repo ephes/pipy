@@ -136,7 +136,7 @@ async def execute(scheduler: TaskScheduler, invocation: _Invocation) -> None:
     """The main drain's run of ``invocation``: with the other calls of its
     round when it is a model-issued call, else as before."""
     from .background_lane import execute as run
-    from .background_lane import parked
+    from .background_lane import retained
 
     lane = _lane(scheduler, invocation)
     if lane is None:
@@ -149,20 +149,13 @@ async def execute(scheduler: TaskScheduler, invocation: _Invocation) -> None:
             raise RuntimeError("A round lane starts from the main slot")
         scheduler._invocation = None
         claim(scheduler, invocation, lane)
-    with scheduler._guard:
-        # The round's calls exist from its admission (one commit).
-        siblings = [
-            id
-            for id, record in scheduler._index.items()
-            if lane.admits(record.to_tree())
-        ]
     runs: dict[asyncio.Future[None], _Invocation] = {
         asyncio.ensure_future(_call(scheduler, invocation)): invocation
     }
     failures: list[BaseException] = []
     try:
         while runs:
-            if not failures and _startable(scheduler, lane, siblings):
+            if not failures and _startable(scheduler, lane):
                 await _fill(scheduler, lane, runs)
             woken: asyncio.Future[Any] = asyncio.ensure_future(scheduler._wake.wait())
             try:
@@ -174,17 +167,19 @@ async def execute(scheduler: TaskScheduler, invocation: _Invocation) -> None:
             # A wake (a commit, a due sleeper) may let the lane start a
             # call: the next pass reserves again.
             scheduler._wake.clear()
-            ended = [runs.pop(future) for future in done if future in runs]
+            scheduler._reoffer_consumed_alarm()
             for future in done:
+                runs.pop(future, None)
                 if future is not woken and not future.cancelled():
                     error = future.exception()
                     if error is not None:
                         failures.append(error)
             with scheduler._guard:
-                parking = any(i in parked(scheduler) for i in ended)
-            if parking and runs:
-                # A parked call may wait for work only the main drain runs
-                # (DE31j): the lane's other runs go on in their owned slots.
+                needed = retained(scheduler)
+            if needed and runs:
+                # A parked run (of this round or any other) waits for work
+                # only the main drain runs (DE31j): the lane's runs go on in
+                # their owned slots without it.
                 _detach(scheduler, runs)
                 runs = {}
     finally:
@@ -196,7 +191,7 @@ async def execute(scheduler: TaskScheduler, invocation: _Invocation) -> None:
         raise failures[0]
 
 
-def _startable(scheduler: TaskScheduler, lane: Lane, siblings: list[int]) -> bool:
+def _startable(scheduler: TaskScheduler, lane: Lane) -> bool:
     """Whether a reservation may start a call of the round: it runs fewer
     than the bound, and a call outside every slot is pending or sleeping (a
     reservation arms its deadline, as the main drain's does). Reads the
@@ -206,12 +201,15 @@ def _startable(scheduler: TaskScheduler, lane: Lane, siblings: list[int]) -> boo
         running = _POOLED.get(scheduler, {})
         if sum(1 for other in running.values() if other == lane) >= ROUND_CONCURRENCY:
             return False
-        for id in siblings:
-            record = scheduler._index.get(id)
-            if record is None or id in scheduler._owned_invocations:
-                continue
-            state: Tree = cast("Tree", record.to_tree())["state"]
-            if state["status"] in ("pending", "sleeping"):
+        # The round's current calls: an operator's retry replaces a call
+        # with a new task while the round runs.
+        for id, record in scheduler._index.items():
+            row: Tree = cast("Tree", record.to_tree())
+            if (
+                id not in scheduler._owned_invocations
+                and row["state"]["status"] in ("pending", "sleeping")
+                and lane.admits(row)
+            ):
                 return True
     return False
 

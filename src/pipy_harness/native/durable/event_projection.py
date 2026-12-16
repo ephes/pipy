@@ -256,7 +256,13 @@ class CommittedEventProjection:
         stays shown."""
         seq = _derived(snapshot)
         live: set[int] = set()
-        callers = {nested.call_id.split("/", 1)[0] for nested in snapshot.nested_tools}
+        tops = _tops(snapshot)
+        # Calls with a nested call that writes events (not an explicit key).
+        callers = {
+            tops[nested.task_id]
+            for nested in snapshot.nested_tools
+            if _nested_start(0, nested) is not None
+        }
         held = {
             call_id
             for call_id in _held(snapshot.tools, self._delivered)
@@ -283,7 +289,7 @@ class CommittedEventProjection:
                     changed = ToolCallUpdated(turn, call, update)
                     self._emit(emitted, key, seq, changed, fact=False)
         for nested in snapshot.nested_tools:
-            caller = nested.call_id.split("/", 1)[0]
+            caller = tops[nested.task_id]
             top = None if caller in held else turns.get(caller)
             if top is not None and self._follow_nested(top[0], nested, seq, emitted):
                 live.add(nested.task_id)
@@ -298,18 +304,10 @@ class CommittedEventProjection:
         emitted: list[ProjectedEvent],
     ) -> bool:
         """A nested call's start, progress and end; True while it runs."""
-        try:
-            call = AgentToolCall(
-                nested.call_id,
-                nested.name,
-                ProductContent(json.dumps(nested.arguments.thaw())),
-            )
-            begun = NestedToolCallStarted(turn, nested.parent_call_id, call)
-        except (TypeError, ValueError):
-            # An explicit key (not a positive integer) has no nested event
-            # identity in the ordinary vocabulary; the SDK view still shows
-            # its slot.
+        begun = _nested_start(turn, nested)
+        if begun is None:
             return False
+        call = begun.call
         key = f"nested:{nested.task_id}"
         if key not in self._delivered:
             self._emit(emitted, key, seq, begun)
@@ -381,6 +379,41 @@ def _held(slots: Iterable[ToolSlot], delivered: set[str]) -> set[str]:
         if f"entry:{slot.entry_id}" not in delivered:
             return {later.call_id for later in ordered[index + 1 :]}
     return set()
+
+
+def _nested_start(turn: int, nested: NestedToolSlot) -> NestedToolCallStarted | None:
+    """A nested call's start event, or ``None`` for a call made with an
+    explicit key (not a positive integer): it has no nested event identity
+    in the ordinary vocabulary; the SDK view still shows its slot."""
+    try:
+        call = AgentToolCall(
+            nested.call_id,
+            nested.name,
+            ProductContent(json.dumps(nested.arguments.thaw())),
+        )
+        return NestedToolCallStarted(turn, nested.parent_call_id, call)
+    except (TypeError, ValueError):
+        return None
+
+
+def _tops(snapshot: CompletedSnapshot) -> dict[int, str]:
+    """Each nested call's top-level call of the round, through the stored
+    parent task links (a provider call ID may itself contain ``/``); the
+    nested call ID's first part when the links do not reach the round."""
+    round_calls = {
+        slot.task_id: slot.call_id for slot in snapshot.tools if slot.task_id
+    }
+    parents = {
+        nested.task_id: nested.parent_task_id for nested in snapshot.nested_tools
+    }
+    found: dict[int, str] = {}
+    for nested in snapshot.nested_tools:
+        task, seen = nested.parent_task_id, {nested.task_id}
+        while task not in round_calls and task in parents and task not in seen:
+            seen.add(task)
+            task = parents[task]
+        found[nested.task_id] = round_calls.get(task, nested.call_id.split("/", 1)[0])
+    return found
 
 
 def _derived(snapshot: CompletedSnapshot) -> int:

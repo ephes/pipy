@@ -701,7 +701,7 @@ runnable task at once (`scheduler.ts` `#invocations`); `round_lane.py`.
   assistant entry), in call order, and runs them beside it. Each
   reservation is an ordinary reservation transaction with every check of
   the main slot. A call that becomes runnable while others run (a sleeper
-  whose deadline arrives, a call a commit releases) joins them. The lane
+  whose deadline arrives, an operator's retry) joins them. The lane
   ends when none of its calls runs; only then does the main drain go on,
   so the generation settles the round after every call ended. No other
   work of the round's conversation starts beside it.
@@ -737,9 +737,9 @@ runnable task at once (`scheduler.ts` `#invocations`); `round_lane.py`.
   settles interrupted, and a call that had not recorded its intent runs
   once (`test_round_lane.py`).
 - **Parking.** A lane call that waits for a conversation parks like the
-  main run (DE31i/k). The main drain then stops waiting for the lane and
-  can run the work the parked call waits for (an ownerless conversation)
-  while the round's other calls go on; a parked foreground call holds its
+  main run (DE31i/k). While any parked call waits for work only the main
+  drain runs (an ownerless conversation), the main drain stops waiting for
+  any lane and runs that work while the rounds' other calls go on; a parked foreground call holds its
   conversation, so no further call of that round starts until it ends.
 - **Child conversations.** A round in a conversation an owner awaits (a
   subagent's tool round) runs on the owner's owned drain, one call at a

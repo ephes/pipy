@@ -1446,6 +1446,16 @@ class TaskScheduler(TaskGraphViewing):
         except Exception as error:  # noqa: BLE001 - same host failure as the service
             self._session.fail(error)
 
+    def _reoffer_consumed_alarm(self) -> None:
+        """A host resume during a long pass (a round lane, DE25e) consumed
+        the one-shot alarm offered: offer the wake again without waiting
+        for the pass to end. Phase loop only."""
+        with self._guard:
+            resumed, self._resume_requested = self._resume_requested, False
+        if resumed and self._last_wake is not None and "at" in self._last_wake:
+            self._last_wake = None
+            self._wake_changed.set()
+
     def _arm_sleep(self, at: float | None) -> None:
         if self._on_wake is not None:
             return

@@ -3421,7 +3421,7 @@ entries oldest-first, and a version bump shows the new entries at startup.
   reserved and the round's other calls run side by side in owned slots, at
   most 8 at once (`ROUND_CONCURRENCY`; Pi has no bound, a ninth call starts
   when one of the first eight ends). A call that becomes runnable while
-  others run (a due sleeper) joins them, and a call that parks on a wait
+  others run (a due sleeper, an operator's retry) joins them, and a call that parks on a wait
   frees the main drain for the work it waits for. A round in a child
   conversation an owner awaits still runs one call at a time on the
   owner's drain. Calls start in

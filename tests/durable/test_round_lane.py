@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import queue
 import signal
 import subprocess
 import sys
@@ -25,6 +26,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from de17_clock import Clock
+from generation_support import Wire
 from test_tool_boundaries import isolated, run_idle
 from test_tool_execution import KeyedTool
 from test_tool_rounds import (
@@ -38,6 +41,7 @@ from test_tool_rounds import (
 )
 
 from pipy_harness.native.agent.messages import AgentToolResultMessage
+from pipy_harness.native.durable import round_lane
 from pipy_harness.native.durable.completed_projection import observe_completed
 from pipy_harness.native.durable.registry import Extension, Hook
 from pipy_harness.native.durable.round_lane import ROUND_CONCURRENCY
@@ -632,6 +636,33 @@ def test_a_later_calls_nested_calls_show_while_an_earlier_call_runs():
 
 
 OTHER_TASK = "other conversation's task"
+SECOND_TASK = "second conversation's task"
+
+
+class AskWire(Wire):
+    """The round's tool calls, then its answer; ``asked`` is set by the
+    request of the conversation the watcher waits for (the second one with
+    ``lanes``)."""
+
+    def __init__(self, asked, lanes, names):
+        super().__init__()
+        self.asked, self.lanes, self.names = asked, lanes, names
+
+    def post_json(self, url, **kwargs):
+        import json
+
+        messages = kwargs["body"]["messages"]
+        if any(SECOND_TASK in json.dumps(m) for m in messages):
+            self.asked.set()
+            self.tool_calls = ()
+        elif any(OTHER_TASK in json.dumps(m) for m in messages):
+            if not self.lanes:
+                self.asked.set()
+            self.tool_calls = ()
+        else:
+            answered = any(m["role"] == "tool" for m in messages)
+            self.tool_calls = () if answered else self.names
+        return super().post_json(url, **kwargs)
 
 
 class Waiting:
@@ -655,18 +686,23 @@ class Waiting:
         )
 
 
+@pytest.mark.parametrize("lanes", [False, True])
 @pytest.mark.parametrize("backend", ["memory", "sqlite"])
 def test_a_parked_call_frees_the_main_drain_for_its_siblings_wait(
-    tmp_path, monkeypatch, backend
+    tmp_path, monkeypatch, backend, lanes
 ):
     # Review round 1: one call of the round waits for an answer in an
     # ownerless conversation, which only the main drain runs (DE31j); its
     # sibling waits until that conversation's request is under way. The
-    # lane leaves the main drain as soon as a call parks.
-    import json
+    # lane leaves the main drain as soon as a call parks. Review round 2
+    # (``lanes``): with a bound of 2, the first lane leaves the main drain
+    # when its first call parks; the watcher starts in a second lane, and
+    # only then does the first lane's other call (``relay``) park on a
+    # second ownerless conversation, whose request the watcher waits for.
+    # The second lane leaves the main drain too.
     from dataclasses import replace as replaced
 
-    from generation_support import Wire, admit, definition, seed
+    from generation_support import admit, definition, seed
     from test_tool_conversations import MODEL, drain, history
 
     from pipy_harness.native.agent.request import snapshot_provider_request
@@ -685,31 +721,43 @@ def test_a_parked_call_frees_the_main_drain_for_its_siblings_wait(
     asked = threading.Event()
     seen: dict[str, str] = {}
 
-    class Round(Wire):
-        def post_json(self, url, **kwargs):
-            messages = kwargs["body"]["messages"]
-            if any(OTHER_TASK in json.dumps(m) for m in messages):
-                asked.set()
-                self.tool_calls = ()
-            else:
-                answered = any(m["role"] == "tool" for m in messages)
-                self.tool_calls = () if answered else ("asker", "watcher")
-            return super().post_json(url, **kwargs)
+    def ownerless():
+        found = session.commit(
+            lambda tx: tx.create_conversation({"kind": "ownerless"})
+        ).id
+        session.commit(lambda tx: configure(tx, found, MODEL))
+        return found
 
-    other = session.commit(lambda tx: tx.create_conversation({"kind": "ownerless"})).id
-    session.commit(lambda tx: configure(tx, other, MODEL))
+    other, second = ownerless(), ownerless()
 
-    def asker(api):
-        handle = api.conversation(other)
-        settled = handle.submit({"type": "input", "content": OTHER_TASK}).wait()
-        seen["asker"] = settled["status"]
+    def ask(api, name, cid, content):
+        handle = api.conversation(cid)
+        settled = handle.submit({"type": "input", "content": content}).wait()
+        seen[name] = settled["status"]
         return settled["status"]
 
+    def asker(api):
+        return ask(api, "asker", other, OTHER_TASK)
+
+    watching = threading.Event()
+
     def watcher(_api):
+        watching.set()
         seen["watcher"] = "asked" if asked.wait(WAIT) else "timeout"
         return seen["watcher"]
 
-    ports = {"asker": Waiting("asker", asker), "watcher": Waiting("watcher", watcher)}
+    def relay(api):
+        if not watching.wait(WAIT):
+            seen["relay"] = "timeout"
+            return "timeout"
+        return ask(api, "relay", second, SECOND_TASK)
+
+    plans = {"asker": asker, "relay": relay, "watcher": watcher}
+    if lanes:
+        monkeypatch.setattr(round_lane, "ROUND_CONCURRENCY", 2)
+    else:
+        del plans["relay"]
+    ports = {name: Waiting(name, plan) for name, plan in plans.items()}
     tool = define_tool_task(
         {
             name: ToolRegistration(port, f"fixture.{name}", "1", "safe")
@@ -717,7 +765,7 @@ def test_a_parked_call_frees_the_main_drain_for_its_siblings_wait(
         },
         workspace_root=tmp_path,
     )
-    wire = Round()
+    wire = AskWire(asked, lanes, tuple(ports))
     generation = definition(tmp_path, wire)
     snapshot = snapshot_provider_request(
         replaced(
@@ -729,39 +777,37 @@ def test_a_parked_call_frees_the_main_drain_for_its_siblings_wait(
     session.commit(lambda tx: configure(tx, conversation, MODEL))
     try:
         drain(session, [generation, tool])
-        assert seen == {"watcher": "asked", "asker": "done"}
+        expected = {"watcher": "asked", "asker": "done"}
+        assert seen == ({**expected, "relay": "done"} if lanes else expected)
         entries, _rows = history(session, storage, conversation)
         assert entries[-1]["kind"] == "pi.assistant"
-        assert len(wire.calls) == 3
+        assert len(wire.calls) == (4 if lanes else 3)
     finally:
         session.close(timeout=10)
 
 
-def test_a_sleeping_call_rejoins_its_running_round(session, tmp_path):
-    # Review round 1: the lane arms the next sleep deadline and wakes on it.
-    # The first call sleeps; the second runs until the first one ran again.
-    import queue
+class Timers(Clock):
+    def __init__(self):
+        super().__init__(1000)
+        self.armed: queue.Queue[Any] = queue.Queue()
 
-    from de17_clock import Clock
+    def set_timer(self, cb, delay):
+        handle = self.arm(delay, cb)
+        self.armed.put(handle)
+        return handle.disarm
+
+
+def sleeping_round(session, root):
+    """A round whose first call sleeps until 1500 once, while the second
+    waits (up to ``WAIT``) for the first one to run again."""
     from generation_support import admit as admit_generation
-    from tool_support import counts, definitions
+    from tool_support import definitions
 
-    class Timers(Clock):
-        def __init__(self):
-            super().__init__(1000)
-            self.armed: queue.Queue[Any] = queue.Queue()
-
-        def set_timer(self, cb, delay):
-            handle = self.arm(delay, cb)
-            self.armed.put(handle)
-            return handle.disarm
-
-    clock = Timers()
-    generation, tool, snapshot = definitions(tmp_path)
+    generation, tool, snapshot = definitions(root)
     _, _, parent = admit_generation(session, generation, snapshot)
     call = tool.phases["call"]
     woke = asyncio.Event()
-    seen = {}
+    seen: dict[str, str] = {}
 
     async def delayed(row, runtime, ctx):
         if row["input"]["callId"] == "call:0":
@@ -778,6 +824,16 @@ def test_a_sleeping_call_rejoins_its_running_round(session, tmp_path):
         await call(row, runtime, ctx)
 
     tool = replace(tool, phases={**tool.phases, "call": delayed})
+    return parent, generation, tool, seen
+
+
+def test_a_sleeping_call_rejoins_its_running_round(session, tmp_path):
+    # Review round 1: the lane arms the next sleep deadline and wakes on it.
+    # The first call sleeps; the second runs until the first one ran again.
+    from tool_support import counts
+
+    clock = Timers()
+    parent, generation, tool, seen = sleeping_round(session, tmp_path)
     scheduler = TaskScheduler(
         session, [generation, tool], now=lambda: clock.now, set_timer=clock.set_timer
     )
@@ -791,3 +847,171 @@ def test_a_sleeping_call_rejoins_its_running_round(session, tmp_path):
     assert outcome.to_tree()["state"]["outcome"]["status"] == "completed"
     assert seen == {"call:1": "woke"}
     assert counts(tmp_path)["applications"] == 2
+
+
+def test_an_early_host_alarm_during_a_round_is_offered_again(session, tmp_path):
+    # Review round 2: a host owns the alarm (``on_wake``). Its alarm fires
+    # early while the round's other call runs: the scheduler offers the
+    # deadline again during the round, not only after it.
+    from tool_support import counts
+
+    clock = Timers()
+    offers: queue.Queue[Any] = queue.Queue()
+    parent, generation, tool, seen = sleeping_round(session, tmp_path)
+    scheduler = TaskScheduler(
+        session,
+        [generation, tool],
+        now=lambda: clock.now,
+        set_timer=clock.set_timer,
+        on_wake=lambda wake: offers.put(wake.copy()),
+    )
+
+    def alarm(timeout):
+        deadline = time.monotonic() + timeout
+        while True:
+            wake = offers.get(timeout=max(0.01, deadline - time.monotonic()))
+            if wake.get("at") == 1500:
+                return wake
+
+    scheduler.open()
+    scheduler.resume()
+    alarm(WAIT - 1)
+    clock.advance_to(1499)
+    scheduler.resume()  # The host's one-shot alarm fired early.
+    assert alarm(WAIT - 2)["active"] is True  # offered again during the round
+    clock.advance_to(1500)
+    scheduler.resume()
+    outcome = asyncio.run(asyncio.wait_for(scheduler.await_task(parent), 10))
+    assert outcome.to_tree()["state"]["outcome"]["status"] == "completed"
+    assert seen == {"call:1": "woke"}
+    assert counts(tmp_path)["applications"] == 2
+
+
+@pytest.mark.parametrize("backend", ["memory", "sqlite"])
+def test_a_retry_during_the_round_joins_its_running_siblings(
+    tmp_path, monkeypatch, backend
+):
+    # Review round 2: an operator's retry replaces the held call with a new
+    # task while a sibling runs; the lane starts it, and the sibling that
+    # waits for it ends.
+    from test_resolution import make_definitions
+    from tool_support import InfrastructureFailureFirst, calls_of
+
+    from pipy_harness.native.durable.memory import MemoryStorage
+
+    isolated(monkeypatch, tmp_path)
+    seen: dict[str, str] = {}
+
+    class WaitsForRetry(InfrastructureFailureFirst):
+        def invoke(self, request, context):
+            if self.definition.name == "later":
+                deadline = time.monotonic() + WAIT
+                while calls_of(self.root, "keyed") < 2:
+                    if time.monotonic() > deadline:
+                        seen["later"] = "timeout"
+                        break
+                    time.sleep(0.01)
+                else:
+                    seen["later"] = "retried"
+            return super().invoke(request, context)
+
+    generation, tool, snapshot = make_definitions(tmp_path, port_type=WaitsForRetry)
+    session = Session(
+        MemoryStorage()
+        if backend == "memory"
+        else open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="create")
+    )
+    try:
+        from generation_support import admit as admit_generation
+
+        _cid, _, parent = admit_generation(session, generation, snapshot)
+        scheduler = TaskScheduler(session, [generation, tool])
+        scheduler.open()
+        scheduler.resume()
+
+        def rows():
+            return [
+                r.to_tree()
+                for r in scheduler.inspect()
+                if r.to_tree()["kind"] == "pi.tool"
+            ]
+
+        deadline = time.monotonic() + WAIT
+        while time.monotonic() < deadline:
+            by_call = {r["input"]["callId"]: r for r in rows()}
+            held, later = by_call.get("call:0"), by_call.get("call:1")
+            if (
+                held is not None
+                and later is not None
+                and held["state"]["status"] == "pending"
+                and held["state"].get("checkpoint", {}).get("phase") == "blocked"
+                and later["state"]["status"] == "running"
+            ):
+                break
+            time.sleep(0.01)
+        else:
+            raise AssertionError(rows())
+        target = scheduler.resolution_target(held["id"])
+        scheduler.resolve(target, nonce="5" * 32)
+        outcome = asyncio.run(asyncio.wait_for(scheduler.await_task(parent), 10))
+        assert outcome.to_tree()["state"]["outcome"]["status"] == "completed"
+        assert seen == {"later": "retried"}
+        assert calls_of(tmp_path, "keyed") == 2 and calls_of(tmp_path, "later") == 1
+    finally:
+        session.close(timeout=10)
+
+
+@pytest.mark.parametrize("case", ["slash", "explicit-key"])
+def test_a_later_call_shows_only_with_a_nested_start_of_its_own(case):
+    # Review round 2: a nested call finds its top-level call through the
+    # stored parent task links (a provider call ID may contain "/"), and a
+    # nested call that writes no events (an explicit key) releases nothing.
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.events import (
+        NestedToolCallStarted,
+        ToolCallStarted,
+    )
+    from pipy_harness.native.agent.messages import AgentToolCall
+    from pipy_harness.native.durable.codec import OwnedJson
+    from pipy_harness.native.durable.completed_values import CompletedSnapshot
+    from pipy_harness.native.durable.event_projection import (
+        CommittedEventProjection,
+    )
+    from pipy_harness.native.durable.live_tools import NestedToolSlot, ToolSlot
+
+    events: list[Any] = []
+
+    class Sink:
+        def emit(self, event):
+            events.append(event)
+
+    later = "group/call" if case == "slash" else "call:1"
+    nested_id = f"{later}/1" if case == "slash" else f"{later}/explicit"
+    turns = {
+        call_id: (1, AgentToolCall(call_id, "read", ProductContent("{}")))
+        for call_id in ("call:0", later)
+    }
+    tools = (
+        ToolSlot(5, "call:0", "read", "running", task_id=10),
+        ToolSlot(5, later, "read", "running", task_id=11),
+    )
+    nested = NestedToolSlot(nested_id, "read", "running", later, 11, 20, OwnedJson({}))
+    projection = CommittedEventProjection(1, Sink(), live=True)
+    projection._follow(
+        CompletedSnapshot(
+            1, 1, 1, (), (), (), None, tools=tools, nested_tools=(nested,)
+        ),
+        turns,
+        [],
+    )
+    if case == "slash":
+        assert [type(e) for e in events] == [
+            ToolCallStarted,
+            ToolCallStarted,
+            NestedToolCallStarted,
+        ]
+    else:
+        # Only the earlier call shows; the later one waits for its result.
+        assert [(type(e), e.call.provider_correlation_id) for e in events] == [
+            (ToolCallStarted, "call:0")
+        ]
