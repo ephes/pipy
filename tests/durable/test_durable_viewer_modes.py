@@ -437,7 +437,14 @@ def test_viewer_rpc_across_a_writer_sigkill_and_the_next_writers_recovery(
     writes nothing to the store and resumes nothing; when the next writer
     process recovers the run, the viewer writes that recovery once."""
     path = tmp_path / "product.sqlite"
-    with Child(PROGRAM, str(tmp_path), SUPPORT, "effect", home=tmp_path) as child:
+    with Child(
+        PROGRAM,
+        str(tmp_path),
+        SUPPORT,
+        "effect",
+        home=tmp_path,
+        sequential_rounds=True,
+    ) as child:
         before = child.expect("effect")
         view = viewer()
         replay, _ = view.ask({"id": "m0", "type": "get_messages"})
@@ -576,7 +583,14 @@ def test_viewer_tui_paints_a_writer_process_through_its_sigkill_and_recovery(
     next writer's recovery (one uncertain result, the answer) once."""
     path = tmp_path / "product.sqlite"
     first = INTERRUPTED_TEXT.splitlines()[0][:40]
-    with Child(PROGRAM, str(tmp_path), SUPPORT, "effect", home=tmp_path) as writer:
+    with Child(
+        PROGRAM,
+        str(tmp_path),
+        SUPPORT,
+        "effect",
+        home=tmp_path,
+        sequential_rounds=True,
+    ) as writer:
         before = writer.expect("effect")
         tui = TuiChild(VIEWER_TUI, tmp_path)
         try:

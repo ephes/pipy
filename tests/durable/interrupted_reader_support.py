@@ -19,7 +19,7 @@ from test_product_session import profile
 from test_tool_boundaries import MultiRound
 
 from pipy_harness.native.agent.request import snapshot_provider_request
-from pipy_harness.native.durable import tool_execution
+from pipy_harness.native.durable import round_lane, tool_execution
 from pipy_harness.native.durable.canonical_codec import decode_canonical
 from pipy_harness.native.durable.codec import OwnedJson
 from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
@@ -135,6 +135,9 @@ async def cut_actual_sdk(root, monkeypatch, *, with_prefix=False):
         )
 
     monkeypatch.setattr(tool_execution._Tool, "run", held_run)
+    # The frontier is one call's: the round's calls run one at a time (the
+    # concurrent round lane's bound is 1, DE25e), so "second" stays unstarted.
+    monkeypatch.setattr(round_lane, "ROUND_CONCURRENCY", 1)
     product = None
     work = None
     try:

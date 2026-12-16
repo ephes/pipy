@@ -133,6 +133,32 @@ def classify(
     return Recovery("replay" if replay else "interrupted", None, retained, restarts)
 
 
+def _ordered(
+    row: Tree,
+    parent: Tree,
+    value: Tree,
+    assistant: Any,
+    rows: list[Tree],
+    entries: Any,
+) -> Any:
+    """The call of ``row`` in its round; every earlier call that ended has
+    its valid result (a live one runs beside it, DE25e)."""
+    from .tool_graph import beside, child_result_id, result_value
+
+    for call, slot in zip(assistant.tool_calls, value["slots"], strict=True):
+        if slot.get("taskId") == row["id"]:
+            return call
+        if beside(slot, rows):
+            continue
+        id = slot.get("entryId")
+        if id is None:
+            id = child_result_id(parent, value["assistant"], call, slot, rows, entries)
+        if id not in entries:
+            refuse()
+        result_value(entries[id], parent, value["assistant"], call, slot)
+    refuse()
+
+
 def committed(
     storage: Any,
     row: Tree,
@@ -148,12 +174,7 @@ def committed(
         tasks,
     )
     from .tool_execution import PROGRESS_DOC, RECEIPT_DOC
-    from .tool_graph import (
-        _parent_leaf_round,
-        child_result_id,
-        nested_child,
-        result_value,
-    )
+    from .tool_graph import _parent_leaf_round, nested_child
     from .verified_failure import REFERENCE
 
     if REFERENCE in row.get("memos", {}) or "failure" in row["state"]["checkpoint"]:
@@ -180,19 +201,7 @@ def committed(
         or any(c.get("owner", {}).get("taskId") == row["id"] for c in owners)
     ):
         refuse()
-    selected = None
-    for call, slot in zip(assistant.tool_calls, value["slots"], strict=True):
-        if slot.get("taskId") == row["id"]:
-            selected = call
-            break
-        id = slot.get("entryId")
-        if id is None:
-            id = child_result_id(parent, value["assistant"], call, slot, rows, entries)
-        if id not in entries:
-            refuse()
-        result_value(entries[id], parent, value["assistant"], call, slot)
-    if selected is None:
-        refuse()
+    selected = _ordered(row, parent, value, assistant, rows, entries)
     saved = peek_document(storage, RECEIPT_DOC, row["conversationId"], row["id"])
     raw_saved = {} if saved is None else saved["value"]
     retained = (

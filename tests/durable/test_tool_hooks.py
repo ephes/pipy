@@ -35,6 +35,7 @@ from pipy_harness.native.agent.content import ProductContent
 from pipy_harness.native.agent.loop_policy import AgentToolResultTransform
 from pipy_harness.native.agent.request import snapshot_provider_request
 from pipy_harness.native.agent.tool_details import NO_TOOL_DETAILS
+from pipy_harness.native.durable import round_lane
 from pipy_harness.native.durable.generation_agent import AgentSource, DurableTool
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.registry import Extension, Hook, Registry
@@ -949,10 +950,15 @@ def test_a_recovered_tool_task_refuses_a_scheduler_without_the_source(
     assert counts(tmp_path)["calls"] == before["calls"]
 
 
-def test_a_reload_during_a_tool_phase_applies_from_the_next_phase(session, tmp_path):
+def test_a_reload_during_a_tool_phase_applies_from_the_next_phase(
+    session, tmp_path, monkeypatch
+):
     """A hook that reloads an extension mid-phase: the running phase keeps
     the snapshot it took (the old ``beforeTool`` and ``afterTool`` of that
     call still run), the next call's phase uses the new code."""
+    # The next call's phase starts after this one: the round's calls run one
+    # at a time (the concurrent round lane's bound is 1, DE25e).
+    monkeypatch.setattr(round_lane, "ROUND_CONCURRENCY", 1)
     seen = []
 
     def version(tag):

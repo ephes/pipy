@@ -129,12 +129,29 @@ def kill_group(group: int) -> None:
         pass
 
 
+SEQUENTIAL_ROUNDS = """
+from pipy_harness.native.durable import round_lane as _round_lane
+_round_lane.ROUND_CONCURRENCY = 1
+"""
+
+
 class Child:
     """One bounded child; use as a context manager so it is always reaped."""
 
-    def __init__(self, code: str, *args: str, home: Path, cwd: Path | None = None):
+    def __init__(
+        self,
+        code: str,
+        *args: str,
+        home: Path,
+        cwd: Path | None = None,
+        sequential_rounds: bool = False,
+    ):
+        # A child that pins one call's frontier of a parallel round runs the
+        # round's calls one at a time: the bound of the concurrent round lane
+        # is 1 (DE25e). Concurrent cuts are pinned in test_round_lane.
+        prelude = PRELUDE + (SEQUENTIAL_ROUNDS if sequential_rounds else "")
         self.process = subprocess.Popen(
-            [sys.executable, "-I", "-c", PRELUDE + code, *args],
+            [sys.executable, "-I", "-c", prelude + code, *args],
             cwd=cwd,
             env={"PATH": os.defpath, "HOME": str(home), "LC_ALL": "C.UTF-8"},
             stdin=subprocess.PIPE,

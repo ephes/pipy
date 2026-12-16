@@ -478,7 +478,8 @@ def test_typed_controls_over_a_current_hold(tmp_path, name):
             return await asyncio.to_thread(install_control, product, name)
 
     task_id = asyncio.run(asyncio.wait_for(scenario(), 20))
-    assert counts(tmp_path)["applications"] == 1
+    # The round's later call ran beside the held one (DE25e).
+    assert counts(tmp_path)["applications"] == 2
     assert reclassify(tmp_path, task_id, registry) == CONTROLS[name][3]
 
 

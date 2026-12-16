@@ -1658,6 +1658,14 @@
             "sqlite",
             "sqlite-reopen"
           ]
+        },
+        {
+          "module": "test_round_lane",
+          "backends": [
+            "memory",
+            "sqlite",
+            "sqlite-reopen"
+          ]
         }
       ],
       "checks": [
@@ -1693,31 +1701,45 @@
         {
           "item": "an abort keeps unstarted slots from running",
           "tests": [
-            "test_tool_rounds::test_an_abort_keeps_a_call_not_started_from_running"
+            "test_tool_rounds::test_an_abort_keeps_a_call_not_started_from_running",
+            "test_round_lane::test_a_conversation_abort_ends_every_running_call"
+          ]
+        },
+        {
+          "item": "overlapping execution of a parallel round, out-of-order completions in the call-order view, the bound and every SIGKILL interleaving (DE25e)",
+          "tests": [
+            "test_round_lane::test_a_parallel_rounds_calls_overlap",
+            "test_round_lane::test_out_of_order_completions_keep_the_call_order_view",
+            "test_round_lane::test_a_round_runs_at_most_the_bound_at_once",
+            "test_round_lane::test_a_sigkill_at_every_interleaving_reopens_to_one_outcome"
+          ]
+        },
+        {
+          "item": "a held call keeps its siblings running (DE25e)",
+          "tests": [
+            "test_round_lane::test_a_held_call_keeps_its_siblings_running"
           ]
         }
       ],
       "differences": [
         {
-          "source": "docs/durable-tools.md#tool-rounds-de25a",
-          "reason": "Tool tasks run one at a time, also in a parallel round (owner decision DE25e, revisited after DE26)",
-          "owner": "owner decision DE25e"
-        }
-      ],
-      "gaps": [
+          "source": "docs/durable-tools.md#concurrent-parallel-rounds-de25e",
+          "reason": "At most 8 calls of a parallel round run at once (ROUND_CONCURRENCY); Pi starts every call at once, native starts a later call when an earlier one ends",
+          "owner": "DE25e"
+        },
         {
-          "item": "execution of overlapping calls in a parallel round",
-          "kind": "behavior",
-          "owner": "owner decision DE25e",
-          "detail": "The checklist requires overlapping execution; native admits every call first but runs them one at a time"
+          "source": "docs/durable-tools.md#concurrent-parallel-rounds-de25e",
+          "reason": "Live tool events of a concurrent round keep call order: a running call's start shows once every earlier call has shown its result, so a live stream matches its replay; Pi shows each start as the call starts",
+          "owner": "DE25e"
         }
       ],
+      "gaps": [],
       "bridge": [
         "U42",
         "U44",
         "U46"
       ],
-      "verdict": "open",
+      "verdict": "holds-with-declared-differences",
       "deferred": []
     },
     {

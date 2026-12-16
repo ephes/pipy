@@ -119,7 +119,9 @@ def assert_interrupted_result_on_original_call(output, authority, entry_id):
     ],
 )
 def test_actual_cli_hard_kill_reopen_recovery_and_reuse(tmp_path, cut):
-    with Child(CLI_PROGRAM, str(tmp_path), SUPPORT, cut, home=tmp_path) as child:
+    with Child(
+        CLI_PROGRAM, str(tmp_path), SUPPORT, cut, home=tmp_path, sequential_rounds=True
+    ) as child:
         before = child.expect(cut)
         child.kill_child_only()
         assert child.wait() == -signal.SIGKILL

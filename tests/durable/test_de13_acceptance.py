@@ -107,6 +107,24 @@ async def results(product, cid, task_id):
     ]
 
 
+async def sibling_runs_beside(product, root, first):
+    """The held call's healthy sibling ``later`` runs once beside it (the
+    calls of a parallel round run together, DE25e): the first resume holds,
+    adds that one call and asks no provider."""
+    result = await product.resume()
+    assert result.status == "held", result.inspection
+    ran = ledgers(root)
+    assert ran["providers"] == first["providers"]
+    assert [n for (n,) in ran["prepares"]] == sorted(
+        [n for (n,) in first["prepares"]] + ["later"]
+    )
+    assert [n for n, _ in ran["calls"]] == sorted(
+        [n for n, _ in first["calls"]] + ["later"]
+    )
+    assert len(ran["applications"]) == len(first["applications"]) + 1
+    return ran
+
+
 async def stays_held(product, handles, root, times=2, refusal=None):
     """Ordinary resume holds (or its preflight refuses) and writes nothing."""
     prior = ledgers(root)
@@ -179,6 +197,7 @@ def test_historical_cut_continues_once_after_the_interrupted_decision(
             workspace=root, profile=profile(root, CountedWire(root)), tools=tools(root)
         )
         async with await open_durable_product_session(path, **options) as product:
+            ran = await sibling_runs_beside(product, root, first)
             await stays_held(product, handles, root)
             if backend == "memory":
                 ack = (
@@ -191,7 +210,7 @@ def test_historical_cut_continues_once_after_the_interrupted_decision(
                 ack.pop("format") == "pipy-durable-output" and ack.pop("version") == 1
             )
         assert ack == {"task_id": task_id, "decision": INTERRUPTED}
-        assert ledgers(root) == first
+        assert ledgers(root) == ran
         async with await open_durable_product_session(path, **options) as product:
             result, state, prior = await settled_once(product, handles, root)
             (entry,) = await results(product, child["conversationId"], task_id)
@@ -449,6 +468,7 @@ def test_unprovable_and_contradictory_holds_stay_held(
                         {"opaque": "SYNTHETIC_CONTROL_ONLY"}
                     ),
                 )
+                first = await sibling_runs_beside(product, root, first)
             state = await stays_held(product, handles, root, refusal=refusal)
             for operation, code in zip(
                 (

@@ -316,7 +316,9 @@ def test_terminate_preserved_and_settles_the_round_in_call_order(
 
 
 @pytest.mark.parametrize("cut", ["prepared", "acknowledged_intent"])
-def test_abort_winner_before_effect_holds_later_calls(tmp_path, monkeypatch, cut):
+def test_abort_winner_before_effect_keeps_only_its_own_call_from_running(
+    tmp_path, monkeypatch, cut
+):
     isolated(monkeypatch, tmp_path)
     session = Session(MemoryStorage())
     calls = []
@@ -345,8 +347,11 @@ def test_abort_winner_before_effect_holds_later_calls(tmp_path, monkeypatch, cut
 
             async def mark(tx):
                 row = (await tx.task(runtime.task_id)).to_tree()
+                # Checked on the line: the round's calls commit beside each
+                # other (DE25e), and only the first one marks.
                 if (
-                    row["kind"] == "pi.tool"
+                    not won.is_set()
+                    and row["kind"] == "pi.tool"
                     and row["state"].get("checkpoint", {}).get("phase") == "execute"
                 ):
                     tx.set_task({**row, "abortRequested": True})
@@ -384,16 +389,15 @@ def test_abort_winner_before_effect_holds_later_calls(tmp_path, monkeypatch, cut
         )
     try:
         scheduler = run_idle(session, [generation, tool])
-        assert won.is_set() and not calls and len(wire.calls) == 1
+        # The marked call never reaches its effect. The round's other call
+        # runs beside it (DE25e) until the marked one ends without a result,
+        # which holds it again: it applies its effect at most once.
+        assert won.is_set() and len(wire.calls) == 1
+        assert "first" not in [c[0] for c in calls] and len(calls) <= 1
         rows = [r.to_tree() for r in scheduler.inspect()]
         assert (
             next(r for r in rows if r["id"] == parent)["state"]["status"] == "waiting"
         )
-        assert next(
-            r
-            for r in rows
-            if r["kind"] == "pi.tool" and r["input"]["callId"] == "call:1"
-        )["state"]["checkpoint"] == {"phase": "call"}
     finally:
         session.close(timeout=10)
 
@@ -450,8 +454,12 @@ def guard_drift(session, scheduler, monkeypatch, gate, drift, independent, other
 
                 async def after(tx):
                     row = (await tx.task(runtime.task_id)).to_tree()
+                    # On the line: only the first call that reaches its
+                    # intent changes (DE25e runs the round's calls beside
+                    # each other).
                     if (
-                        row["kind"] == "pi.tool"
+                        not changed.is_set()
+                        and row["kind"] == "pi.tool"
                         and row["state"].get("checkpoint", {}).get("phase") == "execute"
                     ):
                         await change(tx, runtime.task_id)
@@ -532,7 +540,9 @@ def test_actual_dispatch_and_runtime_refuse_changed_direct_leaf_without_poisonin
     try:
         run_idle(session, [], scheduler=scheduler)
         assert changed.is_set() and healthy_done.is_set()
-        assert not calls and len(wire.calls) == 1
+        # The changed call never runs; the round's other call runs beside it
+        # (DE25e), so exactly one effect and the round stays open.
+        assert len(calls) == 1 and len(wire.calls) == 1
         rows = [r.to_tree() for r in scheduler.inspect()]
         assert (
             next(r for r in rows if r["id"] == healthy_id)["state"]["outcome"]["result"]
@@ -541,11 +551,8 @@ def test_actual_dispatch_and_runtime_refuse_changed_direct_leaf_without_poisonin
         assert (
             next(r for r in rows if r["id"] == parent)["state"]["status"] == "waiting"
         )
-        assert next(
-            r
-            for r in rows
-            if r["kind"] == "pi.tool" and r["input"]["callId"] == "call:1"
-        )["state"]["checkpoint"] == {"phase": "call"}
+        tools = [r for r in rows if r["kind"] == "pi.tool" and "owner" in r]
+        assert sum(r["state"]["status"] == "terminal" for r in tools) == 1
         if drift == "descendant":
             descendants = [r for r in rows if r["kind"] == unavailable.name]
             assert len(descendants) == 1
@@ -577,6 +584,10 @@ def test_compatible_descendant_settles_before_reserved_tool_readmission(
     original_invoke = port.invoke
 
     def invoke(request, context):
+        if request.provider_correlation_id != "call:0":
+            # The round's other call runs beside the changed one (DE25e).
+            return original_invoke(request, context)
+
         def read(tx):
             descendants = [
                 r.to_tree()

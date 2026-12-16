@@ -22,6 +22,7 @@ from .resolution_values import ResolutionError
 from .storage import Storage
 from .tool_graph import (
     _parent_leaf_round,
+    beside,
     child_result_id,
     result_value,
 )
@@ -112,6 +113,8 @@ def _prefix(
         if slot.get("taskId") == task_id:
             selected = call
             break
+        if beside(slot, rows):
+            continue  # a live earlier call runs beside it (DE25e)
         result_id = slot.get("entryId")
         if result_id is None:
             result_id = child_result_id(
@@ -128,19 +131,8 @@ def _prefix(
         )
     if selected is None:
         _refuse()
-    seen = False
-    for slot in value["slots"]:
-        if slot.get("taskId") == task_id:
-            seen = True
-        elif seen and "taskId" in slot:
-            later = next((r for r in rows if r["id"] == slot["taskId"]), None)
-            if (
-                later is None
-                or later["abortRequested"]
-                or later["state"]
-                != {"status": "pending", "checkpoint": {"phase": "call"}}
-            ):
-                _refuse()
+    # A later call of a parallel round may have run beside this one (DE25e):
+    # its state neither allows nor refuses this call's retry.
     return selected
 
 

@@ -34,7 +34,7 @@ from pathlib import Path
 
 import pytest
 import test_tui_process
-from sqlite_child_support import Child
+from sqlite_child_support import SEQUENTIAL_ROUNDS, Child
 from test_tui_process import LAUNCH, PRELUDE, TuiChild, screen_rows
 from tool_support import counts
 
@@ -166,12 +166,24 @@ def _killed(child: Child) -> None:
 
 
 def _tui_child(root: Path, cut: str) -> TuiChild:
-    return TuiChild(TUI, root, cut)
+    # A child killed at one call's effect runs the round's calls one at a
+    # time (DE25e), so the cut is that call's alone.
+    return TuiChild(
+        PRELUDE + SEQUENTIAL_ROUNDS + FIXTURE + LAUNCH if cut else TUI, root, cut
+    )
 
 
 def sdk(root: Path, steps: list[str], *, cut: str) -> dict:
     """Run the sync SDK steps; with ``cut``, kill at the tool's effect."""
-    with Child(SDK, str(root), SUPPORT, cut, json.dumps(steps), home=root) as child:
+    with Child(
+        SDK,
+        str(root),
+        SUPPORT,
+        cut,
+        json.dumps(steps),
+        home=root,
+        sequential_rounds=bool(cut),
+    ) as child:
         if cut:
             at = child.expect("effect") if steps[0] != "resume" else None
             if at is None:
@@ -190,7 +202,9 @@ def sdk(root: Path, steps: list[str], *, cut: str) -> dict:
 
 def rpc(root: Path) -> list[dict]:
     """Resume the killed run, record ``bash``, start B and kill in its tool."""
-    with Child(RPC, str(root), SUPPORT, "effect", home=root) as child:
+    with Child(
+        RPC, str(root), SUPPORT, "effect", home=root, sequential_rounds=True
+    ) as child:
         records = []
 
         def record(predicate) -> dict:

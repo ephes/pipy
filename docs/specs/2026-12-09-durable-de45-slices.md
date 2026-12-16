@@ -78,7 +78,7 @@ the actual DE44 candidate. Earlier green opt-in runs are baselines.
 | DE45g6 | DE45g-F6: the 65,536-character value cap of a tool's result against Pi (P43). **Landed**: Pi has no such cap (its durable harness bounds the output with the tool's limits); the cap is gone from `ToolExecutionResult` and `AgentToolResultMessage`, a larger result completes on both paths with the whole result stored and the bound projection, F6 closed ([receipt](#de45g6-the-tool-result-value-cap-f6)). | DE45g4, DE13b, DE24e2. |
 | DE45q2 | Quiet-window measurements on atlas of DE45g5's build with the existing drivers: F5's cell, the two 16 MiB publication cells, DE45f grid cells. **Landed** (2026-12-15/16): F5 closed (21.0 ms against 19.6 ms, 1.07x); the 16 MiB cells stay `pending-quiet` (one quiet Memory sample, atlas rebooted and stayed loaded); four more DE45f cells measured, D1 still retained once the 16 MiB cells pass ([receipt](#de45q2-quiet-window-measurements-after-de45g5)). | DE45q, DE45g5, a quiet atlas. |
 | DE45g7 | The WASI journal-delivery budget cells (P36, P43): 100 and 1,000 journal deliveries after SIGKILL of the real pinned guest, as relative cells of the fanout row. **Cells landed, `pending-quiet`**: driver, tests and fixtures; baseline on `ae866625` + 5 quiet candidate samples pending (a night run on atlas) ([status](#de45g7-the-wasi-journal-delivery-budget-cells)). | DE45a2, DE45g, DE36, the DE45a2 baseline build. |
-| DE45h | Reconcile every row against receipts and the bridge. Record local full gates, final independent Opus review, tested revision and coordinator confirmation of the delivered main ref. **Reconciled (2026-12-16), not complete**: all 43 P IDs once, every in-scope bridge row evidenced, P16/P24/P26's DE45h gaps closed, the post-abort-write control repaired (DE45h-F1); DE45h3 closed Linux PTY (45 passed) and ran the pinned chain on `c85357ce` (DE45b PASS; finding DE45h3-F1 in the completed phase's fresh-process attest, env-conformance host blocker); DE45h4 repaired F1 and the DE45b/c/d chains passed whole on atlas, so the reference chain is closed; open: the live path, P22 (DE25e), the 16 MiB cells and D1 record, the journal-delivery cell and the integrated gates on the revision that carries the F1 repair ([record](#de45h-status-and-final-record-2026-12-16)). | b–g, including any D1/other corrective slice and reruns, on one delivered revision. |
+| DE45h | Reconcile every row against receipts and the bridge. Record local full gates, final independent Opus review, tested revision and coordinator confirmation of the delivered main ref. **Reconciled (2026-12-16), not complete**: all 43 P IDs once, every in-scope bridge row evidenced, P16/P24/P26's DE45h gaps closed, the post-abort-write control repaired (DE45h-F1); DE45h3 closed Linux PTY (45 passed) and ran the pinned chain on `c85357ce` (DE45b PASS; finding DE45h3-F1 in the completed phase's fresh-process attest, env-conformance host blocker); DE45h4 repaired F1 and the DE45b/c/d chains passed whole on atlas, so the reference chain is closed; open: the live path, the 16 MiB cells and D1 record, the journal-delivery cell and the integrated gates on the revision that carries the F1 repair ([record](#de45h-status-and-final-record-2026-12-16)). | b–g, including any D1/other corrective slice and reruns, on one delivered revision. |
 
 ## Capability checklist
 
@@ -561,7 +561,7 @@ The native side ran the 68 modules the receipt names once.
 | **P19** | holds | generation | — (`totalFromProvider` and tool usage settlement repaired by DE45c-R2; extension-tool usage closed by DE45c-R5) |
 | **P20** | holds, declared projection | tool | — (U49 closed by DE45c-R3) |
 | **P21** | holds | interrupted, `tool-recovery-v1` | — |
-| **P22** | open | `harness-round-v1` | overlapping parallel execution (owner decision DE25e) |
+| **P22** | holds, declared differences (after DE25e) | `harness-round-v1` | — (overlapping parallel execution closed by DE25e, `test_round_lane`; at most 8 concurrent calls and call-order live tool events declared) |
 | **P23** | holds | — (ported Pi cases) | — (usage of nested calls closed by DE38b4, `test_de38b4_nested_usage`) |
 | **P24** | open; holds after DE45h | — (ported Pi cases) | model selection through a changed registration (closed by [DE45h](#de45h-status-and-final-record-2026-12-16)) |
 | **P25** | holds, declared difference | — (ported Pi cases) | — (U45 abort results and U47 closed by DE45c-R4; nested calls a caller ends in its own commit settle without afterTool, DE24c) |
@@ -2838,7 +2838,7 @@ enforces the following ([reproduction](../durable-reference.md#de45h-reconciliat
 | Check | Result |
 | --- | --- |
 | P IDs | 43 rows, each exactly once (DE45b 14, DE45c 16, DE45d 10, DE45e 2, DE45g 1), equal to the worksheet, the plan matrix and `coverage.json`, each in the slice the worksheet assigns |
-| Verdicts | One reconciled verdict per P ID. `open` for P01, P16, P17, P22, P28, P36 and P43 (P41 until DE45h3 closed Linux PTY), because a remaining gap or an open item names each of them. P24 and P26 hold after their closures. Every other row keeps its receipt's verdict, and the test enforces both directions. No receipt row carries a `limits` entry |
+| Verdicts | One reconciled verdict per P ID. `open` for P01, P16, P17, P28, P36 and P43 (P22 until DE25e closed its overlap gap) (P41 until DE45h3 closed Linux PTY), because a remaining gap or an open item names each of them. P24 and P26 hold after their closures. Every other row keeps its receipt's verdict, and the test enforces both directions. No receipt row carries a `limits` entry |
 | Bridge | Every included U row is named by a row it belongs to. U56 (read-only access, DE43) by P41 and P42; U18/U19 by P29 and P43. No row names an excluded U row or one that is not its own. The seven X rows stay excluded with their DE45a reasons |
 | Differences | Each one names an existing source, a reason and an owner. DE45b's three pinned divergence files match their SHA-256 and give a reason for every item |
 | Gaps | Each receipt gap is closed by a DE45h closure that names existing tests, or is carried by an open item of the same kind |
@@ -2947,12 +2947,18 @@ many live tasks at once (DE45g2).
 | Item | Rows | Kind | Closes by |
 | --- | --- | --- | --- |
 | One supported live path (start, stream, kill, reopen, tool, retry, cancel) and the two live cache e2e hit ratios | P16, P17 | pending-live | The owner runs it with provider credentials on the delivered revision and records it |
-| Overlapping execution of a parallel round's calls | P22 | behaviour | The DE25e slice lands concurrent parallel rounds and P22's round comparison shows overlap |
 | `de28f-publication/memory/16mib` (4 more quiet samples), `de28f-publication/sqlite/16mib` (5), then the D1 retention record; 61 DE45f grid cells | P01, P28, P43 | pending-quiet | Quiet atlas windows (start load ≤ 0.9) measure them; the D1 record follows the two 16 MiB cells |
 | WASI journal deliveries 100/1,000 after a killed real guest (`wasi-journal-reopen/sqlite/100` and `/1000`, cells since [DE45g7](#de45g7-the-wasi-journal-delivery-budget-cells)) | P36, P43 | pending-quiet | Baseline + 5 quiet samples pending: a quiet atlas window measures the baseline on `ae866625`'s `src`, then five quiet candidate samples per cell (the paired repeat if a first set fails) |
 | Integrated gates | all | evidence | Recorded for `c85357ce` (gate 81: 32200 passed, 29 skipped; docs build clean). DE45h4's F1 repair changes `scripts/` and tests, so the coordinator's gate must run on the integrated revision that carries it, and is recorded here |
 
-The full pinned reference chain is no longer listed: DE45h4 repaired
+Overlapping execution of a parallel round's calls (P22) is no longer
+listed: DE25e runs a parallel round's calls concurrently (bound 8,
+declared) and `test_round_lane` shows the overlap, out-of-order
+completions in the call-order view, a held call's siblings running beside
+it and every SIGKILL interleaving; the DE45c receipt's P22 row now holds
+with the bound and the call-order live tool events as its declared
+differences. The full
+pinned reference chain is no longer listed: DE45h4 repaired
 DE45h3-F1 and the DE45b/c/d chains passed whole on atlas
 ([DE45h4](#de45h4-repair-of-de45h3-f1-and-the-chains-on-atlas)).
 A later code change invalidates acceptance until the affected cases and

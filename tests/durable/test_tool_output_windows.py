@@ -246,7 +246,13 @@ def tool(name, body, limits=PI, replay="unsafe"):
 
 
 def by_call(session, conversation):
-    return [r.content.value for r in tool_results(session, conversation)]
+    """The results' texts in call order (a parallel round's results are
+    stored in completion order, DE25e)."""
+    results = sorted(
+        tool_results(session, conversation),
+        key=lambda r: int(r.provider_correlation_id.split(":")[1]),
+    )
+    return [r.content.value for r in results]
 
 
 def test_omitted_output_uses_the_head_window_with_diagnostics_in_order(
@@ -300,7 +306,8 @@ def test_the_tail_window_goes_to_the_environment_and_a_head_window_does_not(
     ]
     conversation, rows = run(session, tmp_path, tools, calls=("tailed", "headed"))
     assert completed(rows)
-    assert windows == [
+    # The two calls run beside each other, in any order (DE25e).
+    assert sorted(windows, key=lambda window: window is None) == [
         ShellOutputWindow(50 * 1024, 1, PERIOD_SECONDS * 1000, PERIOD_BYTES_PER_SECOND),
         None,
     ]

@@ -6,7 +6,7 @@ import threading
 import pytest
 from generation_support import Wire, admit, definition, seed
 from test_resolution import setup
-from tool_support import counts
+from tool_support import calls_of, counts
 
 from pipy_harness.native.durable import resolution, tool_execution
 from pipy_harness.native.durable.generation_transport import owned_call
@@ -59,7 +59,8 @@ def test_pending_blocked_wrapper_still_physically_owned_and_late_runtime_cannot_
         target = scheduler.resolution_target(child)
         with pytest.raises(ResolutionError) as error:
             scheduler.resolve(target, nonce="4" * 32)
-        assert error.value.code == "busy" and counts(tmp_path)["calls"] == 1
+        # The round's later call may run beside the held one (DE25e).
+        assert error.value.code == "busy" and calls_of(tmp_path, "keyed") == 1
         release.set()
         creator.join(10)
         assert not creator.is_alive() and not errors and len(box) == 1

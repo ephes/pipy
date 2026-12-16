@@ -221,7 +221,9 @@ def assert_interrupted_recovery(root, authority):
     ],
 )
 def test_public_hard_kill_exact_reopen_finishes_without_forged_effects(tmp_path, cut):
-    with Child(PROGRAM, str(tmp_path), SUPPORT, cut, home=tmp_path) as child:
+    with Child(
+        PROGRAM, str(tmp_path), SUPPORT, cut, home=tmp_path, sequential_rounds=True
+    ) as child:
         before = child.expect(cut)
         child.kill_child_only()
         assert child.wait() == -signal.SIGKILL

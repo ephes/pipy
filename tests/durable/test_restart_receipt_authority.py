@@ -57,9 +57,10 @@ def test_c2_decision_settles_unchanged_at_the_limit_and_replays_cold(tmp_path):
             assert result.status == "terminal"
             assert result.inspection.outcome == "completed"
             after = counts(tmp_path)
-            # Only the round's other call ran; the decided one never again.
+            # The round's other call already ran beside the held one (DE25e);
+            # the decided one never runs again.
             assert keyed_calls(tmp_path) == 1
-            assert after["calls"] == before["calls"] + 1
+            assert after["calls"] == before["calls"] == 2
             settled = await product.inspect(target)
             assert settled.status == "terminal" and settled.outcome == "failed"
         async with await open_durable_product_session(

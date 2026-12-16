@@ -401,18 +401,22 @@ def _hold_valid(value):
 
 
 def _effects(raw):
+    """Every call of the round ran before the hold was resolved (the later
+    one beside the held one, DE25e); the retry runs the held call once."""
     calls = raw["calls"]
     count = len(raw["round_before"]["tools"])
     before, after = raw["before"], raw["after"]
+    source = raw["source"]["state"]["checkpoint"]["intent"]["key"]
     return all(
         (
-            len(calls) == after["calls"] == before["calls"] + count,
-            after["applications"] == before["applications"] + count,
-            after["prepares"] == before["prepares"] + count,
+            before["calls"] == count,
+            len(calls) == after["calls"] == before["calls"] + 1,
+            after["applications"] == before["applications"] + 1,
+            after["prepares"] == before["prepares"] + 1,
             after["providers"] == before["providers"] + 1,
             len({call["key"] for call in calls}) == len(calls),
-            calls[0]["key"] == raw["source"]["state"]["checkpoint"]["intent"]["key"],
-            len(raw["invocations"]) == count,
+            source in {call["key"] for call in calls[:count]},
+            len(raw["invocations"]) == 1,
         )
     )
 

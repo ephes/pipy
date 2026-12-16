@@ -21,10 +21,11 @@ def test_actual_c2_receipt_nonce_and_cold_winner_survive_orphan_refusal(tmp_path
         evidence = {}
         async with held_product(tmp_path) as (product, admission, task_id):
             effects = counts(tmp_path)
+            # The round's later call ran beside the held one (DE25e).
             assert effects == {
-                "calls": 1,
-                "applications": 1,
-                "prepares": 1,
+                "calls": 2,
+                "applications": 2,
+                "prepares": 2,
                 "providers": 1,
             }
             assert (

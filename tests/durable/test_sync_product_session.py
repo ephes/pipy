@@ -219,7 +219,9 @@ SYNC_PROGRAM = PROGRAM.split("async def main():", 1)[0] + SYNC_MAIN
 
 
 def _kill(program, root, cut):
-    with Child(program, str(root), SUPPORT, cut, home=root) as child:
+    with Child(
+        program, str(root), SUPPORT, cut, home=root, sequential_rounds=True
+    ) as child:
         before = child.expect(cut)
         child.kill_child_only()
         assert child.wait() == -signal.SIGKILL

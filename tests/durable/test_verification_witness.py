@@ -135,6 +135,11 @@ def instrument_sources(tmp_path, monkeypatch, source, attempt):
     async def boundary(
         self, record, runtime, context, previous, model, registration, hooks
     ):
+        if model.call.tool_name != "keyed":
+            # A sibling of the round runs beside the held call (DE25e).
+            return await original(
+                self, record, runtime, context, previous, model, registration, hooks
+            )
         attempt.update(
             parent=record["owner"],
             task=record["id"],

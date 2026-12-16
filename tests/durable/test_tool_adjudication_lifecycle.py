@@ -167,7 +167,8 @@ def test_real_generation_retry_successor_keeps_selection_and_nonce_namespaces(tm
                 t for t in (await product.inspect()).tasks if t.phase == "blocked"
             )
             effects = counts(tmp_path)
-            assert effects == dict(calls=1, applications=1, prepares=1, providers=2)
+            # The round's later call ran beside the held one (DE25e).
+            assert effects == dict(calls=2, applications=2, prepares=2, providers=2)
             ack = await product.adjudicate_interrupted(child.task_id, nonce=nonce)
             assert ack.decision == "interrupted"
             assert (

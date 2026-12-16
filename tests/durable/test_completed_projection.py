@@ -442,16 +442,24 @@ def test_actual_unoffered_result_waits_behind_a_held_owned_slot(
         scheduler.resume()
         assert await asyncio.to_thread(entered.wait, 5)
         await asyncio.wait_for(assistant_visible.wait(), 5)
-        held = await watch.drain()
-        assert len(held.messages) == 2 and not held.rounds
-        # DE25a: the unoffered call settles in its own task, in call order,
-        # so no result commits before the held first call's.
+        # DE25a: the unoffered call settles in its own task. DE25e: it and
+        # the last call settle beside the held first call, and the completed
+        # view holds their results behind it (call order).
         from pipy_harness.native.durable.storage import EntryQuery
 
-        physical = await session.acommit(
-            lambda tx: tx.scan_entries(EntryQuery({"conversationId": cid}), 100)
-        )
-        assert sum(e.to_tree()["kind"] == "pi.tool-result" for e in physical.items) == 0
+        async def results():
+            physical = await session.acommit(
+                lambda tx: tx.scan_entries(EntryQuery({"conversationId": cid}), 100)
+            )
+            return sum(e.to_tree()["kind"] == "pi.tool-result" for e in physical.items)
+
+        for _ in range(500):
+            if await results() == 2:
+                break
+            await asyncio.sleep(0.01)
+        assert await results() == 2
+        held = await watch.drain()
+        assert len(held.messages) == 2 and not held.rounds
         release.set()
         await asyncio.wait_for(terminal.wait(), 5)
         final = await watch.drain()

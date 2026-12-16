@@ -328,15 +328,6 @@
       "closes_by": "The owner runs the live path with provider credentials on the delivered revision and records it (DE45c wire inventory)"
     },
     {
-      "id": "parallel-overlap",
-      "rows": [
-        "P22"
-      ],
-      "kind": "behavior",
-      "item": "Execution of overlapping calls in a parallel round: native admits every call first but runs them one at a time",
-      "closes_by": "The DE25e slice (concurrent execution of a parallel round's tasks) lands and P22's round comparison shows overlapping execution"
-    },
-    {
       "id": "budgets",
       "rows": [
         "P01",
@@ -387,7 +378,7 @@
     "P19": "holds",
     "P20": "holds-with-declared-differences",
     "P21": "holds",
-    "P22": "open",
+    "P22": "holds-with-declared-differences",
     "P23": "holds",
     "P24": "holds",
     "P25": "holds-with-declared-differences",

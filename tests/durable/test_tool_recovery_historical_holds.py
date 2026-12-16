@@ -162,10 +162,11 @@ def test_all_historical_blocked_origins_precede_receipts(
             )
             assert reporting_faults(tmp_path) == [("keyed", old_key, 1, 1)]
             before = counts(tmp_path)
+            # The round's later call ran beside the held one (DE25e).
             assert before == {
-                "calls": 1,
-                "applications": 1,
-                "prepares": 1,
+                "calls": 2,
+                "applications": 2,
+                "prepares": 2,
                 "providers": 1,
             }
             snapshot = await asyncio.to_thread(logical, product._session)

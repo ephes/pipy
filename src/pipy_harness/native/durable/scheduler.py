@@ -19,16 +19,15 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
 from ..telemetry import TelemetryContext
-from . import background_lane, phase_telemetry, run_slots
+from . import background_lane, phase_telemetry, round_lane, run_slots
 from . import scheduler_reports as reports
 from .codec import OwnedJson
 from .context_retention import ContextView as View
 from .context_retention import KeptContexts
-from .conversation_children import TaskConversationTx, plainly_marked
+from .conversation_children import TaskConversationTx
 from .conversation_drain import _owned as _owned
 from .conversation_drain import (
     hold_terminal,
-    holds_outcome,
     owned_pending,
     tool_capture,
     tool_owners,
@@ -61,6 +60,7 @@ from .records import (
 )
 from .reports import Report, ReportFrom, safe_now
 from .restart_policy import RestartPolicy
+from .scheduler_finalize import finalize_owned
 from .scheduler_graph import (
     ChainMirror,
     graph_conversations,
@@ -1528,8 +1528,8 @@ class TaskScheduler(TaskGraphViewing):
                     return  # (owned slots include parked runs, DE31i)
                 await self._wake.wait()
                 self._wake.clear()
-            else:
-                await background_lane.execute(self, invocation)
+            else:  # a parallel round's calls run beside it (DE25e)
+                await round_lane.execute(self, invocation)
 
     async def _execute(self, invocation: _Invocation) -> None:
         failure = None
@@ -1684,12 +1684,16 @@ class TaskScheduler(TaskGraphViewing):
             return self._enabled or background_lane.retained(self)
         return not owner.ended and not owner.mark_published and self._holds(owner)
 
-    def _claim_slot(self, invocation: _Invocation, owner: _Invocation | None) -> bool:
+    def _claim_slot(
+        self, invocation: _Invocation, owner: _Invocation | None, lane: Any = None
+    ) -> bool:
         with self._guard:
             if not self._can_dispatch(owner):
                 return False
-            if owner is not None:
+            if owner is not None or lane is not None:
                 self._owned_invocations[invocation.task_id] = invocation
+                if lane is not None:  # a round lane's call (DE25e)
+                    lane.claim(self, invocation)
             elif self._invocation is not None:
                 raise RuntimeError("Sequential reservation already owns an invocation")
             else:
@@ -1703,6 +1707,7 @@ class TaskScheduler(TaskGraphViewing):
         owner: _Invocation | None,
         deadline: list[float],
         used: list[DefinitionGeneration],
+        lane: round_lane.Lane | None = None,
     ) -> tuple[Task[Any, Any, Any], Tree] | None:
         """Find the next reservation; the main drain records its next sleep
         deadline, and ``used`` receives the definitions it chose from."""
@@ -1750,7 +1755,7 @@ class TaskScheduler(TaskGraphViewing):
         if next_sleep is not None:
             deadline.append(next_sleep)
         for row in due:
-            if row["id"] not in occupied:
+            if row["id"] not in occupied and (lane is None or lane.admits(row)):
                 selected = await self._candidate(
                     tx,
                     row,
@@ -1766,6 +1771,11 @@ class TaskScheduler(TaskGraphViewing):
         return None
 
     async def _reserve(self, owner: _Invocation | None = None) -> _Invocation | None:
+        return await self._reserve_in(owner)
+
+    async def _reserve_in(
+        self, owner: _Invocation | None, lane: round_lane.Lane | None = None
+    ) -> _Invocation | None:
         tentative: _Invocation | None = None
         deadline: list[float] = []
 
@@ -1773,7 +1783,7 @@ class TaskScheduler(TaskGraphViewing):
             nonlocal tentative
             deadline.clear()
             used: list[DefinitionGeneration] = []
-            candidate = await self._next_candidate(tx, owner, deadline, used)
+            candidate = await self._next_candidate(tx, owner, deadline, used, lane)
             if candidate is None:
                 return
             definition, row = candidate
@@ -1791,7 +1801,7 @@ class TaskScheduler(TaskGraphViewing):
                 extension=used[0].installers.get(identity(row["kind"])),
                 links=phase_telemetry.first_links(row),
             )
-            if not self._claim_slot(invocation, owner):
+            if not self._claim_slot(invocation, owner, lane):
                 return
             tentative = invocation
             tx.set_task(
@@ -1809,7 +1819,7 @@ class TaskScheduler(TaskGraphViewing):
                 cast(Callable[[AsyncTx], Awaitable[object]], change)
             )
             del ignored
-            if owner is None:
+            if owner is None and lane is None:
                 # The sequential slot cannot dispatch a sleeper during a phase.
                 # Owned cleanup reservations take marked rows only.
                 self._arm_sleep(deadline[0] if deadline and tentative is None else None)
@@ -1866,57 +1876,7 @@ class TaskScheduler(TaskGraphViewing):
         # Generic completing work does not depend on a pi.tool registration.
         return self._finalize_owned(tx, rows, ownership)
 
-    @staticmethod
-    def _finalize_owned(
-        tx: AsyncTx,
-        rows: list[Tree],
-        ownership: _AsyncOwnedLive | None,
-        *,
-        opening: bool = False,
-    ) -> list[Tree]:
-        if ownership is None:
-            return rows
-        current = {row["id"]: row for row in rows}
-        current.update((record.id, record.to_tree()) for record in tx.staged_tasks())
-        while True:
-            changed = False
-            for id in sorted(current):
-                row = current[id]
-                if (
-                    row["state"]["status"] == "completing"
-                    and not (
-                        opening
-                        and (
-                            row["abortRequested"]
-                            or row.get("abandonOnRestart")
-                            or ownership.refuses(id, cascade_only=True)
-                        )
-                    )
-                    and (
-                        holds_outcome(row)
-                        or row["abortRequested"]
-                        and (
-                            row.get("abandonOnRestart")
-                            or row.get("abortReason") == "restart"
-                            or ownership.refuses(id, cascade_only=True)
-                            or plainly_marked(row)
-                        )
-                    )
-                    and not ownership.has(id)
-                ):
-                    tx.set_task(
-                        _state(
-                            row,
-                            {"status": "terminal", "outcome": row["state"]["outcome"]},
-                        )
-                    )
-                    current.update(
-                        (record.id, cast(Tree, record.to_tree()))
-                        for record in tx.staged_tasks()
-                    )
-                    changed = True
-            if not changed:
-                return [current[id] for id in sorted(current)]
+    _finalize_owned = staticmethod(finalize_owned)
 
     def _tool_execution_enabled(
         self, generation: DefinitionGeneration | None = None

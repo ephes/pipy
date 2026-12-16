@@ -595,11 +595,12 @@ def test_positive_hold_refreshes_parent_after_precommit_metadata_capture(
                 assert result.status == "held" and result.inspection.status == "waiting"
                 current = await product.inspect(admission.generation_task_id)
                 assert current.reason is None
+                # Both calls of the round ran together (DE25e).
                 assert counts(tmp_path) == {
                     "providers": 1,
-                    "calls": 1,
-                    "applications": 1,
-                    "prepares": 1,
+                    "calls": 2,
+                    "applications": 2,
+                    "prepares": 2,
                 }
                 assert result.inspection.reason == current.reason
                 assert any(
@@ -607,11 +608,12 @@ def test_positive_hold_refreshes_parent_after_precommit_metadata_capture(
                     for t in (await product.inspect()).tasks
                 )
                 assert not result.completed.rounds
+                # Both calls of the round ran together (DE25e).
                 assert counts(tmp_path) == {
                     "providers": 1,
-                    "calls": 1,
-                    "applications": 1,
-                    "prepares": 1,
+                    "calls": 2,
+                    "applications": 2,
+                    "prepares": 2,
                 }
             finally:
                 unsubscribe()

@@ -3416,6 +3416,25 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Changed
 
+- DE25e: the calls of a durable parallel tool round run at the same time,
+  as in Pi 1.5. The scheduler's main drain runs a round lane: the run it
+  reserved keeps the main slot and the round's other calls run beside it
+  in owned slots, at most 8 at once (`ROUND_CONCURRENCY`; Pi has no bound,
+  a ninth call starts when one of the first eight ends). Calls start in
+  call order and complete in any order: each appends its result and runs
+  `afterTool` as it ends, so the transcript holds a round's results in
+  completion order, while the round's settlement, `afterTools`, the next
+  request and the completed view read them in call order. A live earlier
+  call no longer holds a later one; an ended earlier call still needs its
+  valid result, and a later call of a round can no longer refuse an
+  operator's retry of an earlier one. A call held for an operator no
+  longer stops its siblings: they run beside it and keep their results.
+  Live tool events keep call order: a running call's start and progress
+  show once every earlier call of its round has shown its result, so a
+  live stream matches its replay. Sequential rounds, abort, terminate,
+  handoff and `maxTurns` are unchanged. P22 now holds with the bound and
+  the live event order as its declared differences.
+
 - Durable scheduler transactions no longer page through the whole task and
   conversation tables (DE45g2). The scheduler reads its record mirror, the
   committed task graph of the Session line; ended task chains leave it, and

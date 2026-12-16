@@ -59,7 +59,8 @@ def test_resolution_sigkill_before_after_commit_reopen_one_attempt(
             json.dumps(child.evidence(), indent=2)
         )
     before = counts(tmp_path)
-    assert before == {"calls": 1, "applications": 1, "prepares": 1, "providers": 1}
+    # The round's later call ran beside the held one (DE25e).
+    assert before == {"calls": 2, "applications": 2, "prepares": 2, "providers": 1}
     with sqlite3.connect(tmp_path / "session.sqlite") as reader:
         rows = [
             sqlite._decode(r[0]) for r in reader.execute("SELECT record FROM tasks")

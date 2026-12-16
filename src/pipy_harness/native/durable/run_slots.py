@@ -44,12 +44,13 @@ def slots(scheduler: TaskScheduler) -> tuple[_Invocation, ...]:
 
 
 def lanes(scheduler: TaskScheduler) -> tuple[_Invocation, ...]:
-    """The main invocations: the main slot's and the parked runs (DE31i,
-    DE31k); under the guard."""
+    """The main invocations: the main slot's, the parked runs (DE31i,
+    DE31k) and a round lane's calls (DE25e); under the guard."""
     from .background_lane import parked
+    from .round_lane import pooled
 
     main = scheduler._invocation
-    rest = parked(scheduler)
+    rest = (*parked(scheduler), *pooled(scheduler))
     return rest if main is None else (main, *rest)
 
 

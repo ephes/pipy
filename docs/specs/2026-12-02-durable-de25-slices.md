@@ -19,7 +19,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE25b2 | Native tool control surface (`add_tools`, `handoff` on a tool result, stored on the result entry), `addTools` applied in call order, the last handoff's `pi.reset` continuing the run (U42). | Implemented |
 | DE25c | The product agent source for catalog runs: `hold_run` for product runs (inputs `done` at the answer, `pipy.run` held for `afterRun`, the final boundary in `drain`'s ending commit). Design below. | Implemented (DE25c1, DE25c2) |
 | DE25d | Nested abandonment left by DE24: the `abandonOnRestart` flag on nested tasks, nested results of ended calls into the caller document, a caller aborted during a nested call, the per-call signal, read-only recovery and adjudication of a caller owning ended nested calls. | Implemented |
-| DE25e | Concurrent execution of a parallel round's tasks (out-of-order completions). | Deferred: option A, revisit after DE26 |
+| DE25e | Concurrent execution of a parallel round's tasks (out-of-order completions): option B, a bounded round lane in the scheduler. Design [below](#de25e-design-a-bounded-round-lane). | Implemented |
 
 ## DE25a acceptance
 
@@ -442,9 +442,163 @@ order.
   view), as its own reviewed slice with SIGKILL cases for every
   interleaving.
 
+Option A held until DE26 landed; DE25e (2026-12-16) implements option B,
+[below](#de25e-design-a-bounded-round-lane).
+
 Coordinator decision (2026-12-03, owner question from DE25d): a marked task
 reports `abort_requested` at inspection, so a product resume that checks
 between the mark and the abort can briefly report `held`. This is settled
 in the product API with DE25c, not in DE25d. Implemented in DE25c2:
 `resume()` treats `abort_requested` as settling (inspection still reports
 it).
+
+## DE25e design: a bounded round lane
+
+Pi 1.5.0 (`f9a26365`): `startToolRound` creates every task of a parallel
+round in one commit and the scheduler starts every runnable task at once
+(`scheduler.ts` `#invocations`, no bound). Each tool task settles by
+appending its result entry, so the transcript holds a round's results in
+completion order; `orderToolResults` (`context.ts`) puts them after their
+assistant in call order for the next request, and `finishToolRound` reads
+the slots in call order (controls, `afterTools`, terminate, the last
+handoff). `afterTool` runs inside each call's task as it completes. An
+abort marks every task of the round; a task that has not started runs its
+`abort` handler (`aborted`, not run); calls a sequential round never
+started get results without a task. Terminate, handoff and `maxTurns`
+apply only at settlement, after every call ended.
+
+Native (`round_lane.py`):
+
+- **Lane.** When the main drain reserves a run of a model-issued `pi.tool`
+  task, it runs a round lane instead of awaiting that run alone: the run
+  keeps the main slot, and the lane reserves the round's other admitted
+  calls (unmarked `pi.tool` tasks of the same generation that answer the
+  same assistant entry) into owned slots, in call order, while fewer than
+  the bound run. Each reservation is an ordinary reservation transaction on
+  the Session line (`_next_candidate` with the lane's filter, every
+  candidate check unchanged), so admission, authority, cut-off, migration
+  and blocked checks are the same as for the main slot. The lane ends when
+  none of its runs is running; the main drain then goes on as before, so
+  the generation settles its round only after every call ended, and no
+  other work starts beside a round (other conversations' work waits for
+  the round as it waited for its one call).
+- **Bound: 8** (`ROUND_CONCURRENCY`). Pi is unbounded; every running call
+  holds a worker thread of its own (`owned_call(own_thread=True)`), so
+  native bounds it. A round of more calls starts the ninth when one of the
+  first eight ends. Declared deviation, recorded in
+  [Tools](../durable-tools.md#concurrent-parallel-rounds-de25e).
+- **Sequential rounds** are unchanged: their later calls have no task
+  until the earlier one settled, so the lane never finds a sibling, and a
+  sequential tool or host setting keeps every call one at a time.
+- **Order.** Calls start in call order (the reservation reads tasks in ID
+  order) and complete in any order. A live earlier call (`pending`,
+  `running`, `waiting`, `sleeping`) no longer holds a later one
+  (`tool_graph.beside`, used by `_ordered_call`, the read-only
+  `tool_recovery.committed` and the operator retry's
+  `resolution_policy._prefix`); an earlier call with an outcome
+  (`completing`, `terminal`) still needs its valid result, so the DE13/DE24
+  receipt checks of the earlier result stay whole. An ended earlier call
+  without a valid result (a fault, a marked call's abort) therefore holds
+  a later call that runs beside it at that call's next commit, which
+  returns it to `pending` as before for a call that had not started. The
+  operator retry no longer requires the later calls to be unstarted.
+  A sequential round's order is proven by its admission
+  (`next_tool_child`) and by the generation's `round_results` before it
+  starts the next call. Results, `afterTools`,
+  controls, the `ORDER_DOC` index, the completed projection and the next
+  request read the slots in call order whatever the completion order
+  (unchanged code; out-of-order completions are now tested).
+- **Slots, fences and close.** The lane's runs are owned slots
+  (`_owned_invocations`), so the publication fence, `_holds`/`_check`,
+  `busy`, `wake()`, close (`_stop` signals every slot, `_rewrite_stopped`
+  returns every stopped run to `pending`) and the restart accounting at
+  open cover them as they cover parked runs. They are main invocations for
+  `run_slots.lanes`, so an owner's cancellation intent wakes their
+  watchers as it wakes the main run's. A lane run that starts an awaited
+  wait parks like the main run (`background_lane.park`); a parked
+  foreground run holds its conversation, so the lane starts no further
+  call of its round (as today, where a parked call held the rest).
+- **Abort, terminate, handoff, maxTurns** are unchanged: a conversation
+  abort marks every live task of the round, the fence signals every
+  running call in any slot, a call not yet reserved runs its abort handler
+  (`aborted`, not run), and the generation's abort closure writes results
+  for calls never started. Terminate, handoff and `maxTurns` apply at
+  settlement, after every call ended.
+- **Pause** stops the lane's reservations (`_can_dispatch`); `apause`
+  waits for every running call to retire.
+- **Crash.** Each call's commits are its own; a SIGKILL leaves any subset
+  of the round `running`, and recovery treats each as a cut run (a safe
+  tool reruns under its key, an unsafe one settles interrupted), so every
+  stored result stays and no committed effect runs again.
+- **Size pin.** `scheduler.py` stays below its pin: `_finalize_owned` moved
+  to `scheduler_finalize.py`, and the lane lives in `round_lane.py`.
+
+## DE25e acceptance
+
+`tests/durable/test_round_lane.py`, real generations and tool tasks with an
+agent source over Memory and SQLite (Pi `harness-tools`). Fifteen of its
+eighteen cases fail on the code before DE25e (a barrier times out, the
+calls complete in call order, a call not yet started at the kill runs
+after the reopen, or a held call's sibling never ran); the `all-committed`
+cuts and the two-call `one-committed` cut pass on it too and pin behaviour
+the change keeps.
+
+- **Overlap.** A parallel round's calls run at the same time: each call
+  waits until every call of the round has entered its tool.
+- **Out-of-order completion.** The last call ends first; the transcript
+  holds the results in completion order, and `afterTools`, the next
+  request and the completed projection read them in call order.
+- **Bound.** A round of ten calls never runs more than eight at once, and
+  every call runs once.
+- **Sequential rounds** stay one at a time (the existing DE25a cases).
+- **Abort and close** during concurrent calls: a conversation abort ends
+  every running call `aborted` and the round closes in call order; a close
+  returns every running call to `pending` and a reopen completes the round.
+- **SIGKILL** (SQLite, the hook blocks after the kill) with two and three
+  concurrent calls: before any call started, while all run, after one
+  call's result committed and after every result committed. The reopen
+  settles the same round; every committed result stays, a call that had
+  not started runs once, and no committed effect runs again.
+- **Holds.** A call held for an operator does not stop its siblings: they
+  run beside it once and keep their results; the retried call closes the
+  round, whose next request answers both calls in call order (product
+  session, SQLite).
+
+Two consequences outside the scheduler, decided with the slice:
+
+- **A hold no longer leaves a parallel round's later calls unstarted.**
+  A held call is unsettled, so its siblings run beside it (Pi has no
+  hold; its siblings never wait for each other). An operator decision or
+  retry then closes a round whose other calls already ran, and DE13e's
+  changed-catalog predicate finds no unstarted slot in such a round: its
+  refusal still guards a sequential round's next call and a store an older
+  pipy wrote, where a later call never ran.
+- **Live tool events keep call order** (`event_projection._follow`). The
+  live projection shows a running call's start and progress only once
+  every earlier call of its round has shown its result, as it already held
+  results; a live stream then has the order a replay of the same facts
+  has (`tool:<task id>` starts are facts, not timestamps). Pi shows each
+  call's start as it starts (declared difference). The RPC viewer and
+  writer cases (`test_durable_viewer_modes`, `test_durable_rpc`) fail
+  without it under concurrent rounds.
+
+Updated tests: tests that pinned the old one-at-a-time order now read
+results in call order (`test_tool_rounds.results`; `transcript` gives the
+completion order) or compare the calls run as a set; the abort-winner and
+changed-leaf boundary cases now pin that the marked or changed call never
+runs while its sibling runs at most once; the completed-view case waits
+for the siblings' results and checks they stay behind the held call.
+Tests over a held call now count the sibling's run before the decision
+(historical holds, resolution, adjudication, receipt authority, reporting
+failures, DE13 acceptance, the historical evidence matrix, the native
+operator proof's `_effects`), and the `InfrastructureFailureFirst` fixtures
+fail the first call of `keyed` by its own count, not the global one. A
+public-witness case that pinned an unstarted later call under a changed
+catalog now pins that the decision and resume under it start no call
+again. Fixtures that model a one-at-a-time world set `ROUND_CONCURRENCY`
+to 1: the fact2 reader matrix's captured worlds, the fence test that
+counts one run's storage reads, the interrupted-reader frontier, the
+hook-reload case, and every child process killed at one call's frontier
+(`sqlite_child_support.Child(sequential_rounds=True)`: product, CLI, RPC,
+TUI, sync SDK, viewer, cross-mode and `test_tool_sqlite` cuts); the
+concurrent cuts are `test_round_lane`'s.

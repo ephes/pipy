@@ -64,6 +64,7 @@ def cut_store(tmp_path, cut, replay, *, hints=False):
         replay,
         "hints" if hints else "none",
         home=tmp_path,
+        sequential_rounds=True,
     ) as child:
         ready = child.expect("ready")
         child.send("go")

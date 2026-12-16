@@ -390,7 +390,7 @@ def test_model_owned_sleeper_resumes_through_its_original_round(tmp_path, owner)
     from dataclasses import replace
 
     from generation_support import admit as admit_generation
-    from tool_support import counts, definitions
+    from tool_support import calls_of, counts, definitions
 
     clock = Timers()
     generation, tool, snapshot = definitions(tmp_path)
@@ -410,7 +410,9 @@ def test_model_owned_sleeper_resumes_through_its_original_round(tmp_path, owner)
     scheduler.open()
     scheduler.resume()
     timer = clock.armed.get(timeout=5)
-    assert timer.at == 1500 and counts(tmp_path)["calls"] == 0
+    # The sleeping call has not run; the round's other call may run beside
+    # it (DE25e).
+    assert timer.at == 1500 and calls_of(tmp_path, "keyed") == 0
     assert scheduler.wake() == {"active": False, "at": 1500}
     clock.advance_to(1500)
     timer.late_fire()

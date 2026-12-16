@@ -38,6 +38,7 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
+from sqlite_child_support import SEQUENTIAL_ROUNDS
 from test_product_process import (
     PROGRAM,
     REOPEN,
@@ -123,7 +124,8 @@ raise SystemExit(cli_main(["durable", "tui", "--store", store,
     "--workspace", workspace, "--provider", "openai", "--model", "gpt-test"]))
 """
 
-KILLED = PRELUDE + PROGRAM.split("async def main():", 1)[0] + LAUNCH
+# Killed at one call's effect, the round's calls run one at a time (DE25e).
+KILLED = PRELUDE + SEQUENTIAL_ROUNDS + PROGRAM.split("async def main():", 1)[0] + LAUNCH
 REOPENED = (
     PRELUDE
     + REOPEN.split("async def main():", 1)[0].replace(

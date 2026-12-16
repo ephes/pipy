@@ -34,7 +34,9 @@ result under the result's ``entry:<id>`` (DE43f2), so a client that saw the
 start while the call ran skips it in a replay. With ``live=True`` (the RPC
 writer) the projection also follows the running round of each snapshot
 (``snapshot.tools`` / ``nested_tools``, Pi ``pi.live``): a call's start once
-its task runs; an update (``ToolCallUpdated``) whenever its committed
+its task runs and every earlier call of its round has shown its result (the
+calls of a parallel round run together, DE25e, and a live stream keeps the
+call order its replay has); an update (``ToolCallUpdated``) whenever its committed
 progress changed, which is a presentation of the current progress and not a
 fact (``ProjectedEvent.fact`` is false, no key is delivered; a reopened
 projection shows the current progress once); and a nested call's start
@@ -108,7 +110,7 @@ from .completed_values import (
     TerminalOutcome,
 )
 from .generation_tasks import GENERATION_NAME
-from .live_tools import NestedToolSlot, ToolProgress
+from .live_tools import NestedToolSlot, ToolProgress, ToolSlot
 from .tool_output_values import project_tool_output
 from .tool_values import read_native_tool_output
 
@@ -244,11 +246,16 @@ class CommittedEventProjection:
         turns: dict[str, tuple[int, AgentToolCall]],
         emitted: list[ProjectedEvent],
     ) -> None:
-        """The running round's starts, progress and nested calls."""
+        """The running round's starts, progress and nested calls.
+
+        A call shows once every earlier call of its round has shown its
+        result: the calls of a parallel round run together (DE25e), and a
+        live stream keeps the call order a replay of the same facts has."""
         seq = _derived(snapshot)
         live: set[int] = set()
+        held = _held(snapshot.tools, self._delivered)
         for slot in snapshot.tools:
-            found = turns.get(slot.call_id)
+            found = None if slot.call_id in held else turns.get(slot.call_id)
             if found is None or slot.task_id is None or slot.status == "pending":
                 continue
             turn, call = found
@@ -264,7 +271,8 @@ class CommittedEventProjection:
                     changed = ToolCallUpdated(turn, call, update)
                     self._emit(emitted, key, seq, changed, fact=False)
         for nested in snapshot.nested_tools:
-            top = turns.get(nested.call_id.split("/", 1)[0])
+            caller = nested.call_id.split("/", 1)[0]
+            top = None if caller in held else turns.get(caller)
             if top is not None and self._follow_nested(top[0], nested, seq, emitted):
                 live.add(nested.task_id)
         for task_id in set(self._shown) - live:
@@ -351,6 +359,16 @@ class CommittedEventProjection:
 
 
 Fact = tuple[str, int, tuple[AgentEvent, ...]]
+
+
+def _held(slots: Iterable[ToolSlot], delivered: set[str]) -> set[str]:
+    """The calls behind the first call of the round whose result has not
+    shown: they run beside it (DE25e) and show after it."""
+    ordered = list(slots)
+    for index, slot in enumerate(ordered):
+        if f"entry:{slot.entry_id}" not in delivered:
+            return {later.call_id for later in ordered[index + 1 :]}
+    return set()
 
 
 def _derived(snapshot: CompletedSnapshot) -> int:

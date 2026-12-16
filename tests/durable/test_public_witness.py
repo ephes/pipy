@@ -256,7 +256,13 @@ def test_cancelled_verification_keeps_lease_until_commit(tmp_path, stores, monke
     asyncio.run(asyncio.wait_for(scenario(), 30))
 
 
-def test_changed_catalog_holds_unstarted_sequential_slot(tmp_path, stores, monkeypatch):
+def test_changed_catalog_after_every_call_of_the_round_started(
+    tmp_path, stores, monkeypatch
+):
+    """The round's later call ran beside the held one (DE25e), so no slot is
+    unstarted and a changed catalog dispatches nothing of the round: the
+    decision and the resume under it start no call again."""
+
     async def scenario():
         path, options, record, witness = await original(
             tmp_path, monkeypatch, sequential=True
@@ -264,21 +270,15 @@ def test_changed_catalog_holds_unstarted_sequential_slot(tmp_path, stores, monke
         changed = {**options, "tools": {}}
         task = record["attempt"]["task"]
         before = counts(tmp_path)
+        assert before["calls"] == 1 and before["prepares"] == 1  # ``later``
         async with await open_durable_product_session(path, **changed) as product:
-            unchanged = frozen(stores, tmp_path)
-            with pytest.raises(DurableProductError, match="incompatible"):
-                await product.verify_blocked(task, nonce=NONCE, witness=witness)
-            assert frozen(stores, tmp_path) == unchanged
-        async with await open_durable_product_session(path, **options) as product:
             assert (
                 await product.verify_blocked(task, nonce=NONCE, witness=witness)
             ).decision == "not_applied"
-        async with await open_durable_product_session(path, **changed) as product:
-            unchanged = frozen(stores, tmp_path)
-            with pytest.raises(DurableProductError, match="incompatible"):
-                await product.resume()
-            assert frozen(stores, tmp_path) == unchanged
-        assert counts(tmp_path) == before
+            result = await product.resume()
+            assert result.status == "terminal"
+            assert result.inspection.outcome == "completed"
+        assert counts(tmp_path) == {**before, "providers": before["providers"] + 1}
 
     asyncio.run(asyncio.wait_for(scenario(), 30))
 
