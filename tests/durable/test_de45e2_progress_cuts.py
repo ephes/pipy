@@ -23,7 +23,9 @@ all of them:
 The parent then checks each point's exactly-once counts. Memory keeps its
 state in the process, so it takes no part in a SIGKILL recovery. The
 negative controls at the end prove that the comparison sees a second
-request, a lost partial, a write after the recovery and a stale task head.
+request, a lost partial, a write after the recovery and a stale task head,
+and (DE45h) a write after the abort mark: a work phase, a batch, a task
+write or a run entry, also when every reading after the cut agrees on it.
 """
 
 from __future__ import annotations
@@ -134,6 +136,8 @@ class Point:
     env: Callable[[Path], dict[str, str]]
     claim: Callable[[str, dict[str, Any]], None]
     rig: bool = False
+    # A claim on the writer's final projection as well (DE45h).
+    settled: Callable[[str, dict[str, Any], dict[str, Any]], None] | None = None
 
 
 # -- the cuts, each reusing its point's existing kill child --------------------
@@ -229,6 +233,46 @@ def _claim_mark(variant: str, observed: dict[str, Any]) -> None:
     else:
         parent, child, leaf, _ = observed["ids"]
         assert observed["calls"] == [["abort", id] for id in (leaf, child, parent)]
+
+
+def _timeless(task: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in task.items() if k not in ("startedAt", "endedAt")}
+
+
+def _settled_mark(
+    variant: str, observed: dict[str, Any], final: dict[str, Any]
+) -> None:
+    # The only writes after the mark are each marked task's running and
+    # aborted records (leaf, child, parent): no work phase, no other batch,
+    # no run entry. Before the mark's COMMIT nothing was written at all.
+    reopened = observed["reopened"]
+    found = {str(task["id"]): _timeless(task) for task in final["tasks"]}
+    assert all(rows == [] for rows in final["entries"].values()), final["entries"]
+    if variant == "before":
+        assert observed["batches"] == []
+        assert found == reopened
+        return
+    parent, child, leaf, other = observed["ids"]
+    aborted = {
+        "status": "terminal",
+        "outcome": {"status": "aborted", "result": "cleaned"},
+    }
+    expected = dict(reopened)
+    for id in (leaf, child, parent):
+        expected[str(id)] = {**reopened[str(id)], "state": aborted}
+    assert found == expected
+    written = [
+        (write["value"]["id"], write["value"]["state"]["status"])
+        for batch in observed["batches"]
+        for write in batch
+    ]
+    assert [len(batch) for batch in observed["batches"]] == [1] * 6
+    assert written == [
+        (id, status)
+        for id in (leaf, child, parent)
+        for status in ("running", "terminal")
+    ]
+    assert found[str(other)] == reopened[str(other)]
 
 
 def _kill_child_death(root: Path, variant: str) -> dict[str, Any]:
@@ -335,6 +379,7 @@ POINTS: dict[str, Point] = {
         _lower,
         _claim_mark,
         rig=True,
+        settled=_settled_mark,
     ),
     "owner/child end (foreground)": Point(
         "test_subagent_tool",
@@ -428,6 +473,9 @@ def check(name: str, variant: str, found: dict[str, Any]) -> None:
     # Three distinct processes: the cut (gone), the writer and the reader.
     assert recovered["pid"] != second["pid"]
     POINTS[name].claim(variant, recovered["observed"])
+    settled = POINTS[name].settled
+    if settled is not None:
+        settled(variant, recovered["observed"], recovered["final"])
     # The writer's recovered tables, read before any projection reopen, are
     # what the fresh reader sees before and after its own reopen.
     for found_by in (recovered, second):
@@ -485,6 +533,59 @@ def test_negative_controls_fail_the_comparison(tmp_path, monkeypatch):
         mutate(mutated)
         try:
             check("partial/flush", "stored", mutated)
+        except AssertionError:
+            continue
+        pytest.fail(f"{name} passed the comparison")
+
+
+# The required post-abort-write control (DE45h): after the abort mark's
+# COMMIT the recovery may only drain the marked tasks' abort handlers. A work
+# phase, a batch, a task write or a run entry after the mark must fail the
+# comparison, also when every reading after the cut agrees on it.
+
+
+def _parent(found: dict[str, Any]) -> int:
+    return found["recovered"]["observed"]["ids"][0]
+
+
+def _in_every_reading(change: Callable[[dict[str, Any], int], None]) -> Any:
+    def apply(found: dict[str, Any]) -> None:
+        for reading in (found["recovered"]["final"], found["second"]["final"]):
+            change(reading, _parent(found))
+
+    return apply
+
+
+def _completed(reading: dict[str, Any], parent: int) -> None:
+    task = next(t for t in reading["tasks"] if t["id"] == parent)
+    task["state"] = {"status": "terminal", "outcome": {"status": "completed"}}
+
+
+def _entry(reading: dict[str, Any], parent: int) -> None:
+    task = next(t for t in reading["tasks"] if t["id"] == parent)
+    reading["entries"][str(task["conversationId"])].append({"id": 99})
+
+
+POST_ABORT_WRITES: dict[str, Callable[[dict[str, Any]], None]] = {
+    "work phase after the mark": lambda f: f["recovered"]["observed"]["calls"].append(
+        ["work", _parent(f)]
+    ),
+    "write batch after the mark": lambda f: f["recovered"]["observed"][
+        "batches"
+    ].append(copy.deepcopy(f["recovered"]["observed"]["batches"][-1])),
+    "task write after the mark in every reading": _in_every_reading(_completed),
+    "run entry after the mark in every reading": _in_every_reading(_entry),
+}
+
+
+def test_a_post_abort_write_fails_the_comparison(tmp_path, monkeypatch):
+    found = cut_and_recover(tmp_path, "abort mark", "after", monkeypatch)
+    check("abort mark", "after", found)
+    for name, mutate in POST_ABORT_WRITES.items():
+        mutated = copy.deepcopy(found)
+        mutate(mutated)
+        try:
+            check("abort mark", "after", mutated)
         except AssertionError:
             continue
         pytest.fail(f"{name} passed the comparison")

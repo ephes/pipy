@@ -8,6 +8,22 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- DE45h reconciles the DE45 audit:
+  `tests/fixtures/durable/de45h-reconciliation-v1.json` and
+  `tests/durable/test_de45h_reconciliation.py` enforce that every P ID
+  appears exactly once and every in-scope bridge row is evidenced. Every
+  declared difference must be located. Every receipt gap must be closed or
+  carried open, every deferred budget cell resolved, and every required
+  negative control named with its mutation; no P row may be recorded
+  complete while an open item remains. New P24 and P26 evidence: the model
+  follows the stored agent through registry changes, and a registry reload
+  while a request is in flight hands over at the next request. The
+  abort-mark cut's post-abort-write control was not sensitive: a write
+  batch, a task write or a run entry after the mark now fails the
+  comparison (DE45h-F1). DE45 stays open. Still open: the live path,
+  P22's overlapping rounds, the 16 MiB cells and the D1 record, the WASI
+  journal-delivery cell, the pinned reference chain (no Node 26.13.0 on
+  atlas), Linux PTY and the integrated gates.
 - DE45q2 records a further quiet window on atlas (2026-12-15/16) on the
   build with DE45g5's single open scan, on the baselines' Python 3.15.2
   and SQLite 3.53.1. `fanout-reopen/sqlite/32` passes its first set of

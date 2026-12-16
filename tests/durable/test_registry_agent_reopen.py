@@ -22,6 +22,7 @@ from pipy_harness.native.durable.agent import (
     AGENT_DOC,
     AgentChange,
     ListEdit,
+    ModelRef,
     add_tool_names,
     agent_hooks,
     configure,
@@ -267,3 +268,66 @@ def test_registry_changes_resolve_stored_agents_like_pi(
     host = Host(backend, tmp_path, monkeypatch)
     assert observe(host) == json.loads(FIXTURE.read_text())
     assert host.opened == 8
+
+
+@pytest.mark.parametrize("backend", ["memory", "sqlite"])
+def test_model_selection_follows_the_stored_agent_through_registry_changes(
+    backend: str, tmp_path: Path, monkeypatch: Any
+) -> None:
+    """P24, DE45h: Pi 1.5.0 ``resolveAgent`` takes the model only from the
+    stored ``pi.agent`` (``harness/agent.ts``); a registration installs,
+    replaces or removes tools and sections and never selects a model. Each
+    stage reads the agents from a freshly opened Session."""
+    host = Host(backend, tmp_path, monkeypatch)
+    registry: Registry[Tool] = Registry()
+    first, second = ModelRef("anthropic", "first"), ModelRef("openai", "second")
+
+    def setup(tx: Any) -> tuple[int, int]:
+        a = tx.create_conversation({"kind": "ownerless"}).id
+        b = tx.create_conversation({"kind": "ownerless"}).id
+        configure(tx, a, AgentChange(model=first))
+        return a, b
+
+    a, b = host.commit(setup)
+
+    def install_all() -> None:
+        for extension in (CODING, SKILLS, TIMING):
+            registry.install(extension)
+
+    # (registry change, model written for ``a`` or UNSET-like ``False``)
+    stages: list[tuple[Any, ModelRef | None | bool]] = [
+        (install_all, False),
+        (lambda: registry.install(CODING2), False),
+        (lambda: registry.uninstall(SKILLS), second),
+        (lambda: registry.install(SKILLS), None),
+    ]
+    expected: ModelRef | None = first
+    observed = []
+    for change, write in stages:
+        change()
+        if write is not False:
+            assert not isinstance(write, bool)
+            expected = write
+            host.commit(lambda tx, m=write: configure(tx, a, AgentChange(model=m)))
+        reader = host.open()
+        try:
+            agents = {}
+            for cid in (a, b):
+                found = reader.snapshot(AGENT_DOC, conversation_id=cid)
+                state = None if found is None else cast(Any, found.value.thaw())
+                agents[cid] = resolve_agent(
+                    state, registry.snapshot(), resolve_settings(None), lambda *_: None
+                )
+        finally:
+            reader.close(timeout=10)
+        assert agents[a].model == expected
+        assert agents[b].model is None
+        observed.append([t.name for t in agents[a].tools])
+    # The registrations changed what both agents resolve; the model did not
+    # follow them.
+    assert observed == [
+        ["read", "bash", "edit"],
+        ["bash", "read"],
+        ["bash", "read"],
+        ["bash", "read"],
+    ]

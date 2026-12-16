@@ -2744,6 +2744,32 @@ closed as an accepted limit with the service envelope in
 uv run python -I scripts/durable_budget_acceptance.py run --cell output-spill/sqlite
 ```
 
+## DE45h reconciliation and final record
+
+`tests/fixtures/durable/de45h-reconciliation-v1.json` reconciles the
+DE45b–d receipts with P41/P42 (DE45e) and P43 (DE45f/g), the worksheet,
+the bridge, `coverage.json` and the budget receipts. It also holds the
+closures of the DE45h-owned gaps, the index of required negative controls
+(lost field, repeated effect, post-abort write, stale head) and the open
+items, each with what closes it. The
+[final record](specs/2026-12-09-durable-de45-slices.md#de45h-status-and-final-record-2026-12-16)
+lists the results. To check it:
+
+```sh
+uv run pytest -q tests/durable/test_de45h_reconciliation.py
+uv run pytest -q tests/durable/test_de45e2_progress_cuts.py -k abort
+uv run python scripts/durable_parity_inventory.py check --pi-source /Users/jochen/src/pi-mono
+```
+
+The Pi side of the full chain is the DE45b, DE45c and DE45d sections
+below, run with Node v26.13.0 first on `PATH` into fresh private roots.
+The reconciliation test fails when a P ID is missing or duplicated. It
+also fails when an included bridge row is unnamed, a difference has no
+source or owner, a gap is neither closed nor carried open, a deferred cell
+or DE45a2 pending item is unresolved, or a control test lacks its
+mutation. It refuses `LANDED` for DE45 or any P row while an open item
+remains.
+
 ## DE45b audit receipt
 
 `tests/fixtures/durable/de45b-receipt-v1.json` is the DE45b receipt for
