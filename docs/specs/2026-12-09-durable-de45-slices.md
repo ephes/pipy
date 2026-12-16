@@ -554,7 +554,7 @@ The native side ran the 68 modules the receipt names once.
 | --- | --- | --- | --- |
 | **P14** | holds | `context-heads-v1` | — |
 | **P15** | holds after repair | checkpoint; details and reporting (rerun after DE45c-R1) | — |
-| **P16** | open | generation | live path (owner, live evidence); cache e2e ports (DE45h) |
+| **P16** | open | generation | live path (owner, live evidence); cache e2e ports (offline parts closed by [DE45h](#de45h-status-and-final-record-2026-12-16), hit ratios join the live path) |
 | **P17** | open | generation; headless (rerun after DE45c-R1) | live path (owner, live evidence) |
 | **P18** | holds, declared difference | generation | — (U61 classifiers and counted retries repaired by DE45c-R2; inner SDK retries closed by DE45c-R5; Codex's own loop and server wait headers declared) |
 | **P19** | holds | generation | — (`totalFromProvider` and tool usage settlement repaired by DE45c-R2; extension-tool usage closed by DE45c-R5) |
@@ -562,9 +562,9 @@ The native side ran the 68 modules the receipt names once.
 | **P21** | holds | interrupted, `tool-recovery-v1` | — |
 | **P22** | open | `harness-round-v1` | overlapping parallel execution (owner decision DE25e) |
 | **P23** | holds | — (ported Pi cases) | — (usage of nested calls closed by DE38b4, `test_de38b4_nested_usage`) |
-| **P24** | open | — (ported Pi cases) | model selection through a changed registration (DE45h) |
+| **P24** | open; holds after DE45h | — (ported Pi cases) | model selection through a changed registration (closed by [DE45h](#de45h-status-and-final-record-2026-12-16)) |
 | **P25** | holds, declared difference | — (ported Pi cases) | — (U45 abort results and U47 closed by DE45c-R4; nested calls a caller ends in its own commit settle without afterTool, DE24c) |
-| **P26** | open | definition publication, env conformance, `env-conformance-v1` | in-flight generation handover evidence (DE45h) |
+| **P26** | open; holds after DE45h | definition publication, env conformance, `env-conformance-v1` | in-flight generation handover evidence (closed by [DE45h](#de45h-status-and-final-record-2026-12-16)) |
 | **P30** | holds, declared projection | — (DE29i comparison in pytest) | — |
 | **P31** | holds, documented contract | — (ported Pi cases) | — |
 | **P32** | holds | — (ported Pi cases) | — |
@@ -2630,7 +2630,7 @@ manifest changed (`rehash.py`: nothing to update).
 
 | File | SHA-256 |
 | --- | --- |
-| `tests/fixtures/durable/de45h-reconciliation-v1.json` | `47f58152e6d6717d956596b985c382a6522e35920b1dc4b642c38c70d522ece9` |
+| `tests/fixtures/durable/de45h-reconciliation-v1.json` | `4a1a22692bd86fa47f3e04f632c62c4836c6df42923f2495a51c208c60567221` |
 | `tests/fixtures/durable/de45b-receipt-v1.json` | `f3cb87fd191dc38852c8a3230a08305e83b672c6977d051c1102bafe867adb64` |
 | `tests/fixtures/durable/de45c-receipt-v1.json` | `8ce74a0563831c91366d83870f46256c632ed40a20b558a7250b2cc4dd0b9c0a` |
 | `tests/fixtures/durable/de45d-receipt-v1.json` | `e3b664a1af31b4a6cf6b607f8b2bccde0aadc2479f54afd7c3166844719ceba3` |
@@ -2649,10 +2649,11 @@ enforces the following ([reproduction](../durable-reference.md#de45h-reconciliat
 | Check | Result |
 | --- | --- |
 | P IDs | 43 rows, each exactly once (DE45b 14, DE45c 16, DE45d 10, DE45e 2, DE45g 1), equal to the worksheet, the plan matrix and `coverage.json`, each in the slice the worksheet assigns |
+| Verdicts | One reconciled verdict per P ID. `open` for P01, P16, P17, P22, P28, P36, P41 and P43, because a remaining gap or an open item names each of them. P24 and P26 hold after their closures. Every other row keeps its receipt's verdict, and the test enforces both directions. No receipt row carries a `limits` entry |
 | Bridge | Every included U row is named by a row it belongs to. U56 (read-only access, DE43) by P41 and P42; U18/U19 by P29 and P43. No row names an excluded U row or one that is not its own. The seven X rows stay excluded with their DE45a reasons |
 | Differences | Each one names an existing source, a reason and an owner. DE45b's three pinned divergence files match their SHA-256 and give a reason for every item |
 | Gaps | Each receipt gap is closed by a DE45h closure that names existing tests, or is carried by an open item of the same kind |
-| Deferred cells | DE03d1 and DE27f budgets passed (DE45g). U58 progress: SQLite passes, Memory fails by F4's accepted envelope (DE45g4). The DE28f 4 MiB cells passed, and the 16 MiB cells and the D1 retention are open. P36's journal-delivery cell is open |
+| Deferred cells | DE03d1 and DE27f budgets passed (DE45g). U58 progress: SQLite passes; Memory fails only F4's accepted CPU-ratio check, and F4 is `accepted` (DE45g4). The DE28f 4 MiB cells passed, and the 16 MiB cells and the D1 retention are open. P36's journal-delivery cell is open |
 | DE45a2 pending | `fanout-reopen-wasi/journal-deliveries` is open. DE38: no cell is due, because the preregistered P43 workloads have no DE38 row and DE45d audits P39's model children. DE44h is resolved: the switch landed, DE45e audited P41/P42 under it, and the frozen baseline file names no cell for it |
 | Negative controls | Each of the four required mutations has existing control tests whose module applies the mutation. Lost field: DE45b `lost-field`, DE45c `lost field` (also in every reading), DE45e2 `lost partial`. Repeated effect: DE45b `repeated-effect`, DE45c `repeated effect`, DE45e2 `second request`. Post-abort write: the four new DE45e2 abort-mark controls, plus DE45c `write after the cut`. Stale head: DE45b `stale-head`, DE45c `stale head`, DE45e2 `stale task head`. Each control test asserts that the unmutated reading passes and every mutated one fails |
 
@@ -2663,9 +2664,9 @@ closure, a control's key or an open item each fails it.
 
 | Row | Gap | Decision and evidence |
 | --- | --- | --- |
-| P16 | Pi's provider-session and system-order cache e2e cases | Both pinned cases are live-only (`skipIf` without credentials). Their offline observations are already ported: `test_de44g_live_receipt::test_cache_and_session_identity_on_the_wire` (one session key on every turn and in the session header, kept across processes, new per child) and `test_context_derivation::test_a_system_message_that_only_user_messages_precede_leads` (#10542: the system message leads). The cache-hit ratios need credentials and join the row's `pending-live` gap. |
-| P24 | Model selection through a changed registration | Pi's `resolveAgent` takes the model only from the stored `pi.agent` (`harness/agent.ts`); a registration never selects one. New: `test_registry_agent_reopen::test_model_selection_follows_the_stored_agent_through_registry_changes` installs, replaces, uninstalls and reinstalls extensions, with a model written, changed and cleared between those steps. It reads both agents from a fresh Session on Memory and SQLite: the model follows the store and the tools follow the registry. |
-| P26 | In-flight generation handover | Pi (`examples/09-registry-reload.ts`): a phase that already started keeps its snapshot, and the next phase uses the new code. New: `test_agent_generation::test_a_reload_during_a_request_hands_over_at_the_next_request` reloads the registry while the first request is in flight. That request keeps the old tools and sections, its tool call runs once, and the request after the tool round offers the replacement's (Memory and SQLite). Installing the replacement before the run makes it fail. |
+| **P16** | Pi's provider-session and system-order cache e2e cases | Both pinned cases are live-only (`skipIf` without credentials). Their offline observations are already ported: `test_de44g_live_receipt::test_cache_and_session_identity_on_the_wire` (one session key on every turn and in the session header, kept across processes, new per child) and `test_context_derivation::test_a_system_message_that_only_user_messages_precede_leads` (#10542: the system message leads). The cache-hit ratios need credentials and join the row's `pending-live` gap. |
+| **P24** | Model selection through a changed registration | Pi's `resolveAgent` takes the model only from the stored `pi.agent` (`harness/agent.ts`); a registration never selects one. New: `test_registry_agent_reopen::test_model_selection_follows_the_stored_agent_through_registry_changes` installs, replaces, uninstalls and reinstalls extensions, with a model written, changed and cleared between those steps. It reads both agents from a fresh Session on Memory and SQLite: the model follows the store and the tools follow the registry. |
+| **P26** | In-flight generation handover | Pi (`examples/09-registry-reload.ts`): a phase that already started keeps its snapshot, and the next phase uses the new code. New: `test_agent_generation::test_a_reload_during_a_request_hands_over_at_the_next_request` reloads the registry while the first request is in flight. That request keeps the old tools and sections, its tool call runs once, and the request after the tool round offers the replacement's (Memory and SQLite). Installing the replacement before the run makes it fail. |
 
 **Finding DE45h-F1 (repaired here).** The abort-mark cut of DE45e2
 compared the writer's final projection with the reader's, but did not
@@ -2765,4 +2766,21 @@ A later code change invalidates acceptance until the affected cases and
 the integrated gates pass again. DE45 and P01–P43 are recorded complete
 only after every item above is closed.
 
-**Independent verdict.** Pending: one fresh-context `claude-opus-5-5` (high) review of the whole DE45 delivery.
+**Independent verdict (Opus).** One fresh-context review, Claude review
+harness, `claude-opus-5-5` at high effort, account katharina, 2026-12-16.
+It reviewed the whole DE45 delivery from base `60f85073`: this slice's
+diff and final record, with the DE45 spec, the DE45b–d receipts and the
+DE45a worksheet as context. It is a same-family review: the worker is
+Claude too. **Verdict: ISSUES**, with one Warning and one Suggestion and
+no behaviour finding. Both were accepted and repaired without another
+round, because neither says the product does something wrong:
+
+- **Warning.** The reconciliation recorded no verdict a row has after
+  DE45h. P24 and P26 kept the DE45c receipt's `open`, and P41 was
+  `holds-with-declared-differences` although the Linux PTY item names it.
+  Repaired: one reconciled verdict per P ID in the fixture, checked in
+  both directions, and the DE45c table points at the closures.
+- **Suggestion.** The accepted-limit branch only checked that the
+  `accepted` key exists, and DE45d's `limits` lists were not read.
+  Repaired: F4 must be `accepted: true`, and a failed cell may fail only
+  `accepted_checks`. Every receipt's `limits` list must be empty.

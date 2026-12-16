@@ -170,16 +170,35 @@ def test_every_receipt_gap_is_closed_or_carried_open():
     assert set(CLOSURES) <= gaps
 
 
-def test_a_reconciled_row_is_open_exactly_when_something_remains():
+def _remaining(pid: str) -> list[dict[str, Any]]:
+    return [
+        gap
+        for gap in ROWS[pid].get("gaps", [])
+        if (pid, gap["item"]) not in CLOSURES
+        or CLOSURES[(pid, gap["item"])]["remaining"] is not None
+    ]
+
+
+def test_no_receipt_row_carries_an_unreconciled_limit():
+    # DE45d's receipt records failed obligations as ``limits``; none is
+    # left, and a new one must be reconciled as a gap here first.
+    assert {pid: row["limits"] for pid, row in ROWS.items() if row.get("limits")} == {}
+
+
+def test_each_row_has_one_reconciled_verdict_open_exactly_when_something_remains():
+    verdicts = RECONCILIATION["verdicts"]
+    assert set(verdicts) == set(ROWS)
     for pid, row in ROWS.items():
-        remaining = [
-            gap
-            for gap in row.get("gaps", [])
-            if (pid, gap["item"]) not in CLOSURES
-            or CLOSURES[(pid, gap["item"])]["remaining"] is not None
-        ]
-        if remaining:
-            assert pid in _open_rows(), pid
+        remains = bool(_remaining(pid)) or pid in _open_rows()
+        assert (verdicts[pid] == "open") == remains, pid
+        if verdicts[pid] == "open":
+            continue
+        if row["verdict"] == "open":
+            # Every gap was closed here.
+            assert row.get("gaps") and not _remaining(pid), pid
+            assert verdicts[pid] in {"holds", "holds-with-declared-differences"}, pid
+        else:
+            assert verdicts[pid] == row["verdict"], pid
     for row in RECONCILIATION["rows"]:
         assert (row["verdict"] == "open") == bool(row["gaps"]), row["id"]
 
@@ -197,8 +216,14 @@ def test_every_deferred_budget_cell_is_resolved():
         if entry["resolution"] == "passed":
             assert cells and all(CELLS[c]["status"] == "passed" for c in cells), pid
         elif entry["resolution"] == "accepted-limit":
-            assert "accepted" in BUDGETS["findings"]["DE45g-F4"], pid
-            assert set(cells) <= set(BUDGETS["findings"]["DE45g-F4"]["cells"]), pid
+            f4 = BUDGETS["findings"]["DE45g-F4"]
+            assert f4["accepted"] is True, pid
+            assert cells and set(cells) <= set(f4["cells"]), pid
+            for cell in cells:
+                failed = {c["name"] for c in CELLS[cell]["checks"] if not c["ok"]}
+                # Passed, or failed only by the accepted envelope's checks.
+                assert (CELLS[cell]["status"] == "passed") == (not failed), cell
+                assert failed <= set(f4["accepted_checks"]), cell
         else:
             assert entry["resolution"] == "open", pid
             assert ROWS[entry["open"]]["verdict"] == "open", pid
