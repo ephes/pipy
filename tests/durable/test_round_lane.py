@@ -910,6 +910,9 @@ def test_a_retry_during_the_round_joins_its_running_siblings(
     # holds its slot, ``test_resolution_races``): hold the run there, so the
     # operator's first retry deterministically meets that window.
     entered, release = threading.Event(), threading.Event()
+    # The sibling inside its tool commits nothing more until the retry, so
+    # the operator's target (which reads the whole round) stays current.
+    waiting = threading.Event()
     block = tool_execution._Tool.block
 
     async def held_block(self, runtime, *args):
@@ -922,6 +925,7 @@ def test_a_retry_during_the_round_joins_its_running_siblings(
     class WaitsForRetry(InfrastructureFailureFirst):
         def invoke(self, request, context):
             if self.definition.name == "later":
+                waiting.set()
                 deadline = time.monotonic() + WAIT
                 while calls_of(self.root, "keyed") < 2:
                     if time.monotonic() > deadline:
@@ -968,7 +972,7 @@ def test_a_retry_during_the_round_joins_its_running_siblings(
             time.sleep(0.01)
         else:
             raise AssertionError(rows())
-        assert entered.wait(WAIT)
+        assert entered.wait(WAIT) and waiting.wait(WAIT)
         # An operator who sees the blocked row while its run still holds the
         # slot gets ``busy`` (nothing written) and retries.
         with pytest.raises(ResolutionError) as error:
