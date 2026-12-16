@@ -44,6 +44,7 @@ from pipy_harness.native.agent.messages import AgentToolResultMessage
 from pipy_harness.native.durable import round_lane
 from pipy_harness.native.durable.completed_projection import observe_completed
 from pipy_harness.native.durable.registry import Extension, Hook
+from pipy_harness.native.durable.resolution_values import ResolutionError
 from pipy_harness.native.durable.round_lane import ROUND_CONCURRENCY
 from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.session_core import Session
@@ -899,10 +900,24 @@ def test_a_retry_during_the_round_joins_its_running_siblings(
     from test_resolution import make_definitions
     from tool_support import InfrastructureFailureFirst, calls_of
 
+    from pipy_harness.native.durable import tool_execution
+    from pipy_harness.native.durable.generation_transport import owned_call
     from pipy_harness.native.durable.memory import MemoryStorage
 
     isolated(monkeypatch, tmp_path)
     seen: dict[str, str] = {}
+    # The blocked row is committed before its run retires (the run still
+    # holds its slot, ``test_resolution_races``): hold the run there, so the
+    # operator's first retry deterministically meets that window.
+    entered, release = threading.Event(), threading.Event()
+    block = tool_execution._Tool.block
+
+    async def held_block(self, runtime, *args):
+        await block(self, runtime, *args)
+        entered.set()
+        await owned_call(lambda: release.wait(WAIT))
+
+    monkeypatch.setattr(tool_execution._Tool, "block", held_block)
 
     class WaitsForRetry(InfrastructureFailureFirst):
         def invoke(self, request, context):
@@ -953,14 +968,36 @@ def test_a_retry_during_the_round_joins_its_running_siblings(
             time.sleep(0.01)
         else:
             raise AssertionError(rows())
-        target = scheduler.resolution_target(held["id"])
-        scheduler.resolve(target, nonce="5" * 32)
+        assert entered.wait(WAIT)
+        # An operator who sees the blocked row while its run still holds the
+        # slot gets ``busy`` (nothing written) and retries.
+        with pytest.raises(ResolutionError) as error:
+            scheduler.resolve(scheduler.resolution_target(held["id"]), nonce="5" * 32)
+        assert error.value.code == "busy"
+        release.set()
+        retry_when_free(scheduler, held["id"], nonce="5" * 32)
         outcome = asyncio.run(asyncio.wait_for(scheduler.await_task(parent), 10))
         assert outcome.to_tree()["state"]["outcome"]["status"] == "completed"
         assert seen == {"later": "retried"}
         assert calls_of(tmp_path, "keyed") == 2 and calls_of(tmp_path, "later") == 1
     finally:
+        release.set()
         session.close(timeout=10)
+
+
+def retry_when_free(scheduler: TaskScheduler, task_id: int, *, nonce: str) -> Any:
+    """An operator's retry of a blocked task: ``resolve`` refuses ``busy``
+    while the run that committed the blocked row still holds its slot, so
+    retry (with the same nonce) until it retired."""
+    deadline = time.monotonic() + WAIT
+    while True:
+        try:
+            target = scheduler.resolution_target(task_id)
+            return scheduler.resolve(target, nonce=nonce)
+        except ResolutionError as error:
+            if error.code != "busy" or time.monotonic() > deadline:
+                raise
+        time.sleep(0.01)
 
 
 @pytest.mark.parametrize("case", ["slash", "explicit-key"])
@@ -1027,22 +1064,27 @@ def test_an_early_host_alarm_that_starts_the_round_is_offered_again(tmp_path):
 
     db = str(tmp_path / "session.sqlite")
     session = Session(open_sqlite_storage(db, mode="create"))
-    clock = Timers()
-    parent, generation, tool, _ = sleeping_round(session, tmp_path)
-    scheduler = TaskScheduler(
-        session, [generation, tool], now=lambda: clock.now, set_timer=clock.set_timer
-    )
-    scheduler.open()
-    scheduler.resume()
-    deadline = time.monotonic() + WAIT
-    while {
-        r.to_tree()["input"]["callId"]: r.to_tree()["state"]["status"]
-        for r in scheduler.inspect()
-        if r.to_tree()["kind"] == "pi.tool"
-    } != {"call:0": "sleeping", "call:1": "running"}:
-        assert time.monotonic() < deadline, scheduler.inspect()
-        time.sleep(0.01)
-    session.close(timeout=10)  # the running call returns to pending
+    try:
+        clock = Timers()
+        parent, generation, tool, _ = sleeping_round(session, tmp_path)
+        scheduler = TaskScheduler(
+            session,
+            [generation, tool],
+            now=lambda: clock.now,
+            set_timer=clock.set_timer,
+        )
+        scheduler.open()
+        scheduler.resume()
+        deadline = time.monotonic() + WAIT
+        while {
+            r.to_tree()["input"]["callId"]: r.to_tree()["state"]["status"]
+            for r in scheduler.inspect()
+            if r.to_tree()["kind"] == "pi.tool"
+        } != {"call:0": "sleeping", "call:1": "running"}:
+            assert time.monotonic() < deadline, scheduler.inspect()
+            time.sleep(0.01)
+    finally:
+        session.close(timeout=10)  # the running call returns to pending
 
     session = Session(open_sqlite_storage(db, mode="open"))
     offers: queue.Queue[Any] = queue.Queue()

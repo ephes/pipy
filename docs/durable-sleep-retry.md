@@ -54,10 +54,13 @@ Use `TaskScheduler(..., on_wake=callback)` when the host owns the alarm.
 after sampling behind the publication on the Session line. It may coalesce
 changes. A throwing callback is reported and the next kick can offer the same
 value again. The host calls `resume()` when its one-shot alarm fires. If the
-alarm fires early, the task keeps its checkpoint and deadline. After the pass,
-the native scheduler offers the outstanding deadline again so the host can
-arm a replacement. Pi 1.5.0 also leaves the task asleep on early or repeated
-resumes. Its `harness-sleep.test.ts` expects consecutive `onWake` values
+alarm fires early, the task keeps its checkpoint and deadline. The native
+scheduler then offers the outstanding deadline again so the host can arm a
+replacement: after the pass, or, when the pass runs a parallel round's calls
+(a round lane, DE25e), already as the lane starts and again after each
+`resume()` that arrives while the lane's calls run, so the host never waits
+for the round to end before it re-arms. Pi 1.5.0 also leaves the task asleep
+on early or repeated resumes. Its `harness-sleep.test.ts` expects consecutive `onWake` values
 to differ. The native callback allows a repeat for this alarm handoff. Calling
 `resume()` from inside the callback requests scheduling and keeps the alarm
 being offered.

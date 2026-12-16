@@ -610,6 +610,18 @@ repair below fails on the lane before it.
   resume itself starts the pass running the round (a reopened store whose
   first call sleeps while the second waits for it) is offered again at
   the lane's start: the service keeps the pass's resume for the lane.
+- **Stabilisation (DE25f), decided:** a call's `blocked` row is committed
+  by its run, which retires only after that commit; until then `resolve`
+  refuses `busy` (fixed code, nothing written), as
+  `test_resolution_races` pins for the run that still holds its slot. A
+  round lane does not change that window, it only makes it visible while
+  a sibling still runs (the old test waited for the row, not for the
+  retirement, and failed about one run in ten). Releasing the slot before
+  or with the `blocked` commit would let a run that is still inside its
+  phase handler lose the ownership its late writes are checked against,
+  so the product keeps the window and an operator retries on `busy` with
+  the same nonce. The retry test holds the run after its `blocked` commit,
+  meets `busy` deterministically, then retries until the run retired.
 
 Two consequences outside the scheduler, decided with the slice:
 
