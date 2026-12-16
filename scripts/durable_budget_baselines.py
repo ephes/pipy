@@ -88,12 +88,15 @@ WASI_DELIVERIES = (100, 1_000)
 WASI_SEED_S = 10_800.0
 # The script: N sequential echo calls whose results the killed run journaled,
 # then one call past the journal (the first new effect of a rerun).
+# Every reply is checked against its call, so a replay that delivers a
+# result to the wrong call cannot pass.
 WASI_SCRIPT = (
-    "total = 0\n"
+    "wrong = []\n"
     "for i in range({deliveries}):\n"
-    "    total += len(str(tools.echo({{'v': i}})))\n"
+    "    if str(tools.echo({{'v': i}})) != f'echo {{i}}':\n"
+    "        wrong.append(i)\n"
     "last = tools.echo({{'v': 'after'}})\n"
-    "text(str([total, str(last)]))\n"
+    "text(str([len(wrong), wrong[:5], str(last)]))\n"
 )
 
 WORKLOADS: dict[str, dict[str, Any]] = {
@@ -756,7 +759,9 @@ def observe(event, value):
 codemode_journal._observe = observe
 session = Session(open_sqlite_storage(path, mode="create"))
 host = _WasiHost(session, root, deliveries)
+# The ids are on disk before the scheduler can reach the kill point.
 (root / "admitted.json").write_text(json.dumps(host.admit()))
+host.open()
 threading.Event().wait(float(sys.argv[6]))
 raise SystemExit("the journal never held every result")
 """
@@ -913,8 +918,8 @@ class _WasiHost:
         return self.scheduler
 
     def admit(self) -> dict[str, int]:
-        """One user entry and a generation answering it on a new
-        conversation; returns their ids."""
+        """Commit one user entry and a generation answering it on a new
+        conversation; returns their ids (``open`` then runs it)."""
         from pipy_harness.native.agent.content import ProductContent
         from pipy_harness.native.agent.messages import AgentUserMessage
         from pipy_harness.native.agent.request import snapshot_provider_request
@@ -942,9 +947,7 @@ class _WasiHost:
             )
             return {"conversation": int(cid), "generation": int(task)}
 
-        ids = dict(self.session.commit(change))
-        self.open()
-        return ids
+        return dict(self.session.commit(change))
 
 
 def _wasi_result(session: Any, cid: int) -> tuple[str, bool]:
@@ -974,9 +977,8 @@ def _wasi_result(session: Any, cid: int) -> tuple[str, bool]:
     return str(found[0].content.value), bool(found[0].is_error)
 
 
-def wasi_expected(deliveries: int) -> str:
-    total = sum(len(f"echo {i}") for i in range(deliveries))
-    return str([total, "echo after"])
+# The script's output when every reply matched its call.
+WASI_OUTPUT = str([0, [], "echo after"])
 
 
 def wasi_journal_reopen(deliveries: int, root: Path) -> dict[str, Any]:  # noqa: C901
@@ -1019,7 +1021,6 @@ def wasi_journal_reopen(deliveries: int, root: Path) -> dict[str, Any]:  # noqa:
     catchup: list[float] = []
     outcome: list[float] = []
     reopens: list[dict[str, Any]] = []
-    expected = wasi_expected(deliveries)
     for attempt in range(REOPEN_WARMUP + REOPEN_TIMED):
         copy = root / f"reopen-{attempt}.sqlite"
         for suffix in ("", "-wal"):
@@ -1068,7 +1069,7 @@ def wasi_journal_reopen(deliveries: int, root: Path) -> dict[str, Any]:  # noqa:
         found = {
             "generation": status,
             "is_error": is_error,
-            "output_ok": text.endswith(expected),
+            "output_ok": text.endswith(WASI_OUTPUT),
             "delivered_before_barrier": len(delivered),
             "distinct_delivered": len(set(delivered)),
             "effects_before_barrier": sum(
@@ -1431,6 +1432,19 @@ def machine() -> dict[str, Any]:
     return info
 
 
+def _kill_group(pgid: int) -> None:
+    """SIGKILL what is left of a sample's process group and wait (at most
+    ten seconds) until it is gone."""
+    deadline = time.monotonic() + 10.0
+    try:
+        os.killpg(pgid, signal.SIGKILL)
+        while time.monotonic() < deadline:
+            os.killpg(pgid, 0)
+            time.sleep(0.05)
+    except (ProcessLookupError, PermissionError):
+        return
+
+
 def measure(cell_id: str, ref: str, samples: Path, timeout: float) -> dict[str, Any]:
     if cell_id not in CELL_IDS:
         raise SystemExit(f"unknown cell {cell_id}")
@@ -1459,14 +1473,19 @@ def measure(cell_id: str, ref: str, samples: Path, timeout: float) -> dict[str, 
             ],
             stdout=subprocess.PIPE,
             stderr=errors,
+            # Its own process group, so the watchdog also ends a child it
+            # started (the WASI seed; a codemode guest leaves when its host's
+            # pipes close).
+            start_new_session=True,
         )
-        timer = threading.Timer(timeout, child.kill)
+        timer = threading.Timer(timeout, _kill_group, (child.pid,))
         timer.start()
         try:
             out = child.stdout.read() if child.stdout else b""
             _pid, status, usage = os.wait4(child.pid, 0)
         finally:
             timer.cancel()
+            _kill_group(child.pid)
         errors.seek(0)
         err = errors.read()
     child.returncode = os.waitstatus_to_exitcode(status)

@@ -34,7 +34,7 @@ RECEIPT = FIXTURES / "budget-acceptance-v1.json"
 # DE45a2 cell digests, the two journal-delivery cells and the pending
 # items). A change needs a new spec decision and new samples.
 WORKLOAD_DIGEST = (
-    "sha256:388ca883312ff82260839ab69a6338514385c1ed92e316502a748e3511e810b8"
+    "sha256:5bac6d7753efc7dae3fc1b05637a019e02af68bf2b36de461444c90cac46a8cd"
 )
 
 

@@ -525,11 +525,32 @@ def test_a_cell_added_after_an_os_update_keeps_its_own_machine_record() -> None:
         drv.aggregate(first + [{**wasi[0], "machine": studio}])
 
 
+def test_the_watchdog_ends_the_samples_whole_process_group() -> None:
+    """DE45g7 review: a sample's own children (the WASI seed) end with it,
+    so a sample cut by its watchdog leaves nothing beside the next one."""
+    import subprocess
+
+    leader = subprocess.Popen(
+        ["/bin/sh", "-c", "sleep 60 & echo $!; wait"],
+        stdout=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    assert leader.stdout is not None
+    grandchild = int(leader.stdout.readline())
+    drv._kill_group(leader.pid)
+    assert leader.wait(timeout=10) == -9
+    with pytest.raises(ProcessLookupError):
+        os.kill(grandchild, 0)
+
+
 @needs_codemode_runtime
 def test_the_wasi_workload_delivers_every_journaled_result_once_after_the_kill(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(drv, "REOPEN_TIMED", 1)
+    # A short deadline for the killed run and each reopen's outcome.
+    monkeypatch.setattr(drv, "WASI_SEED_S", 120.0)
     result = drv.wasi_journal_reopen(3, tmp_path)
     assert result["counts"] == {
         "deliveries": 3,

@@ -1,5 +1,5 @@
 {
- "baselines_digest": "sha256:00641ce4843280e9a665497b72ad435ed947f5a375d867089d28247f865588f9",
+ "baselines_digest": "sha256:f9d40af549bca6bf066afe463567fb5e82fcaf34010221a44f55c34f1e0bd315",
  "findings": {
   "DE45g-F1": {
    "cells": [
@@ -12337,7 +12337,7 @@
       "journal_deliveries": 100
      },
      "status": "pending-quiet",
-     "workload_digest": "sha256:9febaab9be4a4127db77afa386f1bc231e0bb930c5d06aa0476c2ff337442a0a"
+     "workload_digest": "sha256:0a312ef34772edddb3c1df7b3009f06a17053b494e43dddb22c42278ff2b32ea"
     },
     {
      "backend": "sqlite",
@@ -12361,7 +12361,7 @@
       "journal_deliveries": 1000
      },
      "status": "pending-quiet",
-     "workload_digest": "sha256:f66b3e9b1c534499931def0da75fc52314f611074ae2e6b47c88bb6787d0fbc6"
+     "workload_digest": "sha256:b7cf84e319cb7d1a7eb9f8f73ed617929ffc556feddfcbf56f75d79a2543e4f4"
     }
    ],
    "id": "fanout-wasi",
@@ -12388,5 +12388,5 @@
   "passed": 35,
   "pending-quiet": 4
  },
- "workload_digest": "sha256:388ca883312ff82260839ab69a6338514385c1ed92e316502a748e3511e810b8"
+ "workload_digest": "sha256:5bac6d7753efc7dae3fc1b05637a019e02af68bf2b36de461444c90cac46a8cd"
 }

@@ -2611,7 +2611,8 @@ Decisions:
 2. **The workload.** A child process runs one durable `codemode` call
    (generation on a fixed provider wire, the installed real pinned
    CPython 3.14.7 WASI guest, a private codemode root) on a new SQLite
-   store. Its script makes N sequential `echo` calls and then one more.
+   store. Its script makes N sequential `echo` calls, checks every reply
+   against its call (`echo <i>`), and then makes one more.
    Right after the commit of the journal that holds the N-th result (the
    guest waits for that result's delivery), the child SIGKILLs the
    guest's process group, then itself, and blocks after the signal. Each
@@ -2625,7 +2626,8 @@ Decisions:
    exactly N journaled results, each once, before the barrier; launch and
    admit nothing before it; launch exactly one call after it; run the
    `echo` tool exactly once (the call past the journal); store the
-   uninterrupted output; and complete the generation. The killed host must
+   uninterrupted output, in which no reply was given to the wrong call;
+   and complete the generation. The killed host must
    have had exactly one guest. Any difference fails the sample (exit 1).
    The kill point and the rerun's steps are read through
    `codemode_journal._observe`, the module's seam since DE35b (the
@@ -2667,6 +2669,12 @@ Decisions:
    pre-switch build decides the cell; a quiet sample that fails it is a
    finding for the night run's report.
 
+8. **A watchdog ends the whole sample.** `measure` starts each sample in
+   its own process group and its watchdog SIGKILLs the group, so a cut
+   WASI sample takes its seed child with it (a codemode guest leaves as
+   soon as its host's pipes close: about 0.25 s in a probe); this holds
+   for every cell.
+
 **Smoke sample (diagnostic, never counted).** One `measure` per cell on
 atlas (2026-12-16, 07:55 and 07:56 UTC, build `c85357ce`, Python 3.15.3,
 macOS 27.3), each in `heavy-slot --exclusive`, written to a scratch file
@@ -2677,7 +2685,11 @@ each, one killed guest). 100 deliveries: catch-up p95 1.82 s, outcome
 38.6 s, outcome 40.5 s, peak RSS 340,279,296 B, 11 minutes 22 s. Both are
 noisy (1-minute load 2.6 to 4.3) and overlapped (a trial of this slice
 held another slot), so neither could count, and neither is in a
-recorded samples file.
+recorded samples file. Both ran the script's first revision (it summed the
+reply lengths); after review round 1 the script checks every reply, and a
+third smoke sample of the 100 cell on that revision (08:54 UTC, same
+build) held every check again: catch-up p95 1.80 s, outcome 1.92 s, peak
+RSS 133,922,816 B (noisy and overlapped as well).
 
 **Night run (baseline, then five quiet candidate samples).** In a quiet
 window on atlas (start load at most 1.0, each sample alone in an exclusive

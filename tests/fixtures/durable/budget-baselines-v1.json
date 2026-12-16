@@ -428,7 +428,7 @@
    "status": "pending-quiet",
    "superseded": 0,
    "workload": "wasi-journal-reopen",
-   "workload_digest": "sha256:9febaab9be4a4127db77afa386f1bc231e0bb930c5d06aa0476c2ff337442a0a"
+   "workload_digest": "sha256:0a312ef34772edddb3c1df7b3009f06a17053b494e43dddb22c42278ff2b32ea"
   },
   "wasi-journal-reopen/sqlite/1000": {
    "backend": "sqlite",
@@ -444,7 +444,7 @@
    "status": "pending-quiet",
    "superseded": 0,
    "workload": "wasi-journal-reopen",
-   "workload_digest": "sha256:f66b3e9b1c534499931def0da75fc52314f611074ae2e6b47c88bb6787d0fbc6"
+   "workload_digest": "sha256:b7cf84e319cb7d1a7eb9f8f73ed617929ffc556feddfcbf56f75d79a2543e4f4"
   }
  },
  "machine": {
