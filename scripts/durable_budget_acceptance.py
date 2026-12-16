@@ -3820,6 +3820,15 @@ FINDINGS: dict[str, dict[str, Any]] = {
             "failed until the next quiet atlas window measures the repaired "
             "build."
         ),
+        "closed": (
+            "DE45q2, atlas, quiet window of 2026-12-15: the build carrying "
+            "DE45g5's single open scan (b2e56443, on the baseline's Python "
+            "3.15.2 and SQLite 3.53.1) passes its first set of five quiet "
+            "samples: median p95 21.0 ms (20.1 to 21.6 ms) against the 19.6 ms "
+            "baseline (1.07x, limit 24.5 ms), peak RSS 1.02x, catch-up 0.46 s "
+            "against 0.86 s; no repeat set is due. The earlier candidate's two "
+            "failed sets stay in the samples file."
+        ),
     },
 }
 

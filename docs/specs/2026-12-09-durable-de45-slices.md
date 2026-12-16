@@ -68,14 +68,15 @@ the actual DE44 candidate. Earlier green opt-in runs are baselines.
 | DE45d | P33–P40 plus P27–P28. Compare env/tool/search results, real WASI replay, views and content-free telemetry. Audit hidden inputs and privacy by planted synthetic sentinels. **Landed**: all ten rows hold with declared differences ([receipt](#de45d-environment-tool-search-code-mode-view-and-telemetry-receipt)). | a, DE32–35, DE36 catch-up, DE37 store/output, DE38 models/installation, DE39 reports. |
 | DE45e | P41–P42 and cross-cutting SIGKILL table. Drive the ordinary entry points through the DE44 rehearsal with the default unset. Confirm single writer, rollback, output and repeat-open evidence. **Landed**: P41 and P42 hold with declared differences; the fresh-process protocol of the six DE45c `progress-and-ownership` points was finding DE45e-F1 ([receipt](#de45e-ordinary-entry-points-under-the-released-default)). | DE40, completed DE41 migration, DE42 PTY, DE43 and DE44h. |
 | DE45e2 | DE45e-F1: the six `progress-and-ownership` cut points and P27's deferred kills in a cut child, a fresh writer and a fresh reader process. **Landed**: all six cells and the P27 item hold ([receipt](#de45e2-fresh-process-progress-and-ownership-cuts)). | DE45c cuts, DE45e. |
-| DE45f | D1 comparison, measurements and retain/replace disposition. Deliver raw samples, aggregate and correctness receipts for the same workload. **D1 not replaced; retained once DE45g's budgets pass**: both decisive workloads measured on atlas (median gain 8.1% and 6.4%, no qualifying pair, pipy storage-line wait 0.06% and 0.03%), DE45g-F5 and two 16 MiB cells still open; 65 of 80 grid cells stay `pending-quiet` ([status](#de45f-measure-group-commit-and-decide-d1), [DE45q](#de45q-quiet-window-measurements-on-atlas)). | a, R15-3/4, DE16 invocation/close cuts, DE44. |
-| DE45g | P43 operational budgets, watcher/history limits and read/cache/partial scaling. Verify on supported Linux and macOS with fixed input sizes. **Driver, receipt and the host-independent cells landed (macOS, studio); of the 16 relative time/RSS cells (atlas, DE45q) 13 pass, `fanout-reopen/sqlite/32` fails (DE45g-F5, open) and the two 16 MiB publication cells are `pending-quiet`**; findings DE45g-F1 to F5, gap G1 (closed by DE45g4) ([status](#de45g-budgets-and-acceptance)). | a, DE45a2 baselines before any candidate sample of a relative cell; b–e workload manifests, DE36–40, DE41 long imports, DE42 views, DE44. Can run independently of f. |
+| DE45f | D1 comparison, measurements and retain/replace disposition. Deliver raw samples, aggregate and correctness receipts for the same workload. **D1 not replaced; retained once DE45g's budgets pass**: both decisive workloads measured on atlas (median gain 8.1% and 6.4%, no qualifying pair, pipy storage-line wait 0.06% and 0.03%); DE45g-F5 closed by DE45q2, two 16 MiB cells still open; 61 of 80 grid cells stay `pending-quiet` ([status](#de45f-measure-group-commit-and-decide-d1), [DE45q](#de45q-quiet-window-measurements-on-atlas), [DE45q2](#de45q2-quiet-window-measurements-after-de45g5)). | a, R15-3/4, DE16 invocation/close cuts, DE44. |
+| DE45g | P43 operational budgets, watcher/history limits and read/cache/partial scaling. Verify on supported Linux and macOS with fixed input sizes. **Driver, receipt and the host-independent cells landed (macOS, studio); of the 16 relative time/RSS cells (atlas, DE45q, DE45q2) 14 pass (`fanout-reopen/sqlite/32` since DE45q2, DE45g-F5 closed) and the two 16 MiB publication cells are `pending-quiet`**; findings DE45g-F1 to F6, gap G1 (closed by DE45g4) ([status](#de45g-budgets-and-acceptance)). | a, DE45a2 baselines before any candidate sample of a relative cell; b–e workload manifests, DE36–40, DE41 long imports, DE42 views, DE44. Can run independently of f. |
 | DE45g2 | DE45g-F1 and F2: a bounded scheduler record mirror and scheduler transactions without whole-table scans (P29, P43). **Landed**: both findings closed, U18 and U19 pass; ending many live tasks at once stays superlinear in the live tasks (measured remainder) ([receipt](#de45g2-scheduler-repair-of-f1-and-f2)). | DE45g, DE15, DE31g. |
 | DE45g3 | DE45g-F3 and F4: answers of any length and SQLite partials without a tail replay (P43). **Landed**: F3 closed; F4 narrowed to a shared per-partial document term that keeps the generation's CPU ratio above 2.5 at 1,000/2,000 chunks (`retry-quiet` under load; closed as an accepted limit by DE45g4) ([receipt](#de45g3-generation-repair-of-f3-and-f4)). | DE45g, DE04b1b2 (current deltas). |
 | DE45g4 | DE45g-G1 and the F4 remainder (P43). **Landed**: spill and nested-image caps driven on Memory and SQLite, every cap holds and finishing or closing releases the spill (no source change); F4 closed as an accepted limit with a documented service envelope ([receipt](#de45g4-spill-and-nested-image-caps-and-the-f4-envelope)). | DE45g, DE45g3, DE32b3/b4 (spill), DE33e (bash), DE24b (nested calls). |
 | DE45q | Quiet-window measurements on atlas with the existing drivers: DE45a2's last cell, DE45f, DE45g's relative and `retry-quiet` cells. **Landed** (2026-12-14/15): DE45a2 complete, D1 not replaced (retention waits for DE45g's budgets), 13 of 16 relative cells pass, F5 named, progress re-runs decided ([receipt](#de45q-quiet-window-measurements-on-atlas)). | DE45a2, DE45f, DE45g–g4, a quiet atlas. |
-| DE45g5 | DE45g-F5 and the `de28f-publication/memory/16mib` drift, by deterministic counts against the DE45a2 baseline build (P43). **Landed on branch evidence**: the candidate does less work than the baseline on F5's path; the open's second scan of both tables is removed (half the open's calls); the cells stay failed / `pending-quiet` until the next quiet atlas window ([receipt](#de45g5-reopen-repair-of-de45g-f5-and-the-16-mib-drift)). | DE45g2, DE45q, the DE45a2 baseline build. |
+| DE45g5 | DE45g-F5 and the `de28f-publication/memory/16mib` drift, by deterministic counts against the DE45a2 baseline build (P43). **Landed on branch evidence**: the candidate does less work than the baseline on F5's path; the open's second scan of both tables is removed (half the open's calls); DE45q2 measured the repaired build on atlas: `fanout-reopen/sqlite/32` passes (1.07x), F5 closed; the Memory 16 MiB cell stays `pending-quiet` ([receipt](#de45g5-reopen-repair-of-de45g-f5-and-the-16-mib-drift)). | DE45g2, DE45q, the DE45a2 baseline build. |
 | DE45g6 | DE45g-F6: the 65,536-character value cap of a tool's result against Pi (P43). **Landed**: Pi has no such cap (its durable harness bounds the output with the tool's limits); the cap is gone from `ToolExecutionResult` and `AgentToolResultMessage`, a larger result completes on both paths with the whole result stored and the bound projection, F6 closed ([receipt](#de45g6-the-tool-result-value-cap-f6)). | DE45g4, DE13b, DE24e2. |
+| DE45q2 | Quiet-window measurements on atlas of DE45g5's build with the existing drivers: F5's cell, the two 16 MiB publication cells, DE45f grid cells. **Landed** (2026-12-15/16): F5 closed (21.0 ms against 19.6 ms, 1.07x); the 16 MiB cells stay `pending-quiet` (one quiet Memory sample, atlas rebooted and stayed loaded); four more DE45f cells measured, D1 still retained once the 16 MiB cells pass ([receipt](#de45q2-quiet-window-measurements-after-de45g5)). | DE45q, DE45g5, a quiet atlas. |
 | DE45h | Reconcile every row against receipts and the bridge. Record local full gates, final independent Opus review, tested revision and coordinator confirmation of the delivered main ref. | b–g, including any D1/other corrective slice and reruns, on one delivered revision. |
 
 ## Capability checklist
@@ -87,7 +88,7 @@ in the plan row as well as the cases named here.
 
 | ID | Pinned capability and decisive observation | Pipy evidence to verify or difference to resolve |
 | --- | --- | --- |
-| P01 | Session transaction, immutable IDs, detached reads/drafts, batch stored prefix and receipt, adoption, poisoning and publication order | `test_session_commit_comparison`, `test_session_guard_comparison`, `test_observer_failure_reopen`; R15-3/4, U07–09 and U13–17. Recheck lost-ack plus observer-failure precedence; D1 below. **DE45f:** `test_de45f_inflight_d1` (held storage call: cancel, observer failure, close); D1 measurement `pending-quiet`. |
+| P01 | Session transaction, immutable IDs, detached reads/drafts, batch stored prefix and receipt, adoption, poisoning and publication order | `test_session_commit_comparison`, `test_session_guard_comparison`, `test_observer_failure_reopen`; R15-3/4, U07–09 and U13–17. Recheck lost-ack plus observer-failure precedence; D1 below. **DE45f:** `test_de45f_inflight_d1` (held storage call: cancel, observer failure, close); D1 not replaced (DE45q, DE45q2), retained once DE45g's two 16 MiB cells pass. |
 | P02 | SQLite schema versions, cursor/index and as-of queries, retained bases/tails after reopen | `test_sqlite_comparison`, `test_document_history`, DE03d workload. Include migration interruption, newer refusal and historical reconstruction. |
 | P03 | Memory and portable JSONL batch conformance, sidecars before markers, torn tail versus confirmed corruption | `test_memory_comparison` plus DE40's three-backend suite and marker/reclaim cuts. Legacy tree import does not exercise this backend. |
 | P04 | Scoped typed singleton/family docs, strict JSON, retirement/recreation, checkpoints | `test_documents_comparison`, `test_document_incarnations`, `test_session_checkpoints_comparison`. Compare latest and rewindable policies including required checkpoint policy. |
@@ -129,7 +130,7 @@ in the plan row as well as the cases named here.
 | P40 | Submit-root/phase/entry/replay traces, tagged reports, gauges and failing exporter isolation | R15-4 `test_reporting_comparison` is partial. DE39 required for U03, U34–36, exporter failures, sentinel checks and gauges after terminal/close. |
 | P41 | Ordinary native CLI/TUI/RPC/SDK recovery and queue/abort/compaction/config/tree workflows | `test_cross_mode_process` covers opt-in handovers. Require DE44c–h receipts from the same **ordinary** commands/factories. **DE45e: holds, declared differences** — `test_adoption_rehearsal` (absent), `test_default_entry_point_audit` (SIGKILL table, `--no-session`, legacy output); [receipt](#de45e-ordinary-entry-points-under-the-released-default). |
 | P42 | Private storage lifecycle, viewer without recovery/writes, explicit migration/export, sole writer | `test_legacy_activation`, `test_legacy_reverse_export`, `test_durable_viewer_modes`, DE40/41/44. Include deletion, backup, startup with old data, switch-0 and damaged route. **DE45e: holds** — busy per entry point, viewer beside the writer, switch-0 rollback and reopen, damaged route and deletion fence; [receipt](#de45e-ordinary-entry-points-under-the-released-default). |
-| P43 | Storage/env registrars, negative controls, performance bounds and reproducible integrated evidence | `test_pi_comparison_coverage`, native SQLite workload, DE27f/28f budgets, DE45f/g and h. Budgets cannot substitute for correct output. **DE45f:** `test_group_commit_probe` (driver, rule and receipt; D1 not replaced on the decisive cells by DE45q, retained once DE45g's budgets pass, 65 grid cells `pending-quiet`). **DE45g:** `test_budget_acceptance` (driver, status rules and receipt; relative cells `pending-quiet`, findings F1–F4, gap G1; F1 and F2 closed by DE45g2; F3 closed and F4 narrowed by DE45g3 with `test_generation` and `test_current_deltas`; G1 closed and F4 accepted as a documented limit by DE45g4, `output-spill` cells; DE45q on atlas: 13 relative cells pass, F5 open on the 32-task reopen, two 16 MiB cells `pending-quiet`, the progress cells decided on a quiet host). |
+| P43 | Storage/env registrars, negative controls, performance bounds and reproducible integrated evidence | `test_pi_comparison_coverage`, native SQLite workload, DE27f/28f budgets, DE45f/g and h. Budgets cannot substitute for correct output. **DE45f:** `test_group_commit_probe` (driver, rule and receipt; D1 not replaced on the decisive cells by DE45q, retained once DE45g's budgets pass, 65 grid cells `pending-quiet`). **DE45g:** `test_budget_acceptance` (driver, status rules and receipt; relative cells `pending-quiet`, findings F1–F4, gap G1; F1 and F2 closed by DE45g2; F3 closed and F4 narrowed by DE45g3 with `test_generation` and `test_current_deltas`; G1 closed and F4 accepted as a documented limit by DE45g4, `output-spill` cells; DE45q on atlas: 13 relative cells pass, F5 open on the 32-task reopen, two 16 MiB cells `pending-quiet`, the progress cells decided on a quiet host; DE45q2: F5 closed on DE45g5's build, 14 relative cells pass, the 16 MiB cells still `pending-quiet`, 61 DE45f grid cells pending). |
 
 **Export coverage for a.** Start at `packages/durable/package.json#exports`
 and follow re-exports at the pin. The root Session/Harness/document/task,
@@ -1283,17 +1284,18 @@ serial control is 8.1% (one tool) and 6.4% (three tools), no pair reaches
 25%, and pipy waits for the storage line while its holder is in storage
 for 0.055% and 0.033% of run time. No workload qualifies, so D1 is not
 replaced and no group-commit slice is due; the aggregate's verdict is
-`retain-d1-if-budgets-pass`, and the retention completes when DE45g's budgets pass (DE45g-F5 and two
-pending 16 MiB cells, none a storage-line cost). 15 of the 80 cells are
-measured; the other 65 (8 to 128 conversations, and the delays at 32)
-stay `pending-quiet`. Before that, the
+`retain-d1-if-budgets-pass`, and the retention completes when DE45g's budgets pass (DE45g-F5, closed by
+[DE45q2](#de45q2-quiet-window-measurements-after-de45g5), and two pending
+16 MiB cells, none a storage-line cost). 19 of the 80 cells are measured
+(four more by DE45q2, none qualifying); the other 61 (8 to 128
+conversations, and the delays at 32) stay `pending-quiet`. Before that, the
 quiet window of the night of 2026-12-13/14 on atlas opened no start: after
 the batch gate ended (about 21:35 UTC) the 1-minute load never fell to
 0.9 before the last start time (04:20 UTC; the runner paused for a few
 minutes three times while review repairs changed the probe sources); a
 scheduled host job held one core at 100% from about 23:15 UTC (lowest
 1-minute load seen 0.99, at about 23:14 UTC). No DE45f cell and no DE45a2
-sample was taken. The 65 pending cells need later quiet windows of
+sample was taken. The 61 pending cells need later quiet windows of
 several hours (DE45q decision 2); they report slow storage and cannot
 change the decision.
 [Reproduction](../durable-reference.md#group-commit-comparison-and-d1-de45f)
@@ -1490,8 +1492,11 @@ relative cells on atlas: 13 of 16 pass, `fanout-reopen/sqlite/32` fails
 1.25x in both sets (finding DE45g-F5, open) and the two 16 MiB publication
 cells are `pending-quiet`; on a quiet host `progress-linearity/sqlite`
 passes and `progress-linearity/memory` fails F4's accepted CPU ratio.
-The receipt counts 34 passed, 2 failed and 2 `pending-quiet`. P43 stays
-open.**
+[DE45q2](#de45q2-quiet-window-measurements-after-de45g5) measured DE45g5's
+build: `fanout-reopen/sqlite/32` passes (21.0 ms against 19.6 ms, 1.07x)
+and F5 is closed; the two 16 MiB cells stay `pending-quiet`. The receipt
+counts 35 passed, 1 failed (F4's accepted limit) and 2 `pending-quiet`.
+P43 stays open.**
 [Reproduction](../durable-reference.md#budgets-and-acceptance-de45g) ·
 raw samples `tests/fixtures/durable/budget-acceptance-v1.samples.jsonl` ·
 candidate samples of the relative cells
@@ -2460,6 +2465,121 @@ text-only model's image placeholders (decision 2); the MCP parity plan's
 references to the former limit (DEV-20, DEV-29, section 4.2, the codemode
 budget) follow the change; an agent-loop test keeps a result past the
 former cap whole through the loop's transcript checks.
+
+## DE45q2 — quiet-window measurements after DE45g5
+
+**Status: measured on atlas (arm64, M5 Max, 18 cores; macOS 27.2.1 until
+the reboot at about 22:30 UTC, 27.3 after it) from
+2026-12-15 09:00 UTC to 2026-12-16 05:30 UTC with the existing drivers on
+main's build `b2e56443` (DE45g5's single open scan, DE45g6's uncapped tool
+results; `src` tree `04406ba6`) and the baselines' interpreter (Python
+3.15.2, SQLite 3.53.1); no product code changed. DE45g-F5 is closed:
+`fanout-reopen/sqlite/32` passes its first set of five quiet samples
+(median p95 21.0 ms against the 19.6 ms baseline, 1.07x). The two 16 MiB
+publication cells stay `pending-quiet` (Memory: one quiet sample of five;
+SQLite: none). DE45f: four more grid cells are measured (19 of 80), none
+qualifies, and the verdict stays `retain-d1-if-budgets-pass`: D1 is not
+replaced and is retained once the two 16 MiB cells pass. The receipt counts
+35 passed, 1 failed (`progress-linearity/memory`, F4's accepted limit) and
+2 `pending-quiet`. P43 stays open.**
+Raw samples: `budget-acceptance-v1.candidate.samples.jsonl` (DE45g
+candidates) and `group-commit-d1-v1.samples.jsonl` (DE45f) under
+`tests/fixtures/durable/`, with their aggregates beside them.
+
+Decisions:
+
+1. **DE45q's scheduler and rules, unchanged.** The same private loop
+   ([DE45q](#de45q-quiet-window-measurements-on-atlas) decision 1) started
+   each sample only with no heavy-slot holder or waiter, no pytest process
+   and the 1-minute load at or below the cell's start threshold (1.2 for
+   the 32-task fanout, 0.9 for 16 MiB and for DE45f), each one as
+   `heavy-slot --exclusive -- timeout N <driver> measure`. DE45g samples
+   started only from 19:00 UTC (DE45a2's quiet-host rule); DE45f cells
+   started at any time when their estimated duration ended before the next
+   boundary. Priority as the brief ordered it: `fanout-reopen/sqlite/32`,
+   the Memory and then the SQLite 16 MiB publication cell, then DE45f's
+   grid in the driver's order. A cell stopped for the night after three
+   samples that did not count.
+2. **The reboot.** Atlas rebooted at about 22:30 UTC on 2026-12-15 and
+   ended the loop while it waited (no sample was running; the tree was
+   clean). The loop restarted at 22:42 UTC with the same rules, its last
+   start moved to 05:30 UTC, and it carried the night's samples that did
+   not count across the restart, so the three-per-night limit stayed a
+   limit per night and not per process. After the reboot the 1-minute load
+   stayed between about 1.2 and 6 most of the night (macOS indexing and
+   media analysis after the restart, other projects' test runs): the loop
+   found a start at 0.9 once (23:47 UTC, the Memory 16 MiB cell, which
+   ended noisy at 2.40); its ten-minute readings after the restart never
+   went below 1.24. The reboot installed macOS 27.3 (every baseline and
+   every earlier sample ran on 27.2.1). Only the 23:47 UTC sample ran on
+   27.3, and it is noisy; F5's five samples and all DE45f samples of this
+   window ran on 27.2.1. Decision for the next window, as DE45q decision 4
+   did for the interpreter: DE45g compares host and build, so the Memory
+   16 MiB set keeps pooling this build's quiet samples on atlas, and each
+   sample's machine record names its OS. The set's first five may then
+   mix 27.2.1 and 27.3; a failed first set is decided by the paired repeat,
+   whose five samples all run on 27.3, so the OS mix alone cannot fail the
+   cell. The OS change is recorded here, not removed, and no baseline is
+   re-measured (DE45a2: no raised baseline).
+3. **Candidates on the baselines' interpreter.** The clone's environment
+   is Python 3.15.2 with SQLite 3.53.1, the machine record of every DE45a2
+   baseline, so DE45q decision 4's interpreter difference does not apply
+   to these samples (the earlier `4a9fc012` samples stay in the file as
+   another build, counted and not used).
+4. **DE45g-F5 closed.** The first five quiet samples of `b2e56443` decide
+   the cell, and they pass, so no repeat set is due:
+
+   | `fanout-reopen/sqlite/32`, atlas | Samples (start load) | Median p95 (range) | p95 ratio | Peak RSS ratio | Catch-up |
+   | --- | --- | --- | --- | --- | --- |
+   | baseline `ae866625` | 5 | 19.6 ms | 1.00 | 1.00 | 0.86 s |
+   | candidate `4a9fc012` (DE45q, two sets) | 10 (1.01–1.17) | 25.6 / 25.2 ms (24.7–26.6) | 1.31 / 1.29 | 1.04 | 0.44 s |
+   | candidate `b2e56443` (DE45g5) | 5 (0.86–1.19) | 21.0 ms (20.1–21.6) | 1.07 | 1.02 | 0.46 s |
+
+   The limit is 24.5 ms. DE45g5 attributed F5 to the host's state rather
+   than to work and removed the open's second scan; the repaired build is
+   now within the budget on atlas, and the receipt records F5 as closed
+   with these numbers. The 128-task cell (passed by DE45q) was not
+   re-measured.
+5. **`de28f-publication/memory/16mib`: one quiet sample.** Three starts at
+   a load of 0.81–0.90: one quiet (commit p95 5.84 ms, end load 1.62) and
+   two noisy (5.75 and 4.78 ms; the load ended at 5.22 and 2.40 from
+   outside the slot). The quiet sample is 1.50x the 3.90 ms baseline
+   (limit 4.87 ms), peak RSS 1.00x, so the set may fail; DE45g5 found the
+   same work per commit on both builds. Five quiet samples decide, then
+   the paired repeat if the first set fails.
+6. **`de28f-publication/sqlite/16mib`: no start.** It waits behind the
+   Memory cell at the same threshold (0.9), and no window opened for it.
+7. **DE45f: four more cells, the rule unchanged.** Five samples, four
+   quiet (one noisy `three-tools/sqlite/20ms/1` sample ended above a load
+   of 2 and was measured again); every control is one batch per call:
+
+   | Cell | g₁..g₅ | Median g | Pairs ≥ 25% | pipy storage-line wait | Pi / pipy time in storage |
+   | --- | --- | --- | --- | --- | --- |
+   | `three-tools/memory/20ms/1` | 6.4, 6.0, 6.3, 5.4, 5.5% | 6.0% | 0 | 1.40% | 96.5% / 89.2% |
+   | `one-tool/sqlite/20ms/1` | 1.9, 0.3, 0.2, 0.7, −0.3% | 0.3% | 0 | 2.79% | 96.4% / 90.0% |
+   | `three-tools/sqlite/20ms/1` | 7.0, 7.1, 6.3, 4.3, 5.7% | 6.3% | 0 | 1.35% | 96.4% / 88.7% |
+   | `one-tool/memory/0ms/8` | 1.2, −0.1, −2.2, 4.8, −0.9% | −0.1% | 0 | 0.05% | 7.5% / 23.4% |
+
+   These report slow storage and eight conversations; they are not the
+   decisive cells and cannot change the decision. Re-applied over all 19
+   measured cells, the rule keeps its outcome: neither decisive workload
+   qualifies (8.1% and 6.4%, DE45q), no measured cell reaches a median of
+   25% or a pipy storage-line wait of 25% (largest 8.3% and 3.1%, both 1-conversation cells of DE45q). The
+   verdict stays `retain-d1-if-budgets-pass`: F5 is closed, the accepted
+   F4 limit is a documented envelope, and the two 16 MiB cells are the
+   budgets still open. 61 cells stay `pending-quiet`.
+8. **What stays pending, and why.** `de28f-publication/memory/16mib` (four
+   more quiet samples, about 6 minutes each, start at 0.9 or below) and
+   `de28f-publication/sqlite/16mib` (five, about 10 minutes each); then D1's
+   retention can be recorded. The 61 DE45f grid cells need quiet windows of
+   hours (DE45q decision 2). The next quiet atlas window runs the 16 MiB
+   cells first.
+
+Review (Codex `gpt-6.2-sol`, high) of the F5 closure in the driver's
+findings and the records, one round: ISSUES with one Warning, fixed without
+another round (a record, no behaviour finding): the status named macOS
+27.2.1 for the whole window, but the reboot installed 27.3 (decision 2 now
+records it and how the next window pools the Memory 16 MiB set).
 
 ## DE45h — close on the delivered revision
 

@@ -281,7 +281,7 @@ abort, observer failure and close during a held storage call hold under
 D1. DE45q measured the decisive cells on atlas: grouping gains Pi 8.1%
 (one tool) and 6.4% (three tools) over its serial control and pipy waits
 for the storage line 0.06% and 0.03% of run time, so D1 is not replaced;
-it is retained once DE45g's budgets pass (F5 and two 16 MiB cells open); 65 of 80 grid cells stay pending.
+it is retained once DE45g's budgets pass (the two 16 MiB cells are open); 61 of 80 grid cells stay pending.
 [Group commit](durable-reference.md#group-commit-comparison-and-d1-de45f)
 DE45g added the budget acceptance audit: count and ceiling cells run on
 any host with load recorded, 15 of 20 pass; U19 (DE45g-F1, F2) and
@@ -320,6 +320,11 @@ DE45g6 removed the 65,536-character cap of a tool's result (DE45g-F6,
 closed): Pi has none, its durable harness bounds the output with the
 tool's limits; a larger result now completes on both paths.
 [Result cap](specs/2026-12-09-durable-de45-slices.md#de45g6-the-tool-result-value-cap-f6)
+DE45q2 measured DE45g5's build on atlas: the 32-task reopen passes
+(21.0 ms against 19.6 ms, 1.07x) and closes DE45g-F5; the two 16 MiB
+publication cells stay pending-quiet (atlas rebooted and stayed loaded),
+four more DE45f cells change nothing, and D1 is retained once they pass.
+[Quiet window after DE45g5](specs/2026-12-09-durable-de45-slices.md#de45q2-quiet-window-measurements-after-de45g5)
 DE42 has started: `pipy durable tui` drives one store from the ordinary
 terminal UI, painting committed facts through the existing reducer and
 renderer. Killing it during a tool call and reopening shows one result on

@@ -2626,8 +2626,8 @@ cell is pending, needs its repeat set or has an invalid control);
 is the aggregate of the samples. On atlas (2026-12-14) both decisive cells
 were measured and neither workload qualifies (median gain 8.1% and 6.4%,
 pipy storage-line wait 0.055% and 0.033%): D1 is not replaced, and the
-verdict reads `retain-d1-if-budgets-pass` until DE45g's budgets pass; 15
-of the 80 cells are measured. A pipy run takes about 20 s at 32
+verdict reads `retain-d1-if-budgets-pass` until DE45g's budgets pass; 19
+of the 80 cells are measured (DE45q2 added four, none qualifying). A pipy run takes about 20 s at 32
 conversations and 160 s at 64 on atlas, and each injected storage delay
 adds roughly 20·N² delayed reads per run, so the larger delayed cells need
 quiet windows of an hour or more each. The result and its reasons are in the
@@ -2681,6 +2681,10 @@ five must stay within 1.25x the baseline, otherwise the cell is
 `fanout-reopen/sqlite/32` fails both sets (DE45g-F5) and the two 16 MiB
 publication cells are `pending-quiet`
 ([DE45q](specs/2026-12-09-durable-de45-slices.md#de45q-quiet-window-measurements-on-atlas)).
+On DE45g5's build (`b2e56443`, 2026-12-15) `fanout-reopen/sqlite/32`
+passes its first set (21.0 ms against 19.6 ms) and F5 is closed; the
+16 MiB cells are still `pending-quiet`
+([DE45q2](specs/2026-12-09-durable-de45-slices.md#de45q2-quiet-window-measurements-after-de45g5)).
 The decisions,
 results and findings are in the
 [DE45 work order](specs/2026-12-09-durable-de45-slices.md#de45g-budgets-and-acceptance).

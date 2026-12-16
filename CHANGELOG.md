@@ -8,6 +8,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- DE45q2 records a further quiet window on atlas (2026-12-15/16) on the
+  build with DE45g5's single open scan, on the baselines' Python 3.15.2
+  and SQLite 3.53.1. `fanout-reopen/sqlite/32` passes its first set of
+  five quiet samples (median p95 21.0 ms against the 19.6 ms baseline,
+  1.07x; peak RSS 1.02x), so DE45g-F5 is closed and 14 of the 16 relative
+  budget cells pass. The two 16 MiB publication cells stay
+  `pending-quiet`: Memory has one quiet sample (5.84 ms, 1.50x the
+  baseline) and SQLite none, after atlas rebooted and stayed loaded for
+  the rest of the night. Four more DE45f grid cells are measured (19 of
+  80), none qualifies, and D1 stays not replaced and retained once the
+  16 MiB cells pass.
 - DE45g5 compares DE45g-F5's reopen path (32-task SQLite store, reopen to
   the first runnable task) with the pre-switch build by deterministic
   counts: the candidate does less work, not more (88,019 against 212,935
