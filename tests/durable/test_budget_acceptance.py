@@ -320,7 +320,7 @@ def test_the_wasi_cells_take_the_relative_rule_with_the_paired_repeat() -> None:
     assert drv._relative_entry(cell, WASI_BASE, noisy)["quiet"] == 0
 
 
-def test_the_receipt_lists_the_wasi_cells_pending_their_baseline() -> None:
+def test_the_receipt_records_the_wasi_cells() -> None:
     receipt = json.loads(RECEIPT.read_text(encoding="utf-8"))
     (row,) = [row for row in receipt["rows"] if row["id"] == "fanout-wasi"]
     cells = {c["id"]: c for c in row["cells"]}
@@ -328,9 +328,17 @@ def test_the_receipt_lists_the_wasi_cells_pending_their_baseline() -> None:
         entry = cells[f"wasi-journal-reopen/sqlite/{size}"]
         assert entry["kind"] == "relative"
         assert entry["size"] == {"journal_deliveries": size}
-        assert entry["status"] == "pending-quiet"
-        assert entry["baseline_status"] == "pending-quiet"
-        assert entry["candidate_samples"] == 0
+    # DE45q6: the 100 cell has its baseline and passes its first set.
+    hundred = cells["wasi-journal-reopen/sqlite/100"]
+    assert hundred["baseline_status"] == "baseline"
+    assert hundred["status"] == "passed" and hundred["quiet"] >= 5
+    assert hundred["sets"][0]["passed"]
+    # The 1,000 cell waits for its baseline (fewer than five quiet samples):
+    # no candidate sample is taken before it.
+    thousand = cells["wasi-journal-reopen/sqlite/1000"]
+    assert thousand["status"] == "pending-quiet"
+    assert thousand["baseline_status"] == "pending-quiet"
+    assert thousand["candidate_samples"] == 0
     assert [p["id"] for p in row["pending"]] == ["DE38"]
 
 

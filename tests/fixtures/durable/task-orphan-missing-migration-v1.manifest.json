@@ -3,10 +3,10 @@
   "phase": "task-orphan-missing-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_failed_migration": "736d17be51efb6a02a71c00cb4934bb4c778465fe1987d9dc3bd696dc73ccbe0"
+    "orphan_failed_migration": "4be9bfe64969858a874bdd8fe45cbd9ac69b26dec163800fcb17b4f50ec41f14"
   },
   "closure": {
-    "CHANGELOG.md": "ffe9e16edc51382c11e0337439fb150152e032656deb4a119c91fd83c6031410",
+    "CHANGELOG.md": "415357daff7c8c689f723b3bbd62cb01e567f69249dc82e6469cd5803994434a",
     "docs/architecture.md": "d2acd9f23e461357ec21d185ccf199703b348cdc14afc8174c3bedc642299cd1",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -16,12 +16,12 @@
     "docs/durable-headless.md": "2ae9bf4605b532a20b0e9275fdddf1754121aaf577cdd3d7abbca46bd28b9719",
     "docs/durable-inspection.md": "8326e239f64c7708ca323c7314b789f820a48ce9b8d91d6d72b894c1f868bd77",
     "docs/durable-product-session.md": "8e12c064c51510a95d6400c7eaf5a6ae536fb2c484a06b92b9081265105498ef",
-    "docs/durable-reference.md": "18f648f5152cef631eaed267baf5997bf0e0154fd710d2c15937510690c9d73f",
+    "docs/durable-reference.md": "a99b0d29c2f53072684eaa4db10e138492625825174a63bc40a1510ea57c1ea2",
     "docs/durable-restart-parking.md": "7a18102f2f39b9c5f74c4a66f4d76f59b4e03441525672c01efe5dc051f3a511",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "53ae28fe86ac93e02056c24bbfd1706fdd1dd1e8444f9e03bd55f34edb9ab31f",
-    "docs/durable-tools.md": "5d89f8187915e0a9e11b42b238c4da3dc64bf15fb9f11db0fdd27365b2de6910",
+    "docs/durable-tools.md": "1fff78ffdf35e30f836448ba58e3f8b4cfce65b6639d96edec6f11f1eecfd422",
     "docs/evidence/2026-10-28-de14b2-live-restart-policy.md": "bf52efd58771c920f0517a5b6bc609417b56bee56a78e735212bcd127baa7baa",
     "docs/evidence/de14b3-definition-publication.md": "8728c98e034a584f0cc6f55983e1c82ce13632af04b7f2b27687905e2fe641d3",
     "docs/evidence/de14b4-orphan-missing-definition.md": "7aeb37069f8e707ea1a4ee70969216a8d5568aa836b5ce4ac21738b13f4fc127",

@@ -251,7 +251,7 @@
   {"id": "U10", "class": "X", "disposition": "excluded", "p": [], "reason": "Bridge class X: Chord/Node SQLite executor binding; pipy owns its SQLite backend (DE45 decision 5)."},
   {"id": "U11", "class": "X", "disposition": "excluded", "p": [], "reason": "Bridge class X: Chord v2 StoreStorage host adapter, excluded by owner decision (DE45 decision 5)."},
   {"id": "U12", "class": "X", "disposition": "excluded", "p": [], "reason": "Bridge class X: IndexedDB browser host (DE45 decision 5)."},
-  {"id": "U13", "class": "V: D1", "disposition": "included", "p": ["P01", "P43"], "note": "Deviation D1: not replaced by DE45f/DE45q on atlas (median gain 8.1% and 6.4%, no qualifying pair, pipy storage-line wait 0.06% and 0.03%; DE45q2: 19 of 80 cells, none qualifies); retained once DE45g's budgets pass (F5 closed by DE45q2, the two 16 MiB cells pending-quiet)."},
+  {"id": "U13", "class": "V: D1", "disposition": "included", "p": ["P01", "P43"], "note": "Deviation D1: retained. Not replaced by DE45f/DE45q on atlas (median gain 8.1% and 6.4%, no qualifying pair, pipy storage-line wait 0.06% and 0.03%; 30 of 80 cells measured by DE45q6, none qualifies), and DE45g's budgets pass (F5 closed by DE45q2, the two 16 MiB cells passed by DE45q6)."},
   {"id": "U14", "class": "V: D1; A: DE16", "disposition": "included", "p": ["P10"], "note": "Deviation D1: cancellation at job start rechecked under D1 by DE45f (test_de45f_inflight_d1); D1 not replaced by DE45q/DE45q2, retained once DE45g's two pending 16 MiB cells pass."},
   {"id": "U15", "class": "R: R15-4; A: DE17", "disposition": "included", "p": ["P08", "P10", "P28"]},
   {"id": "U16", "class": "R: R15-4", "disposition": "included", "p": ["P01"]},

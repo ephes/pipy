@@ -32,6 +32,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
   It also stays open for a host blocker on studio: Pi's own `fs.watch`
   conformance cases fail while `fseventsd` is saturated. The integrated
   gates are recorded for `c85357ce` (gate 81: 32200 passed, 29 skipped).
+- DE45q6 records a night quiet window on atlas (2026-12-16/17) with the
+  existing drivers; no product code changes. Both 16 MiB publication
+  cells pass (Memory by its paired repeat, 4.84 ms against 3.90 ms,
+  1.24x; SQLite 12.39 ms against 11.02 ms, 1.12x), so DE45g's budgets
+  pass and D1 is recorded as retained. The WASI cell
+  `wasi-journal-reopen/sqlite/100` has its baseline on `ae866625` and
+  passes (1.66 s against 5.74 s); `/1000` has two of five baseline samples
+  and stays pending-quiet. Eleven more DE45f cells (30 of 80), none
+  qualifying. The per-host values are in `docs/durable-watches.md` and
+  `docs/durable-tools.md`.
 - DE45g7 adds the WASI journal-delivery budget cells
   `wasi-journal-reopen/sqlite/100` and `/1000` to the DE45a2 baseline
   driver and the fanout row of the DE45g receipt: one durable `codemode`

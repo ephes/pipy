@@ -449,27 +449,28 @@ commit and the store-line barrier after it. At 16 MiB on SQLite it
 varied from 0.006 s to 9.19 s over three recordings; the cause was not
 isolated.
 
-On atlas (M5 Max, Python 3.15.3, SQLite 3.55.0; a quiet host, 1-minute
-load at most 0.9 to 1.2 at the start), DE45q measured the same 16-watcher
-publication with eight timed publications per sample: medians of five
-samples on the current build (`4a9fc012`), and the SQLite 16 MiB values
-from the pre-switch baseline (`ae866625`, Python 3.15.2) because that
-cell has no candidate sample yet. The second Memory 16 MiB value is the
-one quiet sample of DE45q2 (2026-12-15, build `b2e56443`, Python 3.15.2,
-SQLite 3.53.1):
+On atlas (M5 Max; a quiet host, 1-minute load at most 0.9 to 1.2 at the
+start), DE45q measured the same 16-watcher publication with eight timed
+publications per sample: medians of five samples on build `4a9fc012`
+(Python 3.15.3, SQLite 3.55.0) at 1 and 4 MiB. DE45q6 (2026-12-16/17,
+build `b2e56443`, whose `src` main still carries; Python 3.15.2, SQLite
+3.53.1, macOS 27.3) measured the 16 MiB cells: Memory is the deciding
+repeat set of five, SQLite the first set of five:
 
 | Measure (16 watchers, atlas) | 1 MiB | 4 MiB | 16 MiB |
 | --- | --- | --- | --- |
-| commit p95, Memory / SQLite | 3.5 ms / 10.3 ms | 3.9 ms / 9.5 ms | 5.1 and 5.8 ms (one sample each) / 11.0 ms (baseline) |
-| delivery to every watcher, Memory / SQLite | 2.1 s / 3.6 s | 8.6 s / 14.3 s | 35.7 and 34.3 s (one sample each) / 57.6 s (baseline) |
-| mounting all watchers, Memory / SQLite | 2.1 s / 3.7 s | 8.2 s / 13.9 s | 32.9 and 32.4 s / 54.5 s (baseline) |
-| process peak RSS, Memory / SQLite | 0.31 GB / 0.34 GB | 0.93 GB / 1.07 GB | 3.48 GB / 3.99 GB (baseline) |
+| commit p95, Memory / SQLite | 3.5 ms / 10.3 ms | 3.9 ms / 9.5 ms | 4.8 ms / 12.4 ms |
+| delivery to every watcher, Memory / SQLite | 2.1 s / 3.6 s | 8.6 s / 14.3 s | 34.4 s / 58.1 s |
+| mounting all watchers, Memory / SQLite | 2.1 s / 3.7 s | 8.2 s / 13.9 s | 32.3 s / 55.0 s |
+| process peak RSS, Memory / SQLite | 0.31 GB / 0.34 GB | 0.93 GB / 1.07 GB | 3.48 GB / 3.99 GB |
 
 Delivery grows with the history because each completed projection
 rescans the watched conversation's transcript for a publication. These
-are the supported load's per-host values, not bounds; the 1.25x budget
-against the pre-switch build holds at 1 and 4 MiB, and the 16 MiB cells
-are still being measured. The
+are the supported load's per-host values, not bounds. The 1.25x budget
+against the pre-switch build holds at every size: at 16 MiB the commit
+p95 is 1.24x on Memory (4.84 ms against 3.90 ms; the first set of five
+was 1.29x, so the paired repeat decided) and 1.12x on SQLite (12.39 ms
+against 11.02 ms), peak RSS 1.00x on both. The
 [DE45 work order](specs/2026-12-09-durable-de45-slices.md#de45g-budgets-and-acceptance)
 has every cell, and the [reference](durable-reference.md#budgets-and-acceptance-de45g)
 the commands.

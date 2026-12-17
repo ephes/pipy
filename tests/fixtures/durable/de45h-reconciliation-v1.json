@@ -105,27 +105,12 @@
       ],
       "gaps": [
         {
-          "item": "de28f-publication/memory/16mib: four more quiet samples on atlas (one of five so far), then the paired repeat if the first set fails",
+          "item": "wasi-journal-reopen/sqlite/1000: 1,000 journal deliveries after a killed real guest (P36's deferred cell); 2 of five quiet baseline samples on ae866625 (about two hours each), then five quiet candidate samples; the 100 cell passed (DE45q6)",
           "kind": "pending-quiet",
-          "owner": "coordinator, quiet atlas window (DE45q3)"
+          "owner": "coordinator, quiet atlas windows (DE45g7 commands)"
         },
         {
-          "item": "de28f-publication/sqlite/16mib: five quiet samples on atlas (none so far)",
-          "kind": "pending-quiet",
-          "owner": "coordinator, quiet atlas window (DE45q3)"
-        },
-        {
-          "item": "wasi-journal-reopen/sqlite/100 and /1000: 100 and 1,000 journal deliveries after a killed real guest (P36's deferred cell); the driver cells exist since DE45g7, the baseline on ae866625 and five quiet candidate samples are pending",
-          "kind": "pending-quiet",
-          "owner": "coordinator, quiet atlas window (DE45g7 night run)"
-        },
-        {
-          "item": "D1 retention record (retain-d1-if-budgets-pass turns into retained once the two 16 MiB cells pass)",
-          "kind": "pending-quiet",
-          "owner": "coordinator, after the 16 MiB cells"
-        },
-        {
-          "item": "61 of 80 DE45f grid cells pending-quiet (none can change the D1 decision; the decisive cells are measured)",
+          "item": "50 of 80 DE45f grid cells pending-quiet (reported, not decisive: D1 is retained since DE45q6)",
           "kind": "pending-quiet",
           "owner": "coordinator, quiet atlas windows of hours"
         }
@@ -137,7 +122,8 @@
       "row": "P01",
       "item": "D1 group-commit measurement and retain/replace decision (U13)",
       "resolution": "open",
-      "open": "P43"
+      "open": "P43",
+      "note": "DE45q6: D1 is retained (no workload qualifies, the 16 MiB budgets pass); 50 of the 80 preregistered DE45f grid cells stay pending-quiet"
     },
     {
       "row": "P02",
@@ -171,14 +157,14 @@
     {
       "row": "P28",
       "item": "DE28f publication cells at 4 and 16 MiB (pending-quiet baselines)",
-      "resolution": "open",
-      "open": "P43",
+      "resolution": "passed",
       "cells": [
         "de28f-publication/memory/4mib",
         "de28f-publication/sqlite/4mib",
         "de28f-publication/memory/16mib",
         "de28f-publication/sqlite/16mib"
-      ]
+      ],
+      "note": "DE45q6 (atlas, 2026-12-16/17): Memory 16 MiB passes its paired repeat (4.84 ms against 3.90 ms, 1.24x; first set 5.03 ms, 1.29x), SQLite 16 MiB its first set (12.39 ms against 11.02 ms, 1.12x)"
     },
     {
       "row": "P36",
@@ -188,7 +174,8 @@
       "cells": [
         "wasi-journal-reopen/sqlite/100",
         "wasi-journal-reopen/sqlite/1000"
-      ]
+      ],
+      "note": "DE45q6: wasi-journal-reopen/sqlite/100 passed (1.66 s against 5.74 s); /1000 has 2 of five quiet baseline samples on ae866625"
     }
   ],
   "baseline_pending": [
@@ -331,12 +318,11 @@
       "id": "budgets",
       "rows": [
         "P01",
-        "P28",
         "P43"
       ],
       "kind": "pending-quiet",
-      "item": "P43's quiet-window gaps: the two 16 MiB publication cells, then the D1 retention record, and the 61 DE45f grid cells",
-      "closes_by": "Quiet atlas windows measure the Memory and SQLite 16 MiB cells (five quiet samples each, the paired repeat if a first set fails); once both pass, D1 is recorded retained; the grid cells as quiet windows of hours allow"
+      "item": "The remaining 50 of 80 DE45f grid cells (8 to 128 conversations and the injected delays): reported slow-storage results, not decisive. DE45q6 measured both 16 MiB publication cells (passed) and recorded D1 as retained",
+      "closes_by": "Quiet atlas windows of hours measure them (start load at most 0.9, one quiet sample per cell)"
     },
     {
       "id": "journal-deliveries",
@@ -345,8 +331,8 @@
         "P43"
       ],
       "kind": "pending-quiet",
-      "item": "The WASI fanout cells wasi-journal-reopen/sqlite/100 and /1000 (DE45g7): 100 and 1,000 journal deliveries after a killed real guest; baseline + 5 quiet samples pending",
-      "closes_by": "A quiet atlas window measures the DE45a2 baseline on ae866625's src (five quiet samples per cell), then five quiet candidate samples on main; each cell passes at most 1.25x the baseline (the paired repeat if a first set fails)"
+      "item": "The WASI fanout cell wasi-journal-reopen/sqlite/1000 (DE45g7): 1,000 journal deliveries after a killed real guest; baseline 2 of 5 quiet samples on ae866625, no candidate sample yet. The 100 cell passed in DE45q6 (1.66 s against 5.74 s, 0.29x)",
+      "closes_by": "Quiet atlas windows take the remaining baseline samples on ae866625's src (about two hours each), then five quiet candidate samples on main; the cell passes at most 1.25x the baseline (the paired repeat if a first set fails)"
     },
     {
       "id": "integrated-gates",
@@ -384,7 +370,7 @@
     "P25": "holds-with-declared-differences",
     "P26": "holds",
     "P27": "holds-with-declared-differences",
-    "P28": "open",
+    "P28": "holds-with-declared-differences",
     "P29": "holds",
     "P30": "holds-with-declared-differences",
     "P31": "holds-with-declared-differences",

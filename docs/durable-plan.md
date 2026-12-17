@@ -353,6 +353,13 @@ deliveries after SIGKILL of the real pinned guest) as relative cells of
 the fanout row; both are pending-quiet until a night run on atlas takes
 the baseline on `ae866625` and five quiet candidate samples.
 [WASI cells](specs/2026-12-09-durable-de45-slices.md#de45g7-the-wasi-journal-delivery-budget-cells)
+DE45q6 measured a night window on atlas: both 16 MiB publication cells
+pass (Memory by its paired repeat, 1.24x; SQLite 1.12x), so DE45g's
+budgets pass and D1 is recorded as retained; the WASI 100-delivery cell
+passes (1.66 s against 5.74 s), the 1,000-delivery cell has two of five
+baseline samples (two hours each) and stays pending-quiet, and 30 of 80
+DE45f cells are measured, none qualifying.
+[DE45q6](specs/2026-12-09-durable-de45-slices.md#de45q6-night-quiet-window-on-atlas)
 DE42 has started: `pipy durable tui` drives one store from the ordinary
 terminal UI, painting committed facts through the existing reducer and
 renderer. Killing it during a tool call and reopening shows one result on

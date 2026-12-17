@@ -2481,6 +2481,17 @@ fixture `codemode-replay-v1` pins the rerun traces of Pi's restart and
 divergence cases on Memory and SQLite
 ([the fixture](durable-reference.md#native-codemode-replay-fixture-de36d)).
 
+How long a rerun takes to catch up grows with the journal. On atlas (M5
+Max, macOS 27.3, Python 3.15.2, SQLite 3.53.1, a quiet host), a call
+whose real pinned guest made 100 sequential tool calls before a SIGKILL
+reopens from its SQLite file and delivers the 100 journaled results in
+1.66 s (median p95 of ten reopens over five samples; 1.77 s to the stored
+outcome; peak RSS 0.13 GB), against 5.74 s on the pre-switch build
+(DE45q6). Catch-up after 1,000 calls is still being measured: about 35 to
+40 s on main under load (DE45g7 trials), 403 s on the pre-switch build.
+These are per-host values, not limits
+([cells](specs/2026-12-09-durable-de45-slices.md#de45q6-night-quiet-window-on-atlas)).
+
 What a durable `codemode` call finds after its process dies depends on the
 last commit before the death. Every case ends without running a finished
 tool call again:
