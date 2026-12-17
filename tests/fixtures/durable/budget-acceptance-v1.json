@@ -1,5 +1,5 @@
 {
- "baselines_digest": "sha256:f9d40af549bca6bf066afe463567fb5e82fcaf34010221a44f55c34f1e0bd315",
+ "baselines_digest": "sha256:652d1dc58938cfc08a84961e97eaf68594a55be92a0dbe3e1508525baa295895",
  "findings": {
   "DE45g-F1": {
    "cells": [
@@ -5046,22 +5046,33 @@
       "commit": "b2e564435dc585f19f0efae875dbeb6edc77ebb1",
       "src_tree": "04406ba6edf42a67ed6f02f031c11fbdd9049b83"
      },
-     "candidate_samples": 4,
+     "candidate_samples": 13,
      "id": "de28f-publication/memory/16mib",
      "kind": "relative",
      "limits": {
       "p95_s": 0.0048731762490206165,
       "peak_rss_bytes": 4353187840.0
      },
-     "needs": "5 quiet candidate samples of one build on atlas",
      "other_build": 1,
      "other_host": 0,
-     "quiet": 1,
+     "quiet": 10,
+     "sets": [
+      {
+       "median_p95_s": 0.005029292005929165,
+       "median_peak_rss_bytes": 3481583616,
+       "passed": false
+      },
+      {
+       "median_p95_s": 0.004838749999180436,
+       "median_peak_rss_bytes": 3481649152,
+       "passed": true
+      }
+     ],
      "size": {
       "transcript_mib": 16,
       "watchers": 16
      },
-     "status": "pending-quiet",
+     "status": "passed",
      "workload_digest": "sha256:0caf10fd3f12e2784e445c6c7d64c2098465c397872e7c5f7ed101421efd628f"
     },
     {
@@ -5165,31 +5176,39 @@
      },
      "baseline_host": "atlas",
      "baseline_status": "baseline",
-     "candidate_build": null,
-     "candidate_samples": 0,
+     "candidate_build": {
+      "commit": "b2e564435dc585f19f0efae875dbeb6edc77ebb1",
+      "src_tree": "04406ba6edf42a67ed6f02f031c11fbdd9049b83"
+     },
+     "candidate_samples": 5,
      "id": "de28f-publication/sqlite/16mib",
      "kind": "relative",
      "limits": {
       "p95_s": 0.013770312507404014,
       "peak_rss_bytes": 4988293120.0
      },
-     "needs": "5 quiet candidate samples of one build on atlas",
      "other_build": 0,
      "other_host": 0,
-     "quiet": 0,
+     "quiet": 5,
+     "sets": [
+      {
+       "median_p95_s": 0.012392667005769908,
+       "median_peak_rss_bytes": 3994877952,
+       "passed": true
+      }
+     ],
      "size": {
       "transcript_mib": 16,
       "watchers": 16
      },
-     "status": "pending-quiet",
+     "status": "passed",
      "workload_digest": "sha256:2cec7238a10524eb2b62edf39bf812454363189fd3da0f57fe1ef90c65f339d3"
     }
    ],
    "id": "de28f",
    "pending": [],
    "status_counts": {
-    "passed": 9,
-    "pending-quiet": 2
+    "passed": 11
    },
    "workload": "DE28f watch publication and cold history"
   },
@@ -12317,26 +12336,42 @@
     },
     {
      "backend": "sqlite",
-     "baseline": null,
+     "baseline": {
+      "median_outcome_s": 6.14979858299921,
+      "p95_s": 5.741883958995459,
+      "peak_rss_bytes": 134250496
+     },
      "baseline_build": {
       "commit": "ae8666255b9bf815f013a39174bdfe5b11f19f58",
       "src_tree": "63800f239968e3b2476c7673402733b3376fc6a7"
      },
      "baseline_host": "atlas",
-     "baseline_status": "pending-quiet",
-     "candidate_build": null,
-     "candidate_samples": 0,
+     "baseline_status": "baseline",
+     "candidate_build": {
+      "commit": "b2e564435dc585f19f0efae875dbeb6edc77ebb1",
+      "src_tree": "04406ba6edf42a67ed6f02f031c11fbdd9049b83"
+     },
+     "candidate_samples": 5,
      "id": "wasi-journal-reopen/sqlite/100",
      "kind": "relative",
-     "limits": null,
-     "needs": "a DE45a2 baseline (five quiet samples on the pre-switch build) of the current workload digest",
+     "limits": {
+      "p95_s": 7.177354948744323,
+      "peak_rss_bytes": 167813120.0
+     },
      "other_build": 0,
      "other_host": 0,
-     "quiet": 0,
+     "quiet": 5,
+     "sets": [
+      {
+       "median_p95_s": 1.6637646250019316,
+       "median_peak_rss_bytes": 134529024,
+       "passed": true
+      }
+     ],
      "size": {
       "journal_deliveries": 100
      },
-     "status": "pending-quiet",
+     "status": "passed",
      "workload_digest": "sha256:0a312ef34772edddb3c1df7b3009f06a17053b494e43dddb22c42278ff2b32ea"
     },
     {
@@ -12374,9 +12409,9 @@
     }
    ],
    "status_counts": {
-    "passed": 4,
+    "passed": 5,
     "pending": 1,
-    "pending-quiet": 2
+    "pending-quiet": 1
    },
    "workload": "Fanout, reopen and WASI"
   }
@@ -12385,8 +12420,8 @@
  "slice": "DE45g",
  "status_counts": {
   "failed": 1,
-  "passed": 35,
-  "pending-quiet": 4
+  "passed": 38,
+  "pending-quiet": 1
  },
  "workload_digest": "sha256:5bac6d7753efc7dae3fc1b05637a019e02af68bf2b36de461444c90cac46a8cd"
 }
