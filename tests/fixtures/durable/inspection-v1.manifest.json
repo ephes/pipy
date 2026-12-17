@@ -3,22 +3,22 @@
   "phase": "inspection-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "completed": "f49d5171f3f5a8664565fdfc538c318569e2f839add4b6be8f46fbe62682603d"
+    "completed": "45259e854ec7a9c46c9719b0925751ab3f9b525cb0425239419ed93609b95213"
   },
   "closure": {
-    "CHANGELOG.md": "d375c96e861cd33f840d8b9a806ad0369c6ab57e8a0d5b80106b90a6a2bb054a",
+    "CHANGELOG.md": "386387aca4d3c645f604eca62d367760694742b128964300e7870fdcc8c05cb6",
     "docs/architecture.md": "d2acd9f23e461357ec21d185ccf199703b348cdc14afc8174c3bedc642299cd1",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-canonical-codec.md": "7e016596798068ea59717bf64c4a90da4ec97272f6ec3888edb1f523ea163353",
     "docs/durable-completed-projection.md": "5a5d3d4d7459fe083523e452997d61162155b4575c178474e9f6b190e66b5741",
     "docs/durable-generation.md": "015d2e473da0363c26f0ebcb8aef3ff56cead72639b78fb2360ddc4f47b5e50c",
     "docs/durable-inspection.md": "8326e239f64c7708ca323c7314b789f820a48ce9b8d91d6d72b894c1f868bd77",
-    "docs/durable-reference.md": "18f648f5152cef631eaed267baf5997bf0e0154fd710d2c15937510690c9d73f",
+    "docs/durable-reference.md": "a99b0d29c2f53072684eaa4db10e138492625825174a63bc40a1510ea57c1ea2",
     "docs/durable-restart-parking.md": "7a18102f2f39b9c5f74c4a66f4d76f59b4e03441525672c01efe5dc051f3a511",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "53ae28fe86ac93e02056c24bbfd1706fdd1dd1e8444f9e03bd55f34edb9ab31f",
-    "docs/durable-tools.md": "d4cde60e4aa1e1f592f3779c02266174b526d8b754b213a7c90e74e3071c9c73",
+    "docs/durable-tools.md": "2f430104f0228c74cbf24a56217ccde299a7fbf4d42928fad7b1ee73e400ec7f",
     "docs/harness-spec.md": "5e7754a5e86d8f98c2b281aea8fb16194f3ef15d6c07d6f1cb533961e3093bd6",
     "docs/providers.md": "a0e6ca2cdbfe071e572ded0b6e940b254437eb487fdbf05c7247befd062630cf",
     "docs/session-storage.md": "d121777a0904345b1d5fcf9676da214af834886d240718ff63bedd3fd43e9aef",

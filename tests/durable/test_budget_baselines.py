@@ -448,9 +448,12 @@ def test_every_relative_cell_is_a_baseline_or_pending_with_an_owner() -> None:
         assert pending[key]["reason"], key
     # DE45g7: the journal deliveries are cells now, not a pending item.
     assert set(pending) == {"DE38", "DE44h"}
-    for size in drv.WASI_DELIVERIES:
-        cell = recorded["cells"][f"wasi-journal-reopen/sqlite/{size}"]
-        assert cell["status"] == "pending-quiet" and cell["samples"] == 0
+    # DE45q6: the 100 cell is a baseline on ae866625; the 1,000 cell (about
+    # two hours per sample) has fewer than five quiet samples so far.
+    hundred = recorded["cells"]["wasi-journal-reopen/sqlite/100"]
+    assert hundred["status"] == "baseline" and hundred["quiet"] == 5
+    thousand = recorded["cells"]["wasi-journal-reopen/sqlite/1000"]
+    assert thousand["status"] == "pending-quiet" and thousand["quiet"] < 5
 
 
 WASI_CELLS = ("wasi-journal-reopen/sqlite/100", "wasi-journal-reopen/sqlite/1000")

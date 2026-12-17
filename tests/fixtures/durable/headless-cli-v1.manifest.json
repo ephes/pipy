@@ -3,10 +3,10 @@
   "phase": "headless-cli-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "product": "698cef1f5a29ef5e08b00b94882d5e8200be3255cf93e8f26a673c60fcdd2eba"
+    "product": "1c71e813e447d946c46be42bc936eefafe3fd029aff86bcbd97ef1e17e90fc99"
   },
   "closure": {
-    "CHANGELOG.md": "d375c96e861cd33f840d8b9a806ad0369c6ab57e8a0d5b80106b90a6a2bb054a",
+    "CHANGELOG.md": "386387aca4d3c645f604eca62d367760694742b128964300e7870fdcc8c05cb6",
     "docs/architecture.md": "d2acd9f23e461357ec21d185ccf199703b348cdc14afc8174c3bedc642299cd1",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -16,12 +16,12 @@
     "docs/durable-headless.md": "2ae9bf4605b532a20b0e9275fdddf1754121aaf577cdd3d7abbca46bd28b9719",
     "docs/durable-inspection.md": "8326e239f64c7708ca323c7314b789f820a48ce9b8d91d6d72b894c1f868bd77",
     "docs/durable-product-session.md": "8e12c064c51510a95d6400c7eaf5a6ae536fb2c484a06b92b9081265105498ef",
-    "docs/durable-reference.md": "18f648f5152cef631eaed267baf5997bf0e0154fd710d2c15937510690c9d73f",
+    "docs/durable-reference.md": "a99b0d29c2f53072684eaa4db10e138492625825174a63bc40a1510ea57c1ea2",
     "docs/durable-restart-parking.md": "7a18102f2f39b9c5f74c4a66f4d76f59b4e03441525672c01efe5dc051f3a511",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "53ae28fe86ac93e02056c24bbfd1706fdd1dd1e8444f9e03bd55f34edb9ab31f",
-    "docs/durable-tools.md": "d4cde60e4aa1e1f592f3779c02266174b526d8b754b213a7c90e74e3071c9c73",
+    "docs/durable-tools.md": "2f430104f0228c74cbf24a56217ccde299a7fbf4d42928fad7b1ee73e400ec7f",
     "docs/harness-spec.md": "5e7754a5e86d8f98c2b281aea8fb16194f3ef15d6c07d6f1cb533961e3093bd6",
     "docs/providers.md": "a0e6ca2cdbfe071e572ded0b6e940b254437eb487fdbf05c7247befd062630cf",
     "docs/sdk.md": "df76a72852b6e12d006a1521a869853c7be7c2c2b90429c900fe65c34fd98b5b",

@@ -2567,8 +2567,9 @@ interpreter of the earlier samples (on atlas Python 3.15.2 with SQLite
 3.53.1, for example `UV_PYTHON=3.15.2 uv sync` in a checkout holding the
 baseline build's `src`). The first 16 cells are baselines since 2026-12-15
 ([DE45q](specs/2026-12-09-durable-de45-slices.md#de45q-quiet-window-measurements-on-atlas));
-the two WASI cells `wasi-journal-reopen/sqlite/100` and `/1000` (DE45g7)
-are `pending-quiet`. Their workload needs the codemode runtime installed
+of the two WASI cells (DE45g7) `wasi-journal-reopen/sqlite/100` is a
+baseline since DE45q6 (2026-12-16) and `/1000` is `pending-quiet` (two of
+five quiet samples). Their workload needs the codemode runtime installed
 for the measuring user; a 1,000-delivery sample takes about 10 minutes on
 main and hours on `ae866625` (give it `timeout 14400` and
 `--timeout 14340` there), and the night run's exact commands are in the
@@ -2642,8 +2643,9 @@ cell is pending, needs its repeat set or has an invalid control);
 is the aggregate of the samples. On atlas (2026-12-14) both decisive cells
 were measured and neither workload qualifies (median gain 8.1% and 6.4%,
 pipy storage-line wait 0.055% and 0.033%): D1 is not replaced, and the
-verdict reads `retain-d1-if-budgets-pass` until DE45g's budgets pass; 19
-of the 80 cells are measured (DE45q2 added four, none qualifying). A pipy run takes about 20 s at 32
+verdict reads `retain-d1-if-budgets-pass`; DE45g's budgets pass since
+DE45q6 (2026-12-17), which records D1 as retained. 30 of the 80 cells are
+measured (DE45q2 added four and DE45q6 eleven, none qualifying). A pipy run takes about 20 s at 32
 conversations and 160 s at 64 on atlas, and each injected storage delay
 adds roughly 20·N² delayed reads per run, so the larger delayed cells need
 quiet windows of an hour or more each. The result and its reasons are in the
@@ -2698,9 +2700,14 @@ five must stay within 1.25x the baseline, otherwise the cell is
 publication cells are `pending-quiet`
 ([DE45q](specs/2026-12-09-durable-de45-slices.md#de45q-quiet-window-measurements-on-atlas)).
 On DE45g5's build (`b2e56443`, 2026-12-15) `fanout-reopen/sqlite/32`
-passes its first set (21.0 ms against 19.6 ms) and F5 is closed; the
-16 MiB cells are still `pending-quiet`
+passes its first set (21.0 ms against 19.6 ms) and F5 is closed
 ([DE45q2](specs/2026-12-09-durable-de45-slices.md#de45q2-quiet-window-measurements-after-de45g5)).
+DE45q6 (2026-12-16/17) passed the 16 MiB cells (Memory by its paired
+repeat, 4.84 ms against 3.90 ms; SQLite 12.39 ms against 11.02 ms)
+([DE45q6](specs/2026-12-09-durable-de45-slices.md#de45q6-night-quiet-window-on-atlas)).
+Name the candidate by the commit whose `src` tree the checkout carries:
+DE45q6 named `b2e56443` on a later main with the same `src` tree, so its
+samples pool with DE45q2's.
 The decisions,
 results and findings are in the
 [DE45 work order](specs/2026-12-09-durable-de45-slices.md#de45g-budgets-and-acceptance).
@@ -2767,8 +2774,10 @@ durable `codemode` call on the installed real pinned guest makes 100 or
 then itself right after the journal holds the last result, and each of
 ten timed reopens of a copy measures reopen to catch-up (`p95_s`: every
 journaled result delivered once, nothing launched or admitted before) and
-to the stored outcome. Both cells are `pending-quiet` until their baseline
-on `ae866625` and five quiet candidate samples are taken
+to the stored outcome. The 100 cell passes since DE45q6 (1.66 s against
+5.74 s); the 1,000 cell is `pending-quiet` until its baseline on
+`ae866625` (two of five samples, about two hours each) and five quiet
+candidate samples are taken
 ([decisions and commands](specs/2026-12-09-durable-de45-slices.md#de45g7-the-wasi-journal-delivery-budget-cells)).
 
 ## DE45h reconciliation and final record
