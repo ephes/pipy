@@ -454,10 +454,22 @@
    "backend": "sqlite",
    "baseline": null,
    "failed": 0,
+   "machine": {
+    "cpus": 18,
+    "host": "atlas",
+    "hw.memsize": "68719476736",
+    "hw.model": "Mac17,7",
+    "machdep.cpu.brand_string": "Apple M5 Max",
+    "machine": "arm64",
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "python": "3.15.2",
+    "sqlite": "3.53.1",
+    "timer": "time.perf_counter"
+   },
    "noisy": 0,
    "overlapped": 0,
-   "quiet": 0,
-   "samples": 0,
+   "quiet": 2,
+   "samples": 2,
    "size": {
     "journal_deliveries": 1000
    },

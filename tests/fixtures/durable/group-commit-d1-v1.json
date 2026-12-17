@@ -1940,9 +1940,133 @@
   },
   "one-tool/sqlite/4ms/8": {
    "not_counted": [],
-   "quiet": 0,
-   "samples": 0,
-   "status": "pending-quiet"
+   "quiet": 1,
+   "samples": 1,
+   "sets": [
+    {
+     "control_one_batch_per_call": true,
+     "engines": {
+      "pi-grouped": {
+       "batch_histogram": {
+        "1": 110,
+        "2": 5,
+        "4": 5,
+        "6": 10,
+        "7": 25
+       },
+       "completed_runs": [
+        8
+       ],
+       "failed": 0,
+       "max_runs_per_s": 40.56833704681522,
+       "median_cold_s": 0.403998291,
+       "median_commit_calls_per_run": 3.875,
+       "median_commits_per_run": 9.375,
+       "median_commits_per_s": 375.03844144024754,
+       "median_cpu_s": 0.419671,
+       "median_p50_latency_s": 0.194630792,
+       "median_p95_latency_s": 0.19983270799999997,
+       "median_peak_rss_bytes": 108511232,
+       "median_runs_per_s": 40.00410042029307,
+       "median_storage_calls_per_run": 4.875,
+       "median_storage_time_fraction": 0.8658681164819398,
+       "min_runs_per_s": 39.54114165833453,
+       "runs": 5,
+       "runs_per_s": [
+        39.541142,
+        40.568337,
+        40.126088,
+        39.715242,
+        40.0041
+       ],
+       "tool_results": [
+        8
+       ]
+      },
+      "pi-serial": {
+       "batch_histogram": {
+        "1": 340
+       },
+       "completed_runs": [
+        8
+       ],
+       "failed": 0,
+       "max_runs_per_s": 19.198001518758705,
+       "median_cold_s": 0.405415334,
+       "median_commit_calls_per_run": 8.5,
+       "median_commits_per_run": 8.5,
+       "median_commits_per_s": 160.20106779477365,
+       "median_cpu_s": 0.428144,
+       "median_p50_latency_s": 0.40504075000000006,
+       "median_p95_latency_s": 0.42430708300000003,
+       "median_peak_rss_bytes": 108347392,
+       "median_runs_per_s": 18.847184446443958,
+       "median_storage_calls_per_run": 9.5,
+       "median_storage_time_fraction": 0.8925849891183918,
+       "min_runs_per_s": 18.635162644601465,
+       "runs": 5,
+       "runs_per_s": [
+        19.134464,
+        18.635163,
+        18.741166,
+        18.847184,
+        19.198002
+       ],
+       "tool_results": [
+        8
+       ]
+      },
+      "pipy-d1": {
+       "batch_histogram": {
+        "1": 760
+       },
+       "completed_runs": [
+        8
+       ],
+       "failed": 0,
+       "max_runs_per_s": 0.5112997565764219,
+       "median_cold_s": 1.2220754170120927,
+       "median_commit_calls_per_run": 19.0,
+       "median_commits_per_run": 19.0,
+       "median_commits_per_s": 9.666659093392616,
+       "median_cpu_s": 7.749892,
+       "median_line_tickets_per_run": 36.875,
+       "median_line_wait_fraction": 0.010339375166217798,
+       "median_p50_latency_s": 12.774127249998855,
+       "median_p95_latency_s": 15.72280962500372,
+       "median_peak_rss_bytes": 75202560,
+       "median_runs_per_s": 0.5087715312311902,
+       "median_storage_calls_per_run": 190.375,
+       "median_storage_line_wait_fraction": 0.008218649480868246,
+       "median_storage_time_fraction": 0.7415101988546116,
+       "min_runs_per_s": 0.5077343503940712,
+       "runs": 5,
+       "runs_per_s": [
+        0.508707,
+        0.507734,
+        0.5113,
+        0.509461,
+        0.508772
+       ],
+       "tool_results": [
+        8
+       ]
+      }
+     },
+     "gains": [
+      1.0664880244017878,
+      1.176977889622429,
+      1.1410668128353043,
+      1.10722412303782,
+      1.083763790788555
+     ],
+     "median_gain": 1.10722412303782,
+     "pi_commit_call_reduction": 0.5441176470588236,
+     "qualifying_pairs": 5,
+     "same_useful_work": true
+    }
+   ],
+   "status": "measured"
   },
   "three-tools/memory/0ms/1": {
    "not_counted": [],
@@ -3908,9 +4032,135 @@
   },
   "three-tools/sqlite/4ms/8": {
    "not_counted": [],
-   "quiet": 0,
-   "samples": 0,
-   "status": "pending-quiet"
+   "quiet": 1,
+   "samples": 1,
+   "sets": [
+    {
+     "control_one_batch_per_call": true,
+     "engines": {
+      "pi-grouped": {
+       "batch_histogram": {
+        "1": 205,
+        "2": 10,
+        "21": 5,
+        "3": 5,
+        "4": 5,
+        "6": 10,
+        "7": 15
+       },
+       "completed_runs": [
+        8
+       ],
+       "failed": 0,
+       "max_runs_per_s": 24.842094178353975,
+       "median_cold_s": 0.42175429200000003,
+       "median_commit_calls_per_run": 6.375,
+       "median_commits_per_run": 13.25,
+       "median_commits_per_s": 326.91060195045293,
+       "median_cpu_s": 0.452037,
+       "median_p50_latency_s": 0.31705574999999997,
+       "median_p95_latency_s": 0.32410741699999995,
+       "median_peak_rss_bytes": 108904448,
+       "median_runs_per_s": 24.67249826041154,
+       "median_storage_calls_per_run": 7.375,
+       "median_storage_time_fraction": 0.8755159431879586,
+       "min_runs_per_s": 24.165984085859705,
+       "runs": 5,
+       "runs_per_s": [
+        24.752498,
+        24.672498,
+        24.842094,
+        24.548926,
+        24.165984
+       ],
+       "tool_results": [
+        24
+       ]
+      },
+      "pi-serial": {
+       "batch_histogram": {
+        "1": 500
+       },
+       "completed_runs": [
+        8
+       ],
+       "failed": 0,
+       "max_runs_per_s": 13.292857512707167,
+       "median_cold_s": 0.4298362500000001,
+       "median_commit_calls_per_run": 12.5,
+       "median_commits_per_run": 12.5,
+       "median_commits_per_s": 165.1299603750019,
+       "median_cpu_s": 0.465968,
+       "median_p50_latency_s": 0.5867892910000001,
+       "median_p95_latency_s": 0.6054335,
+       "median_peak_rss_bytes": 108986368,
+       "median_runs_per_s": 13.210396830000152,
+       "median_storage_calls_per_run": 13.5,
+       "median_storage_time_fraction": 0.9015784571951894,
+       "min_runs_per_s": 12.99409804006365,
+       "runs": 5,
+       "runs_per_s": [
+        13.210397,
+        13.185688,
+        13.2296,
+        13.292858,
+        12.994098
+       ],
+       "tool_results": [
+        24
+       ]
+      },
+      "pipy-d1": {
+       "batch_histogram": {
+        "1": 1160
+       },
+       "completed_runs": [
+        8
+       ],
+       "failed": 0,
+       "max_runs_per_s": 0.2491812168024763,
+       "median_cold_s": 2.7240797909907997,
+       "median_commit_calls_per_run": 29.0,
+       "median_commits_per_run": 29.0,
+       "median_commits_per_s": 7.188666958017115,
+       "median_cpu_s": 16.444261,
+       "median_line_tickets_per_run": 56.875,
+       "median_line_wait_fraction": 0.006178501266481415,
+       "median_p50_latency_s": 24.42327437500353,
+       "median_p95_latency_s": 32.27174987499893,
+       "median_peak_rss_bytes": 84049920,
+       "median_runs_per_s": 0.24788506751783154,
+       "median_storage_calls_per_run": 374.375,
+       "median_storage_line_wait_fraction": 0.004499633267233716,
+       "median_storage_time_fraction": 0.7319438794478226,
+       "min_runs_per_s": 0.24556019682236033,
+       "runs": 5,
+       "runs_per_s": [
+        0.247225,
+        0.248804,
+        0.24556,
+        0.247885,
+        0.249181
+       ],
+       "tool_results": [
+        24
+       ]
+      }
+     },
+     "gains": [
+      0.8737133980525953,
+      0.8711575124455715,
+      0.8777660251210333,
+      0.8467757039755204,
+      0.8597661808730921
+     ],
+     "median_gain": 0.8711575124455715,
+     "pi_commit_call_reduction": 0.49,
+     "qualifying_pairs": 5,
+     "same_useful_work": true
+    }
+   ],
+   "status": "measured"
   }
  },
  "decisions": [
