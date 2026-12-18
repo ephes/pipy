@@ -2488,7 +2488,8 @@ reopens from its SQLite file and delivers the 100 journaled results in
 1.66 s (median p95 of ten reopens over five samples; 1.77 s to the stored
 outcome; peak RSS 0.13 GB), against 5.74 s on the pre-switch build
 (DE45q6). Catch-up after 1,000 calls is still being measured: about 35 to
-40 s on main under load (DE45g7 trials), 403 s on the pre-switch build.
+40 s on main under load (DE45g7 trials), 401 to 408 s on the pre-switch
+build (three quiet samples, DE45q6 and DE45q7).
 These are per-host values, not limits
 ([cells](specs/2026-12-09-durable-de45-slices.md#de45q6-night-quiet-window-on-atlas)).
 

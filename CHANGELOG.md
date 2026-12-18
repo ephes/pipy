@@ -42,6 +42,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   and stays pending-quiet. Eleven more DE45f cells (30 of 80), none
   qualifying. The per-host values are in `docs/durable-watches.md` and
   `docs/durable-tools.md`.
+- DE45q7 records a second night quiet window on atlas (2026-12-17/18)
+  with the existing drivers; no product code changes. The WASI cell
+  `wasi-journal-reopen/sqlite/1000` got four baseline samples on
+  `ae866625`: one quiet (408.1 s catch-up) and three noisy. It has three
+  of five and stays pending-quiet, with no candidate sample yet. Its
+  candidate is now named `dd1809cb`, because DE25e changed the replay
+  path. Seventeen more DE45f cells are measured (47 of 80), none
+  qualifying; D1 stays retained.
 - DE45g7 adds the WASI journal-delivery budget cells
   `wasi-journal-reopen/sqlite/100` and `/1000` to the DE45a2 baseline
   driver and the fanout row of the DE45g receipt: one durable `codemode`

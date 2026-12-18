@@ -466,10 +466,10 @@
     "sqlite": "3.53.1",
     "timer": "time.perf_counter"
    },
-   "noisy": 0,
+   "noisy": 3,
    "overlapped": 0,
-   "quiet": 2,
-   "samples": 2,
+   "quiet": 3,
+   "samples": 6,
    "size": {
     "journal_deliveries": 1000
    },
