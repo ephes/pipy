@@ -3950,6 +3950,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   a call above it says so.
 - Fuzzy search ranks as current Pi does (session search, model and file
   pickers).
+- An extension's report after `/fork`, `/clone`, `/new` or `/resume` in the
+  durable terminal names its extension again.
+- A reference's or an extension's diagnostic on the durable print, JSON and
+  SDK routes starts with one `pipy: `, not two.
 - A tool result longer than 65,536 characters completes (DE45g-F6). It used
   to end as `Tool failed (invocation_exception).` on the durable path and as
   an error result in the ordinary loop, with its output lost. A result has

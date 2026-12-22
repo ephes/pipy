@@ -644,8 +644,14 @@ def _fresh(tools: list[DurableTool], taken: set[str]) -> tuple[DurableTool, ...]
     return tuple(fresh)
 
 
+def diagnostic_line(message: str) -> str:
+    """``message`` as one diagnostic of this program. A reference's line and
+    an extension refusal carry the ordinary prefix already (DE44t)."""
+    return message if message.startswith("pipy: ") else f"pipy: {message}"
+
+
 def _stderr(message: str) -> None:
-    sys.stderr.write(f"pipy: {message}\n")
+    sys.stderr.write(f"{diagnostic_line(message)}\n")
     sys.stderr.flush()
 
 

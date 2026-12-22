@@ -55,6 +55,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from pipy_harness import durable_line, durable_tui, headless_durable
+from pipy_harness.durable_host_agent import diagnostic_line
 from pipy_harness.native.session_policy import read_durable_default
 from pipy_harness.native.session_selection import (
     Selection,
@@ -410,9 +411,7 @@ class _Notices:
             from pipy_harness.native.session_tree_commands import sanitize_label_text
 
             line = "\n".join(map(sanitize_label_text, line.splitlines()))
-            # A reference's line carries the ordinary prefix already (DE44t).
-            prefixed = line if line.startswith("pipy: ") else f"pipy: {line}"
-            sys.stderr.write(f"{prefixed}\n")
+            sys.stderr.write(f"{diagnostic_line(line)}\n")
             sys.stderr.flush()
 
 

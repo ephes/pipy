@@ -539,6 +539,8 @@ class _Feed:
 
 
 class _Product:
+    _agent = None
+
     def __init__(self, error=None, child=5, observed=None):
         self.error, self.child, self.observed = error, child, observed
         self.calls = []
@@ -725,6 +727,31 @@ def test_outer_session_moves_bind_the_lifetime_tools(
     else:
         session.session_command(command, "target.sqlite")
     assert seen == [tools]
+
+
+def test_a_replacements_reports_name_their_extension(tmp_path, worker, monkeypatch):
+    """The replacement's report line resolves names in the agent's registry,
+    as the one the session was opened with does (DE39f)."""
+    from types import SimpleNamespace
+
+    from test_report_lines import _error, _registry
+
+    from pipy_harness import ordinary_session_transition
+    from pipy_harness.native.durable.reports import Report
+
+    source = _Product()
+    source._agent = SimpleNamespace(registry=_registry())
+    session, terminal = terminal_session(tmp_path, worker, source, _Feed())
+    session._workspace = tmp_path
+    session._outer_sessions = True
+
+    async def prepared(product, operation, **kwargs):
+        kwargs["on_report"](Report("extension_error", _error(), extension="tools"))
+        return product, SimpleNamespace(refusal="missing_leaf")
+
+    monkeypatch.setattr(ordinary_session_transition, "prepare_transition", prepared)
+    session.session_command("/new", "target.sqlite")
+    assert "Durable report: extension_error extension=tools" in str(terminal.rows())
 
 
 def test_a_failed_source_close_keeps_the_replacement(tmp_path, worker, monkeypatch):

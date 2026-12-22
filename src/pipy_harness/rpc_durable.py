@@ -46,6 +46,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, BinaryIO, Never, TextIO
 
+from pipy_harness.durable_host_agent import diagnostic_line
 from pipy_harness.durable_product_api import (
     DurableProductSession,
     ToolCatalogNotBound,
@@ -230,8 +231,7 @@ def run_if_durable(
     errors = sys.stderr if error_stream is None else error_stream
 
     def notice(line: str) -> None:
-        # A reference's line carries the ordinary prefix already (DE44t).
-        errors.write(f"{line if line.startswith('pipy: ') else 'pipy: ' + line}\n")
+        errors.write(f"{diagnostic_line(line)}\n")
         errors.flush()
 
     catalog = _catalog(

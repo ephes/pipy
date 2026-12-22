@@ -166,7 +166,13 @@ def test_the_hooks_shape_the_run_prompt_once_per_run(root, monkeypatch, flags):
     assert "<rules>\n" in base and "Hooked" not in base
     assert system(bodies(wire)[0]) == hooked(base, 1)
     # The ordinary report of an invalid section a hook set.
-    assert "ignored invalid system prompt section 'Bad Name'" in streams.stderr
+    assert (
+        streams.stderr.splitlines().count(
+            "pipy: ignored invalid system prompt section 'Bad Name' set by a "
+            "before_agent_start hook"
+        )
+        == 1
+    ), streams.stderr
     if flags:
         assert session_files(root) == []
         return

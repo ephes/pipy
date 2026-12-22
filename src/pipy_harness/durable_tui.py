@@ -686,13 +686,17 @@ class DurableTerminalSession:
         source = self._product
         assert source is not None and self._feed is not None
         await _settle_view(self._feed)
+        agent = source._agent
         new, result = await prepare_transition(
             source,
             operation,
             tools=self._binding.tools,
             entry_id=None if entry is None else str(entry),
             path=path,
-            on_report=report_sink(self.notice),
+            # As the open's: with the registry a report's names come from.
+            on_report=report_sink(
+                self.notice, None if agent is None else agent.registry
+            ),
             start=self._binding.start,
             events=None if self._binding.hooks is None else self._binding.hooks.events,
             models=(
