@@ -701,14 +701,22 @@ def test_ends_at_close_failed_and_refuses_later_attachment(make):
 def test_ends_with_the_error_that_failed_the_session(make):
     r = make()
 
+    class Refusing(Recorder):
+        """A failure asks no observer how it ends."""
+
+        @property
+        def ends_ended_at_close(self):
+            raise RuntimeError("asked")
+
     async def body():
-        recorder = Recorder()
+        refusing, recorder = Refusing(), Recorder()
+        await observe(r, refusing)
         await observe(r, recorder)
         failure = RuntimeError("disk gone")
         r.store.fault("commit", failure)
         with pytest.raises(RuntimeError, match="disk gone"):
             await notes(r, 1)
-        assert recorder.calls == [WatchEnd("failed", failure)]
+        assert refusing.calls == recorder.calls == [WatchEnd("failed", failure)]
         with pytest.raises(SessionFailed):
             await observe(r, Recorder())
 

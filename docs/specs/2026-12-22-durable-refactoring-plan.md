@@ -73,3 +73,17 @@ Updated with each step.
 | 3 | done: `create_generation`, `write_run` and `write_continue` in `submissions.py`, `deliver` and `end_observer` in `document_observers.py`, `wait_compaction` in `generation_compaction.py` |
 | 4 | done: `generation_partial.py`, `tool_abort.py` |
 | 5 | done: `durable_rpc_threads.py`; the race (a session change right after a `bash` or `/mcp` response refused `busy`) is fixed |
+
+## Why it stops here
+
+Measured after step 5. No two durable modules share a block of statements
+longer than eleven lines, and the longer repeats within one module are mostly
+the paired synchronous and asynchronous facades. No private function is unused.
+`durable_product_api.py` went from 4,552 to 3,012 lines and its class from
+3,123 to 2,401. What the class still holds (admissions, the drive of runs and
+compactions, forks, operator decisions) works on one control lock and one
+current run, so a further cut would spread that state over files instead of
+giving it an owner.
+
+Not examined for this plan: the inside of the terminal host
+(`durable_tui.py`). It is the next candidate when its code changes.

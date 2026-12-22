@@ -3,7 +3,7 @@
   "phase": "task-definition-publication-idle-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "restart_policy_live": "9800bd8064f86d8c24dd97efb03c27e3ef563600fd614330065da3e55a3a927d"
+    "restart_policy_live": "fb9c7c95174c4a1dc7c8fad8eceddb48ba437a3ad02db33043f38bf1007887af"
   },
   "closure": {
     "CHANGELOG.md": "646335efef93324eb7d830b6ba58c544615585f49342b33f2bf963088bf915ed",
@@ -801,7 +801,7 @@
     "src/pipy_harness/native/durable/watches.py": "d268360139a307e6e2661ee9ef838e152b1da1be26c9e08d1244a10d980ccd6b",
     "src/pipy_harness/native/durable/tool_adapters.py": "99c51e88a9bba31af5caba8f238f02800b22f8fe8c4963d6635fe6604f0070d1",
     "src/pipy_harness/native/durable/compaction_task.py": "6c0cfa0a21a05015928ab9d21cc976d27224c9596a8cbf52d24ac51ec139daf9",
-    "src/pipy_harness/native/durable/conversation_views.py": "e1da8b88cdfb3ec8ac218bcfbfaf1a45c056a8cf7fd77555bc87746aaa819db6",
+    "src/pipy_harness/native/durable/conversation_views.py": "66d673305d7f6846ca3e41fbd3a6962e36470897f7900dff057935705b2a6d1c",
     "src/pipy_harness/native/durable/compaction_placement.py": "23fa9da06ce24b63fba589e61979d3ba1725722afff542978cdb60c97bd5202a",
     "src/pipy_harness/durable_codemode.py": "8fcdc827ec35d62f92aa004765357172c7643af655d3762d23aeb7c22378f9d1",
     "src/pipy_harness/durable_host_agent.py": "163e7b06dce443ec4b0ac8021dcfeb61b46fe5c524e2d12b18e38e7cec1d9e94",
@@ -809,7 +809,7 @@
     "src/pipy_harness/native/durable/conversation_transcript.py": "e39516e6faaf6d13ab331b1914f6d7490c4851db0631f5e88327c1cb05360b51",
     "src/pipy_harness/native/durable/compaction_recovery.py": "d206ed5805e700c423b8b00aefce246867f957e74e2101ef7b6d7b7d9be69a09",
     "src/pipy_harness/native/durable/conversation_reset.py": "78a1ca70de01fa30f84dcfd330f42bcf449693217ab5e0be4e345c0a0a0d3b9f",
-    "src/pipy_harness/native/durable/task_graph.py": "26d89eae1bb0fedaa741d8c3d7d56d113ffaf5564fefa0ec049ef2fa9740de16",
+    "src/pipy_harness/native/durable/task_graph.py": "b668b0bc5c6a17f22ff8944f572e39273019dab67be58da9c00eb35eafd1ea7f",
     "src/pipy_harness/native/durable/conversations.py": "b9cf8ac4b7614444889d9c38512fc52bc4120656db0f4588d3d53f4d599efc0f",
     "src/pipy_harness/native/durable/generation_compaction.py": "9af974d8d8a40bdb627a77a0cc45c61cc20fa7a0f4a9fdaa97d2df34fd7ff7cb",
     "src/pipy_harness/native/durable/conversation_handles.py": "817f8321d569537888534879bbc3c2da22bb33b349f04175d669028ebc3abc5a",

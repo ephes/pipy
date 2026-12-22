@@ -647,14 +647,23 @@ def test_starts_at_the_current_value_and_ends_failed_at_close_while_a_watch_ends
 @BACKENDS
 def test_ends_with_the_error_that_failed_the_session(make):
     r = make()
-    graph = Recorder()
+
+    class Refusing(Recorder):
+        """A failure asks no observer how it ends."""
+
+        @property
+        def ends_ended_at_close(self):
+            raise RuntimeError("asked")
+
+    refusing, graph = Refusing(), Recorder()
+    r.scheduler.observe_task_graph(refusing)
     r.scheduler.observe_task_graph(graph)
     failure = RuntimeError("disk gone")
     r.store.fault("commit", failure)
     with pytest.raises(Exception, match="disk gone"):
         r.session.commit(lambda tx: tx.append_entry(r.root, {"kind": "note"}))
     until(lambda: graph.calls, "the end")
-    assert graph.calls == [("end", WatchEnd("failed", failure))]
+    assert refusing.calls == graph.calls == [("end", WatchEnd("failed", failure))]
 
 
 @BACKENDS

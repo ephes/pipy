@@ -358,8 +358,10 @@ class _Views:
             loop = windowed.loop
             observer = windowed.leave()
             if observer is not None:
-                # A watch (DE28d) says so of itself.
-                watch = getattr(observer, "ends_ended_at_close", False)
+                # A watch (DE28d) says so of itself; a failure asks no observer.
+                watch = failure is None and getattr(
+                    observer, "ends_ended_at_close", False
+                )
                 end = close_end(failure, watch=watch)
                 end_observer(self._session, observer, end, loop)
 
