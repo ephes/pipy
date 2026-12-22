@@ -216,6 +216,10 @@ requires Pi's explicit interrupted-error continuation without repeated effects.
 The historical experimental durable TUI was removed upstream; native pipy
 integration remains required. Existing product defaults/storage are unchanged.
 
+The [durable refactoring plan](specs/2026-12-22-durable-refactoring-plan.md)
+(2026-12-22) orders the behaviour-preserving steps that give the durable
+code's responsibilities one owner each; its status table names what landed.
+
 The [2026-10-18 quality audit and refactoring plan](specs/2026-10-18-refactoring-plan.md)
 collects the current architecture, provider-streaming and documentation audit.
 RF-C1 archive lifecycle/capture mapping ownership is complete (2026-10-18):

@@ -31,10 +31,11 @@ from test_ordinary_headless import profile
 from test_ordinary_tui import BASE, ENV, LAUNCH, once, session_files, stores
 from test_tui_process import PRELUDE, TuiChild
 
-from pipy_harness import cli, durable_tui, headless_durable
+from pipy_harness import cli, durable_tui, ordinary_startup
 from pipy_harness.native import repl_state
 from pipy_harness.native.catalog_state import ProviderCatalogState
 from pipy_harness.native.thinking import clamp_thinking_level
+from pipy_harness.ordinary_start import DurableOrdinaryUnsupported
 
 PLAIN = ["--input-runtime", "plain"]
 FIRST, SECOND = "gpt-5.5", "gpt-4o"
@@ -92,15 +93,15 @@ def wire(tmp_path, monkeypatch):
     def build(args, _workspace, _settings):
         provider, model = args.native_provider, args.native_model
         if not (provider and model):
-            raise headless_durable._refuse("provider", "name a model")
+            raise DurableOrdinaryUnsupported("provider", "name a model")
         row = ProviderCatalogState(env={}).find(provider, model)
         if row is None:
-            raise headless_durable._refuse("provider", "no catalog row")
+            raise DurableOrdinaryUnsupported("provider", "no catalog row")
         spec = replace(row, api="openai-completions")
         level = clamp_thinking_level(spec, args.thinking or "off")
         return profile(tmp_path, value, spec=spec, thinking=level)
 
-    monkeypatch.setattr(headless_durable, "headless_profile", build)
+    monkeypatch.setattr(ordinary_startup, "startup_profile", build)
     return value
 
 
@@ -651,10 +652,10 @@ def _routed(args, _workspace, _settings):
     return DurableProviderProfile(spec, auth_path=root / "auth.json", env={},
         runtime_api_key="fixture-key", http_client=Marked(),
         thinking=_clamp(spec, args.thinking or "off"))
-headless_durable.headless_profile = _routed
+ordinary_startup.startup_profile = _routed
 """
 PROGRAM = PRELUDE + LAUNCH.replace(
-    "headless_durable.headless_profile = lambda *a, **k: profile\n", ROUTED
+    "ordinary_startup.startup_profile = lambda *a, **k: profile\n", ROUTED
 )
 
 

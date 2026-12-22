@@ -71,7 +71,7 @@ from test_ordinary_reach import (
     use_wire,
 )
 
-from pipy_harness import durable_cli, durable_codemode, headless_durable, sdk
+from pipy_harness import durable_cli, durable_codemode, ordinary_startup, sdk
 from pipy_harness.native.http import JsonResponse
 
 
@@ -276,14 +276,14 @@ os.environ['PIPY_DURABLE_DEFAULT']='1'
 from contextlib import redirect_stdout
 from generation_support import SPEC
 from test_ordinary_reach import ArgWire
-from pipy_harness import cli,headless_durable,sdk
+from pipy_harness import cli,ordinary_startup,sdk
 from pipy_harness.native.durable import sqlite
 event_stream=sys.stdout
 def say(event,**fields):
     event_stream.write(json.dumps({'event':event,'pid':os.getpid(),**fields})+'\n');event_stream.flush()
 wire=ArgWire(root,(('present',{}),))
 profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
-headless_durable.headless_profile=lambda *a,**k:profile
+ordinary_startup.startup_profile=lambda *a,**k:profile
 def committed(db):
     rows=[sqlite._decode(r[0]) for r in db.execute('SELECT record FROM tasks')]
     ended=[r for r in rows if r['kind']=='pi.tool' and r['state']['status']=='terminal']
@@ -359,7 +359,7 @@ def scripted(root: Path, monkeypatch, script: str) -> ScriptWire:
         http_client=wire,
     )
     monkeypatch.setattr(durable_cli, "build_profile", lambda *_a, **_k: profile)
-    monkeypatch.setattr(headless_durable, "headless_profile", lambda *_a, **_k: profile)
+    monkeypatch.setattr(ordinary_startup, "startup_profile", lambda *_a, **_k: profile)
     return wire
 
 
@@ -537,7 +537,7 @@ def test_tool_search_loads_an_extension_code_mode_tool(root, monkeypatch, flags)
         runtime_api_key="fixture-key",
         http_client=wire,
     )
-    monkeypatch.setattr(headless_durable, "headless_profile", lambda *_a, **_k: profile)
+    monkeypatch.setattr(ordinary_startup, "startup_profile", lambda *_a, **_k: profile)
     selection = ("--tools", "+tool_search", "--exclude-tools", "mcp__srv__coded")
     code, streams = run(monkeypatch, root, "-p", *flags, *selection, "hi")
     assert (code, streams.stdout) == (0, "done\n"), streams.stderr

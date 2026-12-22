@@ -352,7 +352,7 @@ os.environ["OPENAI_API_KEY"] = "fixture-key"
 from dataclasses import replace
 from generation_support import Wire
 from test_ordinary_headless import profile
-from pipy_harness import cli, durable_tui_shell, headless_durable
+from pipy_harness import cli, durable_tui_shell, ordinary_startup
 from pipy_harness.native.catalog_state import ProviderCatalogState
 from pipy_harness.native.durable import sqlite
 
@@ -361,7 +361,7 @@ def build(args, _workspace, _settings):
     row = ProviderCatalogState(env={}).find(args.native_provider, args.native_model)
     return profile(root, Wire(), spec=replace(row, api="openai-completions"),
                    thinking="off")
-headless_durable.headless_profile = build
+ordinary_startup.startup_profile = build
 
 def die():
     os.kill(os.getpid(), signal.SIGKILL)

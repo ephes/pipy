@@ -47,7 +47,7 @@ from test_ordinary_extension_catalog import (
     stores,
 )
 
-from pipy_harness import durable_cli, durable_codemode, headless_durable, sdk
+from pipy_harness import durable_cli, durable_codemode, ordinary_startup, sdk
 from pipy_harness.durable_codemode import CodemodeChoice
 from pipy_harness.durable_host_agent import open_host_agent
 from pipy_harness.native.codemode import selftest
@@ -221,7 +221,7 @@ def headless(root: Path, monkeypatch, script: str = SCRIPT):
         http_client=wire,
     )
     monkeypatch.setattr(durable_cli, "build_profile", lambda *_a, **_k: profile)
-    monkeypatch.setattr(headless_durable, "headless_profile", lambda *_a, **_k: profile)
+    monkeypatch.setattr(ordinary_startup, "startup_profile", lambda *_a, **_k: profile)
     return wire
 
 
@@ -672,7 +672,7 @@ def test_tool_search_loads_code_mode_tools_beside_codemode(
         runtime_api_key="fixture-key",
         http_client=wire,
     )
-    monkeypatch.setattr(headless_durable, "headless_profile", lambda *_a, **_k: profile)
+    monkeypatch.setattr(ordinary_startup, "startup_profile", lambda *_a, **_k: profile)
     code, streams = run(monkeypatch, ordinary, "-p", "--no-session", "hi")
     assert code == 0, streams.stderr
     first, _, third = (declared(b) for b in bodies(ordinary))

@@ -620,7 +620,7 @@ ordinary session runs it (`repl_state`: the catalog's
 builds). The route resolves its selection after the catalog binds, with
 the ordinary startup's `resolve_cli_selection` over the ordinary
 catalog's rows (an extension's provider in place of the built-in rows of
-its name; `headless_durable.route_profile`), so `provider/model`, a bare
+its name; `ordinary_startup.route_profile`), so `provider/model`, a bare
 model id, a case variant and a provider without a model pick the model
 the ordinary session picks. The SDK binds its row's exact id through
 `OrdinaryCatalog.provider_profile`:

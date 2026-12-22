@@ -17,7 +17,7 @@ from pipy_harness.durable_tui import (
     compact_instructions,
     compaction_notice,
 )
-from pipy_harness.product_durable import OrdinaryInput
+from pipy_harness.ordinary_start import OrdinaryInput
 from pipy_harness.sdk import DurableCompaction
 
 

@@ -60,11 +60,11 @@ def root(tmp_path, monkeypatch):
     # DE44h: the legacy reference unless a test sets 1 (absent is durable).
     monkeypatch.setenv(ENV, "0")
     monkeypatch.delenv("PI_SESSION_DIR", raising=False)
-    from pipy_harness import durable_cli, headless_durable
+    from pipy_harness import durable_cli, ordinary_startup
 
     monkeypatch.setattr(durable_cli, "build_profile", durable_cli.build_profile)
     monkeypatch.setattr(
-        headless_durable, "headless_profile", headless_durable.headless_profile
+        ordinary_startup, "startup_profile", ordinary_startup.startup_profile
     )
     (tmp_path / "work").mkdir()
     return tmp_path

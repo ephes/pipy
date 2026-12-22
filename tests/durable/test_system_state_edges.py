@@ -257,11 +257,11 @@ from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from generation_support import Wire
 from test_ordinary_extension_catalog import profile, run
-from pipy_harness import headless_durable
+from pipy_harness import ordinary_startup
 from pipy_harness.native import session_discovery as discovery
 import pytest
 root, source, cut = Path(sys.argv[2]), sys.argv[3], sys.argv[4]
-headless_durable.headless_profile = lambda *_a, **_k: profile(root, Wire())
+ordinary_startup.startup_profile = lambda *_a, **_k: profile(root, Wire())
 def stop():
     # The CLI's streams replace ``sys.stdout``: signal on the descriptor.
     os.write(1, b"ready\\n")

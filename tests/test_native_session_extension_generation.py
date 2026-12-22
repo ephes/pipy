@@ -3317,6 +3317,7 @@ def test_r3b_call_inventory_is_complete_and_installed_across_package() -> None:
         # Unrelated to reload: an ordinary durable route disposes what its
         # catalog did not claim of the `project_trust` decision's batch
         # (DE44u). Keep the scan exhaustive.
+        ("release", "headless_durable.py", ("function:_run",)),
         ("release", "tui_durable.py", ("function:_binding",)),
         ("release", "rpc_durable.py", ("function:_catalog",)),
         ("drain", hooks, sequencer),

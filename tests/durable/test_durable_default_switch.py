@@ -21,7 +21,7 @@ from test_ordinary_rpc import parse
 from test_ordinary_tui import run as tui_run
 from test_ordinary_tui import terminal as driven  # noqa: F401 - fixture
 
-from pipy_harness import headless_durable, rpc_durable, sdk
+from pipy_harness import ordinary_selection, ordinary_startup, sdk
 from pipy_harness.native.session_policy import read_durable_default
 
 ENV = "PIPY_DURABLE_DEFAULT"
@@ -50,8 +50,8 @@ def wire(tmp_path, monkeypatch):
     """Offline test injection: the profile every ordinary route builds."""
     value = Wire()
     monkeypatch.setattr(
-        headless_durable,
-        "headless_profile",
+        ordinary_startup,
+        "startup_profile",
         lambda *_args, **_kwargs: profile(tmp_path, value),
     )
     return value
@@ -155,7 +155,9 @@ def test_switch_zero_creates_legacy_and_both_reopen_exactly(
 
 def test_rpc_selects_a_durable_server_without_the_variable(tmp_path):
     def kind(*flags):
-        selection = rpc_durable.select_durable_rpc(parse(tmp_path, *BASE, *flags), None)
+        selection = ordinary_selection.select_durable_rpc(
+            parse(tmp_path, *BASE, *flags), None
+        )
         assert selection is not None
         return selection.action, selection.kind
 

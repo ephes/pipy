@@ -30,7 +30,7 @@ from test_ordinary_rpc import (
 )
 from test_ordinary_rpc_images import VisionWire, sent_users, text, use_vision
 
-from pipy_harness import cli, durable_cli, durable_tui, headless_durable
+from pipy_harness import cli, durable_cli, durable_tui, ordinary_startup
 from pipy_harness.native.file_references import resolve_file_references
 
 SECRET = "private-notes-5c1e"
@@ -71,7 +71,7 @@ def isolated(tmp_path, monkeypatch):
     # ``use_vision`` replaces the profile builders; restore them after each test.
     monkeypatch.setattr(durable_cli, "build_profile", durable_cli.build_profile)
     monkeypatch.setattr(
-        headless_durable, "headless_profile", headless_durable.headless_profile
+        ordinary_startup, "startup_profile", ordinary_startup.startup_profile
     )
     (work(tmp_path) / "notes.txt").write_text(SECRET + "\n")
 
@@ -257,7 +257,7 @@ def test_terminal_busy_input_queues_the_hooks_references(tmp_path):
     from concurrent.futures import Future
 
     from pipy_harness.native.ui.components.input_editor import EditingAction
-    from pipy_harness.product_durable import resolve_references
+    from pipy_harness.ordinary_start import resolve_references
 
     hooks = _Hooks()
     queued = []

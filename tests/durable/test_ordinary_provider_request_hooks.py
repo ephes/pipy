@@ -550,7 +550,7 @@ os.environ['PIPY_DURABLE_DEFAULT']='1'
 from contextlib import redirect_stdout
 from generation_support import SPEC
 from tool_support import CountedWire,counts
-from pipy_harness import cli,headless_durable,sdk
+from pipy_harness import cli,ordinary_startup,sdk
 from pipy_harness.native.durable import sqlite
 event_stream=sys.stdout
 def say(event,**fields):
@@ -568,7 +568,7 @@ class Wire(CountedWire):
         return super().post_json(url,**kwargs)
 wire=Wire(root,())
 profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
-headless_durable.headless_profile=lambda *a,**k:profile
+ordinary_startup.startup_profile=lambda *a,**k:profile
 def committed(db):
     if cut!='prepared':return
     rows=[sqlite._decode(r[0]) for r in db.execute('SELECT record FROM tasks')]

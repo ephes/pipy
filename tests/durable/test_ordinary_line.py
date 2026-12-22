@@ -82,12 +82,12 @@ class Answers(Wire):
 
 @pytest.fixture
 def wire(tmp_path, monkeypatch):
-    from pipy_harness import headless_durable
+    from pipy_harness import ordinary_startup
 
     value = Answers()
     monkeypatch.setattr(
-        headless_durable,
-        "headless_profile",
+        ordinary_startup,
+        "startup_profile",
         lambda *_args, **_kwargs: profile(tmp_path, value),
     )
     return value
@@ -431,12 +431,12 @@ def test_the_text_before_a_tool_call_is_printed(
     tmp_path, workspace, monkeypatch, no_editor
 ):
     """The ordinary line mode streams it; here it commits, and is printed."""
-    from pipy_harness import headless_durable
+    from pipy_harness import ordinary_startup
 
     value = Preamble()
     monkeypatch.setattr(
-        headless_durable,
-        "headless_profile",
+        ordinary_startup,
+        "startup_profile",
         lambda *_args, **_kwargs: profile(tmp_path, value),
     )
     monkeypatch.setenv(ENV, "1")

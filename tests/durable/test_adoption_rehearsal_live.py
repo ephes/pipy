@@ -250,13 +250,13 @@ codex.WebsocketsSyncClient.post_events = wrapped(
 
 def live_profile(workspace):
     import argparse
-    from pipy_harness import headless_durable
+    from pipy_harness import ordinary_startup
     from pipy_harness.native.settings import SettingsManager
     args = argparse.Namespace(native_provider=os.environ["PIPY_LIVE_PROVIDER"],
         native_model=os.environ["PIPY_LIVE_MODEL"], thinking=None)
     settings = SettingsManager.for_workspace(workspace, env=dict(os.environ),
         project_trusted=False)
-    return headless_durable.headless_profile(args, workspace, settings)
+    return ordinary_startup.startup_profile(args, workspace, settings)
 
 def report(session):
     snapshot = session.snapshot()

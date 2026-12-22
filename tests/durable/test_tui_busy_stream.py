@@ -51,7 +51,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 sys.path.insert(0, sys.argv[2])
 from generation_support import SPEC, Wire
-from pipy_harness import headless_durable
+from pipy_harness import ordinary_startup
 from pipy_harness.native.durable import generation, session_core
 from pipy_harness.native.agent.content import TextContent, ThinkingContent
 from pipy_harness.native.models import HarnessStatus, ProviderResult
@@ -114,7 +114,7 @@ def _reported(self):
 session_core.Session._store_holds = _reported
 profile = DurableProviderProfile(SPEC, auth_path=root / "auth.json", env={},
     runtime_api_key="fixture-key", http_client=Wire())
-headless_durable.headless_profile = lambda *a, **k: profile
+ordinary_startup.startup_profile = lambda *a, **k: profile
 from pipy_harness.cli import main as cli_main
 say("launch")
 argv = json.loads(os.environ["PIPY_TEST_ARGV"])

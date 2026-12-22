@@ -29,7 +29,13 @@ from generation_support import Wire
 from test_busy_inputs import arm_cut
 from test_durable_rpc import Client, TextWire, profile
 
-from pipy_harness import cli, durable_cli, headless_durable, rpc_durable
+from pipy_harness import (
+    cli,
+    durable_cli,
+    ordinary_selection,
+    ordinary_startup,
+    rpc_durable,
+)
 from pipy_harness.native.durable import sqlite
 from pipy_harness.native.session_discovery import create_session_store
 from pipy_harness.native.session_policy import DurableDefaultInvalid
@@ -39,7 +45,7 @@ from pipy_harness.native.session_tree import (
     default_native_session_dir,
     native_sessions_root,
 )
-from pipy_harness.product_durable import DurableOrdinaryUnsupported
+from pipy_harness.ordinary_start import DurableOrdinaryUnsupported
 
 ENV = "PIPY_DURABLE_DEFAULT"
 SUPPORT = str(Path(__file__).parent)
@@ -54,7 +60,7 @@ BASE = (
 )
 # DE44i: the ordinary default, the built-in tools.
 TOOLS = BASE[:-1]
-HEADLESS_PROFILE = headless_durable.headless_profile
+HEADLESS_PROFILE = ordinary_startup.startup_profile
 
 
 @pytest.fixture(autouse=True)
@@ -66,7 +72,7 @@ def isolated(tmp_path, monkeypatch):
     # ``use_wire`` replaces the profile builders; restore them after each test.
     monkeypatch.setattr(durable_cli, "build_profile", durable_cli.build_profile)
     monkeypatch.setattr(
-        headless_durable, "headless_profile", headless_durable.headless_profile
+        ordinary_startup, "startup_profile", ordinary_startup.startup_profile
     )
 
 
@@ -153,7 +159,7 @@ def use_wire(wire, root: Path) -> list:
         return profile(root, wire)
 
     durable_cli.build_profile = build
-    headless_durable.headless_profile = ordinary
+    ordinary_startup.startup_profile = ordinary
     return built
 
 
@@ -233,7 +239,7 @@ def test_invalid_switch_refuses_the_ordinary_rpc_before_any_file(
     assert "PIPY_DURABLE_DEFAULT must be 0 or 1" in capsys.readouterr().err
     assert state_files(tmp_path) == []
     with pytest.raises(DurableDefaultInvalid):
-        rpc_durable.select_durable_rpc(parse(tmp_path, *BASE), None)
+        ordinary_selection.select_durable_rpc(parse(tmp_path, *BASE), None)
 
 
 @pytest.mark.parametrize(
@@ -242,7 +248,10 @@ def test_invalid_switch_refuses_the_ordinary_rpc_before_any_file(
 def test_legacy_policy_keeps_the_ordinary_server(tmp_path, monkeypatch, flags):
     # DE44h: only 0 keeps it; the variable absent is durable.
     monkeypatch.setenv(ENV, "0")
-    assert rpc_durable.select_durable_rpc(parse(tmp_path, *BASE, *flags), None) is None
+    assert (
+        ordinary_selection.select_durable_rpc(parse(tmp_path, *BASE, *flags), None)
+        is None
+    )
     assert state_files(tmp_path) == []
 
 
@@ -250,11 +259,11 @@ def test_a_legacy_latest_under_the_durable_policy_needs_a_choice(tmp_path, monke
     legacy_tree(tmp_path, "legacy-one")
     monkeypatch.setenv(ENV, "1")
     with pytest.raises(SessionSelectionRefused) as refused:
-        rpc_durable.select_durable_rpc(parse(tmp_path, *BASE, "-c"), None)
+        ordinary_selection.select_durable_rpc(parse(tmp_path, *BASE, "-c"), None)
     assert refused.value.reason == "legacy_choice_required"
     # A deliberate selection of the tree keeps the ordinary server.
     args = parse(tmp_path, *BASE, "--session", "legacy-one")
-    assert rpc_durable.select_durable_rpc(args, None) is None
+    assert ordinary_selection.select_durable_rpc(args, None) is None
 
 
 def test_the_cli_routes_a_durable_selection_to_the_durable_server(
@@ -392,7 +401,7 @@ def test_unbound_capabilities_refuse_by_name_before_any_file(
     monkeypatch.setenv(ENV, "1")
     built = use_wire(TextWire(), tmp_path)
     # The provider refusal is the ordinary resolution's own (DE44m).
-    monkeypatch.setattr(headless_durable, "headless_profile", HEADLESS_PROFILE)
+    monkeypatch.setattr(ordinary_startup, "startup_profile", HEADLESS_PROFILE)
     args = parse(tmp_path, *argv, *flags)
     with pytest.raises(DurableOrdinaryUnsupported) as refused:
         rpc_durable.run_if_durable(
@@ -490,13 +499,13 @@ def test_each_report_is_one_content_free_line_on_stderr(tmp_path, monkeypatch, f
     use_wire(TextWire(), tmp_path)
     sinks = []
     for name in ("create_memory_product_session", "open_reporting_product_session"):
-        real = getattr(rpc_durable, name)
+        real = getattr(ordinary_startup, name)
 
         def record(*args, _real=real, **options):
             sinks.append(options.get("on_report") or args[0])
             return _real(*args, **options)
 
-        monkeypatch.setattr(rpc_durable, name, record)
+        monkeypatch.setattr(ordinary_startup, name, record)
     rpc = Ordinary(tmp_path, *BASE, *flags)
     try:
         assert ask(rpc, {"id": "p", "type": "prompt", "message": "ROOT"})["success"]

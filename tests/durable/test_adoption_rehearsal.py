@@ -129,7 +129,7 @@ LAUNCH = r"""
 import copy, sqlite3, threading
 from pathlib import Path
 from generation_support import SPEC, Wire, JsonResponse
-from pipy_harness import durable_cli, headless_durable
+from pipy_harness import durable_cli, ordinary_startup
 from pipy_harness.sdk import DurableProviderProfile
 root = Path(sys.argv[1])
 hold = os.environ.get("PIPY_TEST_HOLD")
@@ -175,7 +175,7 @@ def ordinary_profile(args, workspace=None, settings=None, **_k):
             "enabled": settings.get_enabled_models() if settings else None}
         db.execute("INSERT INTO profiles VALUES (?)", (json.dumps(row),))
     return profile
-headless_durable.headless_profile = ordinary_profile
+ordinary_startup.startup_profile = ordinary_profile
 durable_cli.build_profile = lambda *a: profile
 workspace = Path(os.environ["PIPY_TEST_WORKSPACE"])
 argv = json.loads(os.environ["PIPY_TEST_ARGV"])

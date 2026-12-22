@@ -36,7 +36,7 @@ from test_ordinary_rpc import (  # noqa: F401 - fixture
     stores,
 )
 
-from pipy_harness import cli, durable_cli, headless_durable, rpc_durable
+from pipy_harness import cli, durable_cli, ordinary_startup, rpc_durable
 from pipy_harness.native.agent.messages import (
     BLOCKED_IMAGE_PLACEHOLDER,
     NON_VISION_USER_IMAGE_PLACEHOLDER,
@@ -136,8 +136,8 @@ def use_vision(wire, root: Path, **options) -> None:
     durable_cli.build_profile = lambda command, settings=None: vision_profile(
         root, wire, **options
     )
-    headless_durable.headless_profile = lambda args, workspace, settings: (
-        vision_profile(root, wire, **options)
+    ordinary_startup.startup_profile = lambda args, workspace, settings: vision_profile(
+        root, wire, **options
     )
 
 

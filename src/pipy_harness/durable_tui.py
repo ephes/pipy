@@ -86,7 +86,7 @@ if TYPE_CHECKING:
     from .ordinary_catalog import McpUiPorts
     from .ordinary_hooks import OrdinaryHooks
     from .ordinary_session_transition import Operation
-    from .product_durable import OrdinaryStart
+    from .ordinary_start import OrdinaryStart
 
 from pipy_harness.durable_host_agent import HostAgent
 from pipy_harness.durable_product_api import (
@@ -131,7 +131,7 @@ from pipy_harness.native.ui.durable_transcript import (
     FeedSink,
     attach_transcript,
 )
-from pipy_harness.product_durable import OrdinaryInput
+from pipy_harness.ordinary_start import OrdinaryInput
 from pipy_harness.sdk import DurableProductError, DurableProductSession
 
 T = TypeVar("T")
@@ -477,7 +477,7 @@ class DurableTerminalSession:
         if models is None or models.profile is None:
             self._transcript.add_notice(NO_MODEL_PROMPT)
             return False
-        from pipy_harness.product_durable import DurableOrdinaryUnsupported
+        from pipy_harness.ordinary_start import DurableOrdinaryUnsupported
 
         try:
             self._worker.schedule(self._open).result()

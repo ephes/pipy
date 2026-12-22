@@ -180,8 +180,8 @@ class CatalogModels:
     def _ordinary(self, provider: str, model: str) -> DurableProviderProfile | None:
         from types import SimpleNamespace
 
-        from pipy_harness import headless_durable
-        from pipy_harness.product_durable import DurableOrdinaryUnsupported
+        from pipy_harness import ordinary_startup
+        from pipy_harness.ordinary_start import DurableOrdinaryUnsupported
 
         args = self._args
         assert self._settings is not None and self._command.workspace is not None
@@ -198,14 +198,14 @@ class CatalogModels:
         )
         try:
             if self._bound is not None:
-                return headless_durable.route_profile(
+                return ordinary_startup.route_profile(
                     chosen,
                     self._command.workspace.resolve(),
                     self._settings,
                     self._bound,
                     switched=provider.lower() in self._hidden,
                 )
-            return headless_durable.headless_profile(
+            return ordinary_startup.startup_profile(
                 chosen, self._command.workspace.resolve(), self._settings
             )
         except DurableOrdinaryUnsupported:

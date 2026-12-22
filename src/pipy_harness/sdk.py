@@ -20,8 +20,8 @@ __lazy_modules__ = (
     "pipy_harness.native.coding.state",
     "pipy_harness.native.mcp.options",
     "pipy_harness.native.session_builtins",
+    "pipy_harness.ordinary_start",
     "pipy_harness.product_api",
-    "pipy_harness.product_durable",
 )
 
 from pipy_harness.durable_product_api import (
@@ -61,6 +61,7 @@ from pipy_harness.native.durable.records import SubmissionRecord
 from pipy_harness.native.mcp.options import McpOptions
 from pipy_harness.native.provider import ProviderPort
 from pipy_harness.native.session_builtins import CodemodeOptions
+from pipy_harness.ordinary_start import DurableOrdinaryUnsupported
 from pipy_harness.product_api import (
     ProductSession,
     ProductSessionTarget,
@@ -70,7 +71,6 @@ from pipy_harness.product_api import (
     create_product_session,
     open_product_session,
 )
-from pipy_harness.product_durable import DurableOrdinaryUnsupported
 
 __all__ = [
     "NO_TOOL_DETAILS",

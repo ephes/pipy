@@ -19,8 +19,7 @@ loop's tool stops. The extensions and MCP servers are closed when the
 server ends.
 
 Settings and resources (DE44m): the route resolves its profile and start
-as the print route does (``headless_durable.headless_profile`` and
-``start_composer``): settings defaults for the provider and model,
+as the other command-line routes do (``ordinary_startup``): settings defaults for the provider and model,
 ``--api-key``, ``--approve``/``--no-approve``, ``--models`` (the scope of
 ``cycle_model``), the prompt flags, skills, prompt templates and themes,
 and ``--tool-budget``; the start's prompt and budget are stored when the
@@ -44,39 +43,32 @@ import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, BinaryIO, Never, TextIO
+from typing import TYPE_CHECKING, Any, BinaryIO, TextIO
 
+from pipy_harness import ordinary_startup
 from pipy_harness.durable_host_agent import diagnostic_line
-from pipy_harness.durable_product_api import (
-    DurableProductSession,
-    ToolCatalogNotBound,
-    create_memory_product_session,
-    open_reporting_product_session,
-)
+from pipy_harness.durable_product_api import DurableProductSession
 from pipy_harness.durable_rpc import CommittedEventWriter, DurableRpcServer
 from pipy_harness.durable_rpc_settings import CatalogModels
-from pipy_harness.native.automation.durable_args import (
-    DurableCLIError,
-    DurableCommand,
-)
+from pipy_harness.native.automation.durable_args import DurableCommand
 from pipy_harness.native.catalog import THINKING_LEVELS
 from pipy_harness.native.durable.generation_transport import host_thread
 from pipy_harness.native.durable.product_values import DurableProductError
 from pipy_harness.native.durable.report_lines import report_sink
 from pipy_harness.native.durable.tool_execution import ToolRegistration
-from pipy_harness.native.session_policy import read_durable_default
-from pipy_harness.native.session_selection import (
-    Selection,
-    SessionSelectionRefused,
-    select_session,
-    session_request,
+from pipy_harness.native.session_selection import Selection
+from pipy_harness.ordinary_selection import select_durable_rpc
+from pipy_harness.ordinary_start import (
+    ALWAYS_DURABLE,
+    LEGACY,
+    DurableOrdinaryUnsupported,
+    OrdinaryInput,
 )
-from pipy_harness.product_durable import DurableOrdinaryUnsupported, OrdinaryInput
 
 if TYPE_CHECKING:
     from pipy_harness.ordinary_catalog import OrdinaryCatalog
     from pipy_harness.ordinary_events import OrdinaryEvents
-    from pipy_harness.product_durable import OrdinaryStart
+    from pipy_harness.ordinary_start import OrdinaryStart
 
     from .native.durable.completed_values import CompletedSnapshot
     from .native.durable.product_values import DurableProviderProfile
@@ -84,70 +76,18 @@ if TYPE_CHECKING:
     from .native.session_tree import NativeSessionTree
     from .ordinary_session_transition import Operation
 
-_CREATE = "or set PIPY_DURABLE_DEFAULT=0 for a legacy session"
-_OPEN = "a durable store always opens durably"
+
+def _suffix(selection: Selection) -> str:
+    """How a refusal on this route ends."""
+    return ALWAYS_DURABLE if selection.action == "open" else LEGACY
 
 
-def select_durable_rpc(args: Any, sessions_root: Path | None) -> Selection | None:
-    """The durable selection of an ordinary RPC start, else ``None``.
-
-    Reads the switch once (an invalid value raises before any file). A
-    ``--session`` that matches nothing is left to the ordinary resolver, as
-    before; every other refusal of the selector is raised. A match only in
-    another workspace is selected as the fork the ordinary prompt would
-    offer: a JSONL fork stays with the ordinary server (which asks), a
-    durable one requires confirmation before the copy.
-    """
-    durable = read_durable_default()
-    request = session_request(
-        session=args.session_target,
-        fork=args.fork_target,
-        session_id=args.session_id,
-        continue_recent=bool(args.continue_recent),
-        resume=bool(args.resume_picker),
-        no_session=bool(args.no_session),
-    )
-    from .cli import _confirm_cross_project_fork
-
-    try:
-        selection = select_session(
-            Path(args.cwd),
-            request,
-            durable=durable,
-            sessions_root=sessions_root,
-            confirm_fork=lambda c: (
-                (not durable and c.kind == "jsonl")
-                or _confirm_cross_project_fork(c.cwd)
-            ),
+def _command(args: Any, selection: Selection) -> DurableCommand:
+    """The profile's command; an invalid level refuses by name."""
+    if args.thinking is not None and args.thinking not in THINKING_LEVELS:
+        raise DurableOrdinaryUnsupported(
+            "thinking", f"pass a valid --thinking level, {_suffix(selection)}"
         )
-    except SessionSelectionRefused as refused:
-        if refused.reason == "not_found" and request.mode == "session":
-            return None
-        raise
-    return None if selection.kind in ("jsonl", "none") else selection
-
-
-def _refuse(capability: str, action: str, suffix: str) -> Never:
-    raise DurableOrdinaryUnsupported(capability, f"{action}, {suffix}")
-
-
-# The ordinary flags the durable route cannot honour yet: capability, test,
-# next action. Checked in this order before any store write.
-_UNBOUND: tuple[tuple[str, Callable[[Any, Selection], object], str], ...] = (
-    (
-        "thinking",
-        lambda a, _s: a.thinking is not None and a.thinking not in THINKING_LEVELS,
-        "pass a valid --thinking level",
-    ),
-)
-
-
-def _check_flags(args: Any, selection: Selection) -> DurableCommand:
-    """The profile's command, or a refusal by capability name."""
-    suffix = _OPEN if selection.action == "open" else _CREATE
-    for capability, unbound, action in _UNBOUND:
-        if unbound(args, selection):
-            _refuse(capability, action, suffix)
     return DurableCommand(
         action="rpc",
         store=selection.path or Path(os.devnull),
@@ -166,29 +106,29 @@ def _check_flags(args: Any, selection: Selection) -> DurableCommand:
 
 
 def _catalog(
-    args: Any,
-    command: DurableCommand,
-    suffix: str,
-    notify: Callable[[str], None],
+    args: Any, selection: Selection, notify: Callable[[str], None]
 ) -> OrdinaryCatalog:
     """The ordinary catalog (DE44i, DE44l) under the settings and project
     trust the ordinary RPC startup resolves (``defaultTools``,
     ``extensions``, a global extension's ``project_trust`` decision,
     ``--approve``/``--no-approve`` and ``--models``, DE44m); the extensions
     that decision activated are finalized, not activated again (DE44u)."""
-    from pipy_harness import headless_durable
     from pipy_harness.ordinary_catalog import cli_catalog
 
-    headless_durable._check_tool_budget(args)
-    assert command.workspace is not None
-    workspace = command.workspace.resolve()
-    settings, pending = headless_durable._settings(args, workspace, "rpc")
+    ordinary_startup.check_tool_budget(args)
+    workspace = selection.workspace.resolve()
+    settings, pending = ordinary_startup.startup_settings(args, workspace, "rpc")
     try:
         return cli_catalog(
-            args, settings, workspace, suffix, notify=notify, preloaded=pending
+            args,
+            settings,
+            workspace,
+            _suffix(selection),
+            notify=notify,
+            preloaded=pending,
         )
     finally:
-        headless_durable.release(pending)
+        ordinary_startup.release(pending)
 
 
 def _expander(
@@ -222,7 +162,7 @@ def run_if_durable(
     if selection is None:
         return None
     # Named refusals first: an extension flag's value parses as the prompt.
-    command = _check_flags(args, selection)
+    command = _command(args, selection)
     if args.prompt is not None:
         raise ValueError(
             "--mode rpc does not accept a positional prompt; send a "
@@ -234,9 +174,7 @@ def run_if_durable(
         errors.write(f"{diagnostic_line(line)}\n")
         errors.flush()
 
-    catalog = _catalog(
-        args, command, _OPEN if selection.action == "open" else _CREATE, notice
-    )
+    catalog = _catalog(args, selection, notice)
     try:
         return _serve(
             args,
@@ -263,9 +201,7 @@ def _serve(
     stdout_buffer: BinaryIO | None,
     errors: TextIO,
 ) -> int:
-    from pipy_harness import headless_durable
-
-    tools, agent = catalog.tools, catalog.agent
+    agent = catalog.agent
     # DE39f: each report is one content-free line among the diagnostics.
     on_report = report_sink(notice, None if agent is None else agent.registry)
     settings = catalog.settings
@@ -274,68 +210,17 @@ def _serve(
     # DE44m: the ordinary startup resolution (settings defaults, thinking,
     # retry, ``--api-key``) under the settings the catalog was bound under,
     # and the start's prompt, budget and resources.
-    profile, switch_model = headless_durable.session_profile(
+    profile, switch_model = ordinary_startup.session_profile(
         args, selection, workspace, settings, catalog
     )
-    start = headless_durable.start_composer(args, workspace, settings)(catalog, profile)
-    suffix = _OPEN if selection.action == "open" else _CREATE
+    start = ordinary_startup.start_composer(args, workspace, settings)(catalog, profile)
 
     async def open_product() -> DurableProductSession:
-        from .native.session_children import publish_startup
-        from .ordinary_session_transition import configured, named
-
-        if selection.kind == "memory":
-            memory = await create_memory_product_session(
-                workspace=workspace,
-                profile=profile,
-                tools=tools,
-                system_prompt=start.system_prompt,
-                on_report=on_report,
-                tool_stops=True,
-                agent=agent,
-            )
-            await configured(memory, start)
-            return await _started(await named(memory, args.session_name))
-        assert selection.path is not None
-        binding = selection.binding
-        if selection.action in ("new", "fork"):
-            await asyncio.to_thread(
-                publish_startup,
-                selection,
-                profile,
-                start.system_prompt,
-                args.session_name,
-                tools,
-                agent,
-            )
-            binding = (selection.session_id, None)
-        try:
-            product = await open_reporting_product_session(
-                on_report,
-                selection.path,
-                workspace=workspace,
-                profile=profile,
-                tools=tools,
-                agent=agent,
-                expected_binding=binding,
-                require_bound_tools=True,
-                switch_model=switch_model,
-                history_agent=catalog.history_agent,
-            )
-            # The start's prompt and budget, before any admission (DE44m).
-            await configured(product, start)
-            product = await named(
-                product, args.session_name if selection.action == "open" else None
-            )
-        except ToolCatalogNotBound:
-            # A store bound with other tools, or with tools but without the
-            # ordinary stops (the explicit SDK's).
-            raise DurableCLIError("tools", exit_code=1) from None
-        return await _started(product)
-
-    async def _started(product: DurableProductSession) -> DurableProductSession:
-        """The lifetime opened: ``session_start`` before the first command
-        (DE44z); a failing hook dispatch closes the product."""
+        product = await ordinary_startup.open_selected(
+            args, selection, profile, start, catalog, on_report, switch_model
+        )
+        # The lifetime opened: ``session_start`` before the first command
+        # (DE44z); a failing hook dispatch closes the product.
         try:
             await host_thread(catalog.start)
         except BaseException:
@@ -359,11 +244,11 @@ def _serve(
             catalog=catalog,
         ),
         session_id=selection.session_id,
-        expand=_expander(start, suffix, notice),
+        expand=_expander(start, _suffix(selection), notice),
         commands=start.hooks,
     )
     server.on_report = on_report
-    server.tools = tools
+    server.tools = catalog.tools
     server.start = start
     server.observe = catalog.observe()
     server.events = None if start.hooks is None else start.hooks.events
@@ -608,4 +493,4 @@ class OrdinaryRpcServer(DurableRpcServer):
         self._respond(cid, command, data)
 
 
-__all__ = ["run_if_durable", "select_durable_rpc"]
+__all__ = ["run_if_durable"]

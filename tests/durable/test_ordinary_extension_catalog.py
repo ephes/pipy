@@ -35,7 +35,7 @@ from test_host_agent import (
 from test_host_agent import workspace as host_workspace
 from tool_support import CountedWire
 
-from pipy_harness import cli, headless_durable, sdk
+from pipy_harness import cli, ordinary_startup, sdk
 
 ENV = "PIPY_DURABLE_DEFAULT"
 SUPPORT = str(Path(__file__).parent)
@@ -79,7 +79,7 @@ def profile(root, wire):
 def use_wire(root, monkeypatch, calls=CALLS):
     wire = CountedWire(root, calls)
     monkeypatch.setattr(
-        headless_durable, "headless_profile", lambda *_a, **_k: profile(root, wire)
+        ordinary_startup, "startup_profile", lambda *_a, **_k: profile(root, wire)
     )
     return wire
 
@@ -346,7 +346,7 @@ os.environ['PIPY_DURABLE_DEFAULT']='1'
 from contextlib import redirect_stdout
 from generation_support import SPEC
 from tool_support import CountedWire,counts
-from pipy_harness import cli,headless_durable,product_durable,sdk
+from pipy_harness import cli,ordinary_startup,product_durable,sdk
 from pipy_harness.native.durable import sqlite
 event_stream=sys.stdout
 def say(event,**fields):
@@ -356,7 +356,7 @@ def barrier(stage):
     assert command()=='release'
 wire=CountedWire(root,('greet','mcp__srv__echo'))
 profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
-headless_durable.headless_profile=lambda *a,**k:profile
+ordinary_startup.startup_profile=lambda *a,**k:profile
 original_submit=product_durable.DurableBackedProductSession.submit_input
 def submit(self,admitted):
     if cut=='bound': barrier(cut)
@@ -518,7 +518,7 @@ def test_the_ordinary_rpc_calls_extension_and_mcp_tools(root, monkeypatch, flags
     # ``use_rpc_wire`` replaces the profile builders; restore them afterwards.
     monkeypatch.setattr(durable_cli, "build_profile", durable_cli.build_profile)
     monkeypatch.setattr(
-        headless_durable, "headless_profile", headless_durable.headless_profile
+        ordinary_startup, "startup_profile", ordinary_startup.startup_profile
     )
     wire = CountedWire(root, CALLS)
     use_rpc_wire(wire, root)
@@ -565,7 +565,7 @@ def test_the_ordinary_rpc_clones_a_session_bound_with_extension_and_mcp_tools(
     monkeypatch.setenv("PIPY_NATIVE_SESSIONS_ROOT", str(root / "XDG_STATE_HOME"))
     monkeypatch.setattr(durable_cli, "build_profile", durable_cli.build_profile)
     monkeypatch.setattr(
-        headless_durable, "headless_profile", headless_durable.headless_profile
+        ordinary_startup, "startup_profile", ordinary_startup.startup_profile
     )
     wire = CountedWire(root, CALLS)
     use_rpc_wire(wire, root)
@@ -836,7 +836,7 @@ def test_the_rpc_profile_reads_the_catalogs_settings(root, monkeypatch):
         return rpc_profile(root, wire)
 
     # DE44m: the RPC start resolves its profile as the print route does.
-    monkeypatch.setattr(headless_durable, "headless_profile", build)
+    monkeypatch.setattr(ordinary_startup, "startup_profile", build)
     rpc = Ordinary(
         root,
         "--mode",

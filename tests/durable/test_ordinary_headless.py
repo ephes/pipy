@@ -26,7 +26,7 @@ from sqlite_child_support import Child
 from test_product_process import PROGRAM, SUPPORT
 from tool_support import CountedWire, counts
 
-from pipy_harness import cli, headless_durable, sdk, tui_durable
+from pipy_harness import cli, ordinary_selection, ordinary_startup, sdk
 from pipy_harness.native.catalog import NativeModelSpec
 from pipy_harness.native.durable import sqlite as durable_sqlite
 from pipy_harness.native.session_activity import read_activity
@@ -69,8 +69,8 @@ def wire(tmp_path, monkeypatch):
     """Offline test injection: the profile the headless path builds."""
     value = Wire()
     monkeypatch.setattr(
-        headless_durable,
-        "headless_profile",
+        ordinary_startup,
+        "startup_profile",
         lambda *_args, **_kwargs: profile(tmp_path, value),
     )
     return value
@@ -253,7 +253,7 @@ def test_empty_resume_picker_on_a_terminal_starts_new(
     monkeypatch.setenv(ENV, "1")
     streams = Streams(monkeypatch)
     monkeypatch.setattr(cli, "_startup_stdin_is_tty", lambda: True)
-    monkeypatch.setattr(tui_durable, "_stderr_is_tty", lambda: True)
+    monkeypatch.setattr(ordinary_selection, "_stderr_is_tty", lambda: True)
     code = cli.main(["-p", "-r", *BASE, "hi", "--cwd", str(workspace)])
     assert code == 0, streams.stderr
     assert len(stores(tmp_path)) == 1
@@ -268,12 +268,12 @@ def test_resume_with_stderr_redirected_continues_the_latest_store(
     monkeypatch.setenv(ENV, "1")
     assert run(monkeypatch, workspace, "-p", *BASE, "first")[0] == 0
     monkeypatch.setattr(cli, "_startup_stdin_is_tty", lambda: True)
-    monkeypatch.setattr(tui_durable, "_stderr_is_tty", lambda: False)
+    monkeypatch.setattr(ordinary_selection, "_stderr_is_tty", lambda: False)
 
     def no_picker(*_args):
         raise AssertionError("the picker ran")
 
-    monkeypatch.setattr(tui_durable, "pick_session", no_picker)
+    monkeypatch.setattr(ordinary_selection, "pick_session", no_picker)
     code, streams = run(monkeypatch, workspace, "-p", "-r", *BASE, "second")
     assert (code, streams.stdout) == (0, "done\n"), streams.stderr
     assert len(stores(tmp_path)) == 1 and len(wire.calls) == 2
@@ -288,7 +288,7 @@ def test_session_with_resume_flag_on_a_terminal_opens_the_store(
     assert run(monkeypatch, workspace, "-p", *BASE, "first")[0] == 0
     (store,) = stores(tmp_path)
     monkeypatch.setattr(cli, "_startup_stdin_is_tty", lambda: True)
-    monkeypatch.setattr(tui_durable, "_stderr_is_tty", lambda: True)
+    monkeypatch.setattr(ordinary_selection, "_stderr_is_tty", lambda: True)
     code, streams = run(
         monkeypatch, workspace, "-p", "-r", "--session", str(store), *BASE, "second"
     )
@@ -441,7 +441,7 @@ def test_the_ordinary_retry_policy_bounds_the_generation(workspace, retry, expec
     (workspace / ".pipy").mkdir()
     (workspace / ".pipy" / "settings.json").write_text(json.dumps({"retry": retry}))
     settings = SettingsManager.for_workspace(workspace, project_trusted=True)
-    assert headless_durable._generation_retry(settings) == GenerationRetry(*expected)
+    assert ordinary_startup._generation_retry(settings) == GenerationRetry(*expected)
 
 
 def test_fork_of_a_durable_store_runs_in_a_named_child(
@@ -512,7 +512,7 @@ def test_legacy_policy_keeps_the_ordinary_print_run(tmp_path, workspace, monkeyp
     def refuse(*_args, **_kwargs):
         raise AssertionError("the legacy policy must not build a durable profile")
 
-    monkeypatch.setattr(headless_durable, "headless_profile", refuse)
+    monkeypatch.setattr(ordinary_startup, "startup_profile", refuse)
     # DE44h: only 0 keeps it; the variable absent is durable.
     monkeypatch.setenv(ENV, "0")
     code, streams = run(
@@ -551,8 +551,8 @@ def test_another_profile_refuses_before_admission(
     (store,) = stores(tmp_path)
     other = NativeModelSpec("openai", "gpt-other", "Other", "openai-completions")
     monkeypatch.setattr(
-        headless_durable,
-        "headless_profile",
+        ordinary_startup,
+        "startup_profile",
         lambda *_a, **_k: profile(tmp_path, wire, other),
     )
     code, streams = run(monkeypatch, workspace, "-p", "-c", *BASE, "second")
@@ -572,14 +572,14 @@ def test_continuing_applies_this_invocations_thinking_level(
     reasoning = NativeModelSpec(
         "openai", "gpt-test", "Test", "openai-completions", reasoning=True
     )
-    built = headless_durable.headless_profile
+    built = ordinary_startup.startup_profile
     wire = Wire()
 
     def offline(args, root, settings):
         level = built(args, root, settings)._driver.thinking
         return profile(tmp_path, wire, reasoning, level)
 
-    monkeypatch.setattr(headless_durable, "headless_profile", offline)
+    monkeypatch.setattr(ordinary_startup, "startup_profile", offline)
     monkeypatch.setenv(ENV, "1")
     model = ["--native-provider", "openai", "--native-model", "gpt-6.1-sol"]
     for extra, level, text in (([], "low", "first"), (["-c"], "high", "second")):
@@ -620,8 +620,8 @@ def test_a_failed_run_reports_on_stderr_with_status_one(
 ):
     failing = Wire(failure=True)
     monkeypatch.setattr(
-        headless_durable,
-        "headless_profile",
+        ordinary_startup,
+        "startup_profile",
         lambda *_a, **_k: profile(tmp_path, failing),
     )
     monkeypatch.setenv(ENV, "1")
@@ -669,11 +669,11 @@ os.environ['PIPY_DURABLE_DEFAULT']='1'
 # The recovering test process's lock namespace.
 os.environ['PIPY_NATIVE_WRITER_LOCK_DIR']=str(root/'locks')
 from contextlib import redirect_stdout
-from pipy_harness import cli, headless_durable, product_durable
+from pipy_harness import cli, ordinary_startup, product_durable
 event_stream=sys.stdout
 def say(event,**fields):
     event_stream.write(json.dumps({'event':event,'pid':os.getpid(),**fields})+'\n');event_stream.flush()
-headless_durable.headless_profile=lambda *a,**k:profile
+ordinary_startup.startup_profile=lambda *a,**k:profile
 original_submit=product_durable.DurableBackedProductSession.submit_input
 def submit(self,content):
     if cut=='before-admission': barrier(cut)
@@ -752,7 +752,7 @@ def test_print_writer_killed_then_json_mode_recovers(tmp_path, monkeypatch, cut)
         runtime_api_key="fixture-key",
         http_client=CountedWire(tmp_path, ()),
     )
-    monkeypatch.setattr(headless_durable, "headless_profile", lambda *a, **k: recovery)
+    monkeypatch.setattr(ordinary_startup, "startup_profile", lambda *a, **k: recovery)
     monkeypatch.setenv(ENV, "1")
     streams = Streams(monkeypatch)
     code = cli.main(
@@ -846,7 +846,7 @@ def _script_profile(tmp_path, monkeypatch, *rounds):
 
     value = Script(*rounds)
     monkeypatch.setattr(
-        headless_durable, "headless_profile", lambda *_a, **_k: profile(tmp_path, value)
+        ordinary_startup, "startup_profile", lambda *_a, **_k: profile(tmp_path, value)
     )
     return value
 
@@ -948,10 +948,10 @@ class Scripted(Wire):
             call=response.body['choices'][0]['message']['tool_calls'][0]
             call['function']['arguments']=json.dumps({'command':'echo effect >> effect.txt'})
         return response
-from pipy_harness import cli,headless_durable,sdk
+from pipy_harness import cli,ordinary_startup,sdk
 from pipy_harness.native.tools import bash
 profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=Scripted())
-headless_durable.headless_profile=lambda *a,**k:profile
+ordinary_startup.startup_profile=lambda *a,**k:profile
 original=bash.BashTool.invoke
 def invoke(self,request,context):
     result=original(self,request,context)
@@ -986,7 +986,7 @@ def test_print_killed_in_a_tool_then_json_mode_recovers(tmp_path, monkeypatch):
         runtime_api_key="fixture-key",
         http_client=CountedWire(tmp_path, ()),
     )
-    monkeypatch.setattr(headless_durable, "headless_profile", lambda *a, **k: recovery)
+    monkeypatch.setattr(ordinary_startup, "startup_profile", lambda *a, **k: recovery)
     monkeypatch.setenv(ENV, "1")
     streams = Streams(monkeypatch)
     code = cli.main(

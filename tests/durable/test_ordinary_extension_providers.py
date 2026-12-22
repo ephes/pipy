@@ -91,11 +91,11 @@ def root(tmp_path, monkeypatch):
     # DE44h: the legacy reference unless a test sets 1 (absent is durable).
     monkeypatch.setenv(ENV, "0")
     monkeypatch.delenv("PI_SESSION_DIR", raising=False)
-    from pipy_harness import durable_cli, headless_durable
+    from pipy_harness import durable_cli, ordinary_startup
 
     monkeypatch.setattr(durable_cli, "build_profile", durable_cli.build_profile)
     monkeypatch.setattr(
-        headless_durable, "headless_profile", headless_durable.headless_profile
+        ordinary_startup, "startup_profile", ordinary_startup.startup_profile
     )
     (tmp_path / "work").mkdir()
     return tmp_path
@@ -604,7 +604,7 @@ def test_an_unbound_extension_profile_refuses_by_name(root, monkeypatch):
     refuses before any file."""
     from pipy_harness import sdk
     from pipy_harness.native.catalog import NativeModelSpec
-    from pipy_harness.product_durable import DurableOrdinaryUnsupported
+    from pipy_harness.ordinary_start import DurableOrdinaryUnsupported
 
     monkeypatch.setenv(ENV, "1")
     spec = NativeModelSpec("ext", "m", "m", "extension-provider")

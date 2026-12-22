@@ -37,7 +37,7 @@ from test_ordinary_extension_catalog import (
 from test_ordinary_extension_hooks import requests
 from tool_support import CountedWire
 
-from pipy_harness import headless_durable
+from pipy_harness import ordinary_startup
 
 EVENTS = r"""
 import json
@@ -118,7 +118,7 @@ def lifecycle(root: Path) -> list[str]:
 def use_wire(root, monkeypatch, calls=("greet", "mcp__srv__echo")) -> CountedWire:
     wire = CountedWire(root, calls)
     monkeypatch.setattr(
-        headless_durable, "headless_profile", lambda *_a, **_k: profile(root, wire)
+        ordinary_startup, "startup_profile", lambda *_a, **_k: profile(root, wire)
     )
     return wire
 
@@ -218,7 +218,7 @@ def _rpc(root, monkeypatch, *flags):
     monkeypatch.setenv("PIPY_NATIVE_SESSIONS_ROOT", str(root / "XDG_STATE_HOME"))
     monkeypatch.setattr(durable_cli, "build_profile", durable_cli.build_profile)
     monkeypatch.setattr(
-        headless_durable, "headless_profile", headless_durable.headless_profile
+        ordinary_startup, "startup_profile", ordinary_startup.startup_profile
     )
     wire = CountedWire(root, ())
     use_rpc_wire(wire, root)
@@ -295,7 +295,7 @@ os.environ['PIPY_DURABLE_DEFAULT']='1'
 from contextlib import redirect_stdout
 from generation_support import SPEC
 from tool_support import CountedWire,counts
-from pipy_harness import cli,headless_durable,sdk
+from pipy_harness import cli,ordinary_startup,sdk
 event_stream=sys.stdout
 def say(event,**fields):
     event_stream.write(json.dumps({'event':event,'pid':os.getpid(),**fields})+'\n');event_stream.flush()
@@ -308,7 +308,7 @@ class Killed(CountedWire):
         return super().post_json(url,**kwargs)
 wire=Killed(root,('greet',))
 profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
-headless_durable.headless_profile=lambda *a,**k:profile
+ordinary_startup.startup_profile=lambda *a,**k:profile
 with (root/'killed-print-output.txt').open('w') as output,redirect_stdout(output):
     cli.main(['-p','--no-mcp','--cwd',str(root/'work'),'input'])
 raise AssertionError('required kill barrier absent')

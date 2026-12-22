@@ -71,7 +71,9 @@ product (`native/durable/`: one SQLite PathOwner, Session and scheduler per
 writer, Memory for `--no-session`), driven by the durable adapters
 (`tui_durable.py`/`durable_tui.py`, `headless_durable.py`, `rpc_durable.py`
 over `durable_rpc.py`, `product_durable.py` for the SDK) with committed
-projections feeding the same sinks; `0` creates them with the composition
+projections feeding the same sinks. The routes share how a start is selected
+(`ordinary_selection.py`), what it composes (`ordinary_start.py`) and, on a
+command line, how it is resolved and opened (`ordinary_startup.py`); `0` creates them with the composition
 above (the rollback). An existing session follows its own binding under every
 value: a store opens durably, a JSONL tree with the legacy executor.
 [Durable sessions by default](sessions.md#durable-sessions-by-default) ·

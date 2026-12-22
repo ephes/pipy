@@ -75,12 +75,12 @@ class Answers(Wire):
 
 @pytest.fixture
 def wire(tmp_path, monkeypatch):
-    from pipy_harness import headless_durable
+    from pipy_harness import ordinary_startup
 
     value = Answers()
     monkeypatch.setattr(
-        headless_durable,
-        "headless_profile",
+        ordinary_startup,
+        "startup_profile",
         lambda *_args, **_kwargs: profile(tmp_path, value),
     )
     return value

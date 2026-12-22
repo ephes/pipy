@@ -45,7 +45,7 @@ from test_ordinary_extension_catalog import (
 )
 from test_ordinary_extension_catalog import root as _root  # noqa: F401 - fixture
 
-from pipy_harness import headless_durable, sdk
+from pipy_harness import ordinary_startup, sdk
 
 CALLS = ("greet", "mcp__srv__echo")
 
@@ -94,7 +94,7 @@ class RunWire(Wire):
 def _wire(root, monkeypatch, plan=None, names=CALLS):
     wire = RunWire(root, plan, names)
     monkeypatch.setattr(
-        headless_durable, "headless_profile", lambda *_a, **_k: profile(root, wire)
+        ordinary_startup, "startup_profile", lambda *_a, **_k: profile(root, wire)
     )
     return wire
 
@@ -272,7 +272,7 @@ os.environ['PIPY_DURABLE_DEFAULT']='1'
 from contextlib import redirect_stdout
 from generation_support import SPEC
 from tool_support import CountedWire,counts
-from pipy_harness import cli,headless_durable,sdk
+from pipy_harness import cli,ordinary_startup,sdk
 from pipy_harness.native.durable import sqlite
 event_stream=sys.stdout
 def say(event,**fields):
@@ -286,7 +286,7 @@ class Cut(CountedWire):
         return super().post_json(url,**kwargs)
 wire=Cut(root,tuple(sys.argv[5].split(',')))
 profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
-headless_durable.headless_profile=lambda *a,**k:profile
+ordinary_startup.startup_profile=lambda *a,**k:profile
 def committed(db):
     rows=[sqlite._decode(r[0]) for r in db.execute('SELECT record FROM tasks')]
     tools=[r for r in rows if r['kind']=='pi.tool']

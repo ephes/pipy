@@ -36,12 +36,12 @@ from sqlite_child_support import Child
 from test_ordinary_sdk import Recording, record_requests
 from test_ordinary_tool_stops import Script
 
-from pipy_harness import cli, headless_durable, sdk
+from pipy_harness import cli, ordinary_selection, ordinary_startup, sdk
 from pipy_harness.native.agent.messages import AgentUserMessage
 from pipy_harness.native.durable.canonical_codec import decode_canonical
 from pipy_harness.native.resource_loading import RuntimeResourceOptions
 from pipy_harness.native.settings import SettingsManager
-from pipy_harness.product_durable import DurableOrdinaryUnsupported
+from pipy_harness.ordinary_start import DurableOrdinaryUnsupported
 
 ENV = "PIPY_DURABLE_DEFAULT"
 BASE = ["--no-tools", "-ne"]
@@ -90,7 +90,7 @@ def wire(tmp_path, monkeypatch):
         value.args.append(args)
         return profile(tmp_path, value)
 
-    monkeypatch.setattr(headless_durable, "headless_profile", resolve)
+    monkeypatch.setattr(ordinary_startup, "startup_profile", resolve)
     return value
 
 
@@ -310,8 +310,8 @@ def test_a_migrated_store_takes_the_starts_prompt_and_reverses(
 def _budget_wire(tmp_path, monkeypatch, *rounds):
     value = Script(*rounds)
     monkeypatch.setattr(
-        headless_durable,
-        "headless_profile",
+        ordinary_startup,
+        "startup_profile",
         lambda *_a, **_k: profile(tmp_path, value),
     )
     return value
@@ -358,7 +358,7 @@ def test_skill_and_template_commands_expand_into_the_input(
     tmp_path, workspace, monkeypatch, wire, mode, flags
 ):
     from pipy_harness.native.resources import dispatch_resource_command
-    from pipy_harness.product_durable import ordinary_resources
+    from pipy_harness.ordinary_start import ordinary_resources
 
     monkeypatch.setenv(ENV, "1")
     _skill(tmp_path)
@@ -442,7 +442,7 @@ def test_api_key_reaches_the_start(tmp_path, workspace, monkeypatch, wire):
 
 
 def test_the_start_profile_carries_the_runtime_key(tmp_path, workspace):
-    """``headless_profile`` gives ``--api-key`` to the starting model as its
+    """``startup_profile`` gives ``--api-key`` to the starting model as its
     runtime key; a prepared generation saves only that one was given."""
     from types import SimpleNamespace
 
@@ -458,11 +458,11 @@ def test_the_start_profile_carries_the_runtime_key(tmp_path, workspace):
         api_key="k-2",
     )
     settings = SettingsManager.for_workspace(workspace, project_trusted=False)
-    found = headless_durable.headless_profile(args, workspace, settings)
+    found = ordinary_startup.startup_profile(args, workspace, settings)
     assert found._driver.runtime_api_key == "k-2"
     args.api_key = None
     assert (
-        headless_durable.headless_profile(
+        ordinary_startup.startup_profile(
             args, workspace, settings
         )._driver.runtime_api_key
         is None
@@ -647,7 +647,7 @@ def test_the_terminal_expands_typed_resource_commands(tmp_path, workspace):
     """After the terminal's own commands, a typed skill, template or custom
     command is sent as its expansion; other ``/`` lines are not sent."""
     from pipy_harness import durable_tui, tui_durable
-    from pipy_harness.product_durable import ordinary_resources
+    from pipy_harness.ordinary_start import ordinary_resources
 
     template = _template(tmp_path)
     resources = ordinary_resources(
@@ -723,7 +723,7 @@ def test_the_terminal_stores_its_start_and_takes_its_flags(
 
     monkeypatch.setattr(tui_durable, "_terminal", lambda: True)
     monkeypatch.setattr(cli, "_startup_stdin_is_tty", lambda: True)
-    monkeypatch.setattr(tui_durable, "_stderr_is_tty", lambda: True)
+    monkeypatch.setattr(ordinary_selection, "_stderr_is_tty", lambda: True)
     monkeypatch.setattr(durable_tui, "run_terminal", drive)
     argv = [
         "-c",
@@ -768,7 +768,7 @@ os.environ['PIPY_DURABLE_DEFAULT']='1'
 from contextlib import redirect_stdout
 from generation_support import SPEC
 from tool_support import CountedWire,counts
-from pipy_harness import cli,headless_durable,sdk
+from pipy_harness import cli,ordinary_startup,sdk
 from pipy_harness.durable_sync_api import DurableSyncSession
 from pipy_harness.native.durable import sqlite
 event_stream=sys.stdout
@@ -779,7 +779,7 @@ def barrier(stage):
     assert command()=='release'
 wire=CountedWire(root,())
 profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
-headless_durable.headless_profile=lambda *a,**k:profile
+ordinary_startup.startup_profile=lambda *a,**k:profile
 original=DurableSyncSession.configure
 def configure(self,**options):
     original(self,**options)
@@ -810,7 +810,7 @@ def test_a_kill_after_the_start_was_stored_recovers_with_the_seeded_prompt(
     database(tmp_path)
     first = CountedWire(tmp_path, ())
     monkeypatch.setattr(
-        headless_durable, "headless_profile", lambda *_a, **_k: profile(tmp_path, first)
+        ordinary_startup, "startup_profile", lambda *_a, **_k: profile(tmp_path, first)
     )
     seen = record_requests(monkeypatch)
     assert run(monkeypatch, workspace, "-p", *BASE, "first")[0] == 0
@@ -826,7 +826,7 @@ def test_a_kill_after_the_start_was_stored_recovers_with_the_seeded_prompt(
     assert killed.startswith("Killed preamble.")
     wire = CountedWire(tmp_path, ())
     monkeypatch.setattr(
-        headless_durable, "headless_profile", lambda *_a, **_k: profile(tmp_path, wire)
+        ordinary_startup, "startup_profile", lambda *_a, **_k: profile(tmp_path, wire)
     )
     code, streams = run(monkeypatch, workspace, "--mode", "json", "-c", *BASE, "third")
     assert code == 0, streams.stderr
@@ -1075,7 +1075,7 @@ def test_a_passed_through_resource_line_is_an_ordinary_turn(tmp_path, workspace)
     ordinary turn, so its file references resolve (DE44t); an expansion
     reads none."""
     from pipy_harness import tui_durable
-    from pipy_harness.product_durable import expand_prompt, ordinary_resources
+    from pipy_harness.ordinary_start import expand_prompt, ordinary_resources
 
     (workspace / "notes.txt").write_text("private")
     resources = ordinary_resources(
@@ -1092,7 +1092,7 @@ def test_a_passed_through_resource_line_is_an_ordinary_turn(tmp_path, workspace)
 def test_an_extension_command_name_ends_at_the_first_space(tmp_path, workspace):
     """As the ordinary extension dispatcher: ``/hello`` then a tab is not
     the command ``hello``."""
-    from pipy_harness.product_durable import expand_prompt, ordinary_resources
+    from pipy_harness.ordinary_start import expand_prompt, ordinary_resources
 
     resources = ordinary_resources(
         workspace, SettingsManager.for_workspace(workspace, project_trusted=False), None
@@ -1376,7 +1376,7 @@ def test_the_runtime_key_follows_the_resolved_row(workspace):
             api_key="k",
             api_key_owner=owner,
         )
-        profile = headless_durable.headless_profile(args, workspace, settings)
+        profile = ordinary_startup.startup_profile(args, workspace, settings)
         return profile._driver.runtime_api_key
 
     assert key("OPENAI", "openai") == "k"
@@ -1401,14 +1401,14 @@ def test_the_runtime_key_follows_the_resolved_provider(workspace, monkeypatch):
     args = SimpleNamespace(
         native_provider="OpenAI", native_model=MODEL, thinking=None, api_key="k"
     )
-    owner = headless_durable.headless_profile(args, workspace, settings)._selection[0]
+    owner = ordinary_startup.startup_profile(args, workspace, settings)._selection[0]
     assert owner == "openai"
     models = CatalogModels(SimpleNamespace(workspace=workspace), args, settings, owner)
     assert "openai" in {provider for provider, _model in models.available()}
     seen = []
     monkeypatch.setattr(
-        headless_durable,
-        "headless_profile",
+        ordinary_startup,
+        "startup_profile",
         lambda chosen, *_a: seen.append((chosen.api_key, chosen.api_key_owner)),
     )
     models.profile("openai", MODEL)

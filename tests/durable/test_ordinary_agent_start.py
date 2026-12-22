@@ -216,7 +216,7 @@ os.environ['PIPY_DURABLE_DEFAULT']='1'
 from contextlib import redirect_stdout
 from generation_support import SPEC
 from tool_support import CountedWire,counts
-from pipy_harness import cli,headless_durable,sdk
+from pipy_harness import cli,ordinary_startup,sdk
 from pipy_harness.native.durable import sqlite
 event_stream=sys.stdout
 def say(event,**fields):
@@ -226,7 +226,7 @@ def barrier(stage):
     assert command()=='release'
 wire=CountedWire(root,())
 profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
-headless_durable.headless_profile=lambda *a,**k:profile
+ordinary_startup.startup_profile=lambda *a,**k:profile
 def committed(db):
     rows=[sqlite._decode(r[0]) for r in db.execute('SELECT record FROM tasks')]
     # The admission committed the run's generation; no request yet.
@@ -486,7 +486,7 @@ def test_a_model_with_mid_conversation_system_messages_refuses(root, monkeypatch
 
     from generation_support import SPEC
 
-    from pipy_harness import headless_durable
+    from pipy_harness import ordinary_startup
 
     _extension(root, "start", START)
     monkeypatch.setenv(ENV, "1")
@@ -498,7 +498,7 @@ def test_a_model_with_mid_conversation_system_messages_refuses(root, monkeypatch
         runtime_api_key="fixture-key",
         http_client=wire,
     )
-    monkeypatch.setattr(headless_durable, "headless_profile", lambda *_a, **_k: mid)
+    monkeypatch.setattr(ordinary_startup, "startup_profile", lambda *_a, **_k: mid)
     code, streams = run(monkeypatch, root, "-p", "--no-mcp", "hello")
     assert code == 2, streams.stderr
     assert "extension_hooks is not supported" in streams.stderr
@@ -601,7 +601,7 @@ def test_a_model_change_to_mid_conversation_system_messages_refuses(root, monkey
     from generation_support import SPEC
     from test_ordinary_rpc import Ordinary, ask, ends
 
-    from pipy_harness import headless_durable
+    from pipy_harness import ordinary_startup
 
     _extension(root, "start", START)
     monkeypatch.setenv(ENV, "1")
@@ -617,7 +617,7 @@ def test_a_model_change_to_mid_conversation_system_messages_refuses(root, monkey
     def build(args, *_a, **_k):
         return mid if args.native_model == "gpt-mid" else profile(root, wire)
 
-    monkeypatch.setattr(headless_durable, "headless_profile", build)
+    monkeypatch.setattr(ordinary_startup, "startup_profile", build)
     rpc = Ordinary(root, "--mode", "rpc", "--no-mcp")
     try:
         state = {"id": "s", "type": "get_state"}

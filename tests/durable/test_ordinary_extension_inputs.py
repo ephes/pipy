@@ -155,12 +155,12 @@ def root(tmp_path, monkeypatch):
     # DE44h: the legacy reference unless a test sets 1 (absent is durable).
     monkeypatch.setenv(ENV, "0")
     monkeypatch.delenv("PI_SESSION_DIR", raising=False)
-    from pipy_harness import durable_cli, headless_durable
+    from pipy_harness import durable_cli, ordinary_startup
 
     # ``test_ordinary_rpc.use_wire`` replaces both profile builders.
     monkeypatch.setattr(durable_cli, "build_profile", durable_cli.build_profile)
     monkeypatch.setattr(
-        headless_durable, "headless_profile", headless_durable.headless_profile
+        ordinary_startup, "startup_profile", ordinary_startup.startup_profile
     )
     (tmp_path / "work").mkdir()
     (tmp_path / "PIPY_CONFIG_HOME" / "extensions" / "queue.py").write_text(
@@ -479,7 +479,7 @@ os.environ['PIPY_DURABLE_DEFAULT']='1'
 from contextlib import redirect_stdout
 from generation_support import SPEC
 from tool_support import CountedWire,counts
-from pipy_harness import cli,headless_durable,sdk
+from pipy_harness import cli,ordinary_startup,sdk
 from pipy_harness.native.durable import sqlite
 event_stream=sys.stdout
 def say(event,**fields):
@@ -489,7 +489,7 @@ def barrier(stage):
     assert command()=='release'
 wire=CountedWire(root,())
 profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
-headless_durable.headless_profile=lambda *a,**k:profile
+ordinary_startup.startup_profile=lambda *a,**k:profile
 def committed(db):
     rows=[sqlite._decode(r[0]) for r in db.execute('SELECT record FROM tasks')]
     # The steer's admission committed its run's generation; no request yet.

@@ -23,7 +23,14 @@ import pytest
 from test_ordinary_headless import run
 from test_ordinary_rpc import Ordinary, ask, ends, isolated, stores, work  # noqa: F401
 
-from pipy_harness import cli, durable_tui, headless_durable, sdk, tui_durable
+from pipy_harness import (
+    cli,
+    durable_tui,
+    ordinary_selection,
+    ordinary_startup,
+    sdk,
+    tui_durable,
+)
 from pipy_harness.native.catalog import NativeModelSpec
 from pipy_harness.native.durable.product_values import DurableProviderProfile
 from pipy_harness.native.session_selection import Selection
@@ -170,7 +177,7 @@ def test_the_terminal_continues_and_switches_like_the_print_run(
         return 0
 
     monkeypatch.setattr(tui_durable, "_terminal", lambda: True)
-    monkeypatch.setattr(tui_durable, "_stderr_is_tty", lambda: True)
+    monkeypatch.setattr(ordinary_selection, "_stderr_is_tty", lambda: True)
     monkeypatch.setattr(cli, "_startup_stdin_is_tty", lambda: True)
     monkeypatch.setattr(durable_tui, "run_terminal", drive)
     for extra in ((), M2, (), ("--native-model", "m")):
@@ -223,7 +230,7 @@ def test_a_start_without_a_model_never_undoes_another_process_s_switch(
     refuses and names the new one instead of switching back."""
     assert run(monkeypatch, work(tmp_path), *PRINT, "one")[0] == 0
     assert run(monkeypatch, work(tmp_path), *PRINT, "-c", *M2, "two")[0] == 0
-    monkeypatch.setattr(headless_durable, "stored_model", lambda *_a: ("lab", "m"))
+    monkeypatch.setattr(ordinary_startup, "stored_model", lambda *_a: ("lab", "m"))
     code, streams = run(monkeypatch, work(tmp_path), *PRINT, "-c", "three")
     assert code != 0 and "now uses lab/m2" in streams.stderr
     monkeypatch.undo()
@@ -245,15 +252,15 @@ def test_a_migrated_session_keeps_its_model(tmp_path, monkeypatch, isolated):  #
     class Profile:
         _selection = ("lab", "m", "openai-completions")
 
-    monkeypatch.setattr(headless_durable, "route_profile", lambda *_a: Profile())
-    monkeypatch.setattr(headless_durable, "stored_model", lambda *_a: ("lab", "m"))
+    monkeypatch.setattr(ordinary_startup, "route_profile", lambda *_a: Profile())
+    monkeypatch.setattr(ordinary_startup, "stored_model", lambda *_a: ("lab", "m"))
     for model in (None, "m2"):
         args = SimpleNamespace(native_provider=None, native_model=model)
-        _, switch = headless_durable.session_profile(
+        _, switch = ordinary_startup.session_profile(
             args, selection, tmp_path, None, None
         )
         assert switch == "no"
-        _, switch = headless_durable.session_profile(
+        _, switch = ordinary_startup.session_profile(
             args, replace(selection, generation=None), tmp_path, None, None
         )
         assert switch == ("model" if model else "api")

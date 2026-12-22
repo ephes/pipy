@@ -48,7 +48,7 @@ from test_ordinary_extension_catalog import (
 from test_ordinary_loadout import Rounds, described
 from test_ordinary_reach import _module, declarations, tool_results
 
-from pipy_harness import headless_durable, sdk
+from pipy_harness import ordinary_startup, sdk
 
 # ``present`` presents the loadout from the declared tools it is shown:
 # before ``late`` is loaded it hides ``greet``; once ``tool_search`` loaded
@@ -163,7 +163,7 @@ def durable_profile(root: Path, wire) -> sdk.DurableProviderProfile:
 def use_rounds(root: Path, monkeypatch, rounds) -> Rounds:
     wire = Rounds(root, rounds)
     profile = durable_profile(root, wire)
-    monkeypatch.setattr(headless_durable, "headless_profile", lambda *_a, **_k: profile)
+    monkeypatch.setattr(ordinary_startup, "startup_profile", lambda *_a, **_k: profile)
     return wire
 
 
@@ -246,14 +246,14 @@ os.environ['PIPY_DURABLE_DEFAULT']='1'
 from contextlib import redirect_stdout
 from generation_support import SPEC
 from test_ordinary_loadout import Rounds
-from pipy_harness import cli,headless_durable,sdk
+from pipy_harness import cli,ordinary_startup,sdk
 from pipy_harness.native.durable import sqlite
 event_stream=sys.stdout
 def say(event,**fields):
     event_stream.write(json.dumps({'event':event,'pid':os.getpid(),**fields})+'\n');event_stream.flush()
 wire=Rounds(root,json.loads(sys.argv[3]))
 profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
-headless_durable.headless_profile=lambda *a,**k:profile
+ordinary_startup.startup_profile=lambda *a,**k:profile
 def committed(db):
     rows=[sqlite._decode(r[0]) for r in db.execute('SELECT record FROM tasks')]
     ended=[r for r in rows if r['kind']=='pi.tool' and r['state']['status']=='terminal']
@@ -630,11 +630,11 @@ os.environ['PIPY_DURABLE_DEFAULT']='1'
 from contextlib import redirect_stdout
 from generation_support import SPEC
 from test_ordinary_loadout import Rounds
-from pipy_harness import cli,headless_durable,sdk
+from pipy_harness import cli,ordinary_startup,sdk
 from pipy_harness.native.durable import sqlite
 wire=Rounds(root,(('tool_search',{'query':'overdue chores'}),('read',{'path':'note.txt'})))
 profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
-headless_durable.headless_profile=lambda *a,**k:profile
+ordinary_startup.startup_profile=lambda *a,**k:profile
 def committed(db):
     rows=[sqlite._decode(r[0]) for r in db.execute('SELECT record FROM tasks')]
     tools=[r for r in rows if r['kind']=='pi.tool']
@@ -767,11 +767,11 @@ os.environ['PIPY_DURABLE_DEFAULT']='1'
 from contextlib import redirect_stdout
 from generation_support import SPEC
 from test_ordinary_loadout import Rounds
-from pipy_harness import cli,headless_durable,sdk
+from pipy_harness import cli,ordinary_startup,sdk
 from pipy_harness.native.durable import sqlite
 wire=Rounds(root,(('read',{'path':'note.txt'}),('ls',{})))
 profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
-headless_durable.headless_profile=lambda *a,**k:profile
+ordinary_startup.startup_profile=lambda *a,**k:profile
 def committed(db):
     rows=[sqlite._decode(r[0]) for r in db.execute('SELECT record FROM tasks')]
     if any(r['kind']=='pi.tool' and r['state']['status']=='terminal' for r in rows):
@@ -871,12 +871,12 @@ os.environ['PIPY_DURABLE_DEFAULT']='1'
 from contextlib import redirect_stdout
 from generation_support import SPEC
 from test_ordinary_loadout import Rounds
-from pipy_harness import cli,headless_durable,sdk
+from pipy_harness import cli,ordinary_startup,sdk
 from pipy_harness.native.durable import sqlite
 threshold=int(sys.argv[3])
 wire=Rounds(root,json.loads(sys.argv[4]))
 profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
-headless_durable.headless_profile=lambda *a,**k:profile
+ordinary_startup.startup_profile=lambda *a,**k:profile
 def committed(db):
     rows=[sqlite._decode(r[0]) for r in db.execute('SELECT record FROM tasks')]
     ended=[r for r in rows if r['kind']=='pi.tool' and r['state']['status']=='terminal']

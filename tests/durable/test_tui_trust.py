@@ -29,7 +29,13 @@ from test_ordinary_headless import profile
 from test_ordinary_tui import PROGRAM, once, provider_bodies
 from test_tui_process import TuiChild, screen_rows
 
-from pipy_harness import cli, durable_tui, headless_durable, tui_durable
+from pipy_harness import (
+    cli,
+    durable_tui,
+    ordinary_selection,
+    ordinary_startup,
+    tui_durable,
+)
 
 ENV = "PIPY_DURABLE_DEFAULT"
 STARTUP_CHECK = cli._startup_stdin_is_tty
@@ -84,7 +90,7 @@ def root(tmp_path, monkeypatch):
     (tmp_path / "work" / ".pipy" / "settings.json").write_text("{}")
     wire = Wire()
     monkeypatch.setattr(
-        headless_durable, "headless_profile", lambda *_a, **_k: profile(tmp_path, wire)
+        ordinary_startup, "startup_profile", lambda *_a, **_k: profile(tmp_path, wire)
     )
     return tmp_path
 
@@ -149,7 +155,7 @@ def terminal(monkeypatch):
 
     monkeypatch.setattr(tui_durable, "_terminal", lambda: True)
     monkeypatch.setattr(cli, "_startup_stdin_is_tty", lambda: True)
-    monkeypatch.setattr(tui_durable, "_stderr_is_tty", lambda: True)
+    monkeypatch.setattr(ordinary_selection, "_stderr_is_tty", lambda: True)
     monkeypatch.setattr(durable_tui, "run_terminal", drive)
     monkeypatch.setattr(cli, "_resolve_native_startup_session", ordinary)
     return driven
@@ -180,7 +186,7 @@ def test_rpc_activates_the_global_extensions_once(root, monkeypatch):
 
     wire = CountedWire(root, ())
     monkeypatch.setattr(
-        headless_durable, "headless_profile", lambda *_a, **_k: rpc_profile(root, wire)
+        ordinary_startup, "startup_profile", lambda *_a, **_k: rpc_profile(root, wire)
     )
     rpc = Ordinary(
         root,

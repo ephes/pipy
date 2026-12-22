@@ -74,11 +74,11 @@ def root(tmp_path, monkeypatch):
     monkeypatch.delenv("PI_SESSION_DIR", raising=False)
     # ``test_ordinary_rpc.use_wire`` replaces both profile builders; restore
     # them after each test, or later tests in the worker keep the fixture wire.
-    from pipy_harness import durable_cli, headless_durable
+    from pipy_harness import durable_cli, ordinary_startup
 
     monkeypatch.setattr(durable_cli, "build_profile", durable_cli.build_profile)
     monkeypatch.setattr(
-        headless_durable, "headless_profile", headless_durable.headless_profile
+        ordinary_startup, "startup_profile", ordinary_startup.startup_profile
     )
     (tmp_path / "work").mkdir()
     return tmp_path
@@ -254,7 +254,7 @@ def test_the_terminal_and_rpc_refuse_an_extension_provider_of_the_model(
     from test_ordinary_rpc import parse
 
     from pipy_harness import rpc_durable
-    from pipy_harness.product_durable import DurableOrdinaryUnsupported
+    from pipy_harness.ordinary_start import DurableOrdinaryUnsupported
 
     _provider(root, "openai")
     monkeypatch.setenv(ENV, "1")
@@ -267,11 +267,11 @@ def test_the_terminal_and_rpc_refuse_an_extension_provider_of_the_model(
     from test_ordinary_rpc import use_wire as use_rpc_wire
     from tool_support import CountedWire
 
-    from pipy_harness import headless_durable
+    from pipy_harness import ordinary_startup
 
     monkeypatch.setenv("PIPY_NATIVE_SESSIONS_ROOT", str(root / "XDG_STATE_HOME"))
     monkeypatch.setattr(
-        headless_durable, "headless_profile", headless_durable.headless_profile
+        ordinary_startup, "startup_profile", ordinary_startup.startup_profile
     )
     wire = CountedWire(root, ())
     use_rpc_wire(wire, root)
@@ -326,7 +326,7 @@ def test_the_sdk_refuses_an_extension_provider_of_the_model(root, monkeypatch):
     from tool_support import CountedWire
 
     from pipy_harness import sdk
-    from pipy_harness.product_durable import DurableOrdinaryUnsupported
+    from pipy_harness.ordinary_start import DurableOrdinaryUnsupported
 
     _provider(root, "openai")
     monkeypatch.setenv(ENV, "1")

@@ -168,7 +168,7 @@ class OrdinaryHooks:
 
         from pipy_harness.native.agent.content import ProductContent
         from pipy_harness.native.agent.messages import AgentUserMessage
-        from pipy_harness.product_durable import resolve_references
+        from pipy_harness.ordinary_start import resolve_references
 
         hooked = self.input(text)
         if hooked is None:
@@ -535,7 +535,7 @@ class OrdinaryHooks:
         system messages refuses ``extension_hooks`` (DE44zc): a hook's
         forced prompt makes the ordinary request send no transcript system
         message, the durable agent's ``pi.system`` rows still would."""
-        from pipy_harness.product_durable import DurableOrdinaryUnsupported
+        from pipy_harness.ordinary_start import DurableOrdinaryUnsupported
 
         if self.runtime.before_agent_start_hooks:
             raise DurableOrdinaryUnsupported(

@@ -1,0 +1,70 @@
+# Durable code: refactoring plan (2026-12-22)
+
+Goal: the durable execution code is easier to understand, change and test.
+Behaviour, public interfaces, stored formats and CLI commands stay as they are.
+Each step lands on its own, tested and reviewed, so the work can stop after any
+of them. This plan adds no features and no speculative abstractions.
+
+## What the code looks like today
+
+Measured on `7dcf6a655` over 60 days of history.
+
+- `durable_product_api.py` (4,466 lines, 158 changes) holds one class of about
+  3,100 lines. It opens and creates stores, admits input, drives runs and
+  compactions, rebinds models and tool catalogs, takes operator decisions and
+  forks, over some forty private fields. It is the only durable module without
+  a size gate: the 2,452-line ceiling covers `native/` only.
+- Four ordinary routes change together (15 to 19 shared commits per pair):
+  `rpc_durable.py`, `tui_durable.py`, `headless_durable.py` and
+  `product_durable.py`. RPC and TUI hold two copies of "open the selected
+  store", and three routes import private startup helpers from the print route.
+- `native/durable/` repeats a few protocols by hand: how a run starts (six
+  writers), how a failed run ends (five), how an observer callback is delivered
+  (three) and how a generation waits for its compaction (two).
+- `durable_rpc.py` mixes four concerns in one server class; three copies of
+  the side-thread bookkeeping differ, and the difference is a race.
+- Nearly every commit re-pins about nineteen fixture manifests (1,053 of 1,370
+  commits), each time with a throwaway script.
+
+## Rules for every step
+
+1. Pin today's behaviour first where no test covers the code that moves.
+2. A step is worth it when one responsibility ends up in one place, or a copy
+   or dead code is gone. Cutting a file is not a goal.
+3. No forwarding aliases for moved private names: callers and tests follow.
+4. Bugs found on the way are separate commits with a test that fails before.
+5. Manifests change only through `just durable-repin`. Measured values,
+   receipts and upstream references never change.
+
+## Steps, most valuable first
+
+| Step | Content | Why here |
+| --- | --- | --- |
+| 0 | `just durable-repin`; the defects found while reading | Every later step needs the re-pin; fixes should not wait for the rest |
+| 1 | One module owns what all ordinary routes share at startup: settings and trust, profile, start, opening the selected store | Removes the copies behind the most frequent joint changes |
+| 2 | `durable_product_api.py`: the store binding (create, open, catalog checks) and the configuration (model, settings, catalog, start) each get one owner beside the session | The most changed file; these two parts have the clearest own state |
+| 3 | `native/durable/`: one implementation each for failed-run endings, observer delivery and the compaction wait; dead code out | Small, mechanical, and it makes step 4 readable |
+| 4 | `generation.py` and `tool_execution.py`: streamed partials and abort settlement move out; they own their state or have none | The next two most changed runtime files |
+| 5 | One way to start a run | The most delicate copy; needs tests that pin the differences first |
+| 6 | `durable_rpc.py`: side threads and committed reads out of the server | Independent of the runtime steps |
+
+## Left alone on purpose
+
+- The scheduler's core (`_guard`, `_index`, reservation, drains): every part
+  reads the same fields under one lock, so a cut would only spread the
+  invariants over files.
+- The RPC server's run and compaction driver: its ordering came out of many
+  review rounds and it exists once.
+- `session_core.py`'s paired synchronous and asynchronous facades: typed
+  one-line methods over one core.
+- The manifests' design (hashing most of `src/`): that is the evidence
+  contract of the reference comparisons, not a refactoring question.
+
+## Status
+
+Updated with each step.
+
+| Step | State |
+| --- | --- |
+| 0 | done |
+| 1 | done |

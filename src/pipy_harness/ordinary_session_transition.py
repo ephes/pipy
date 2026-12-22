@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from .durable_tui_tree import ForkChoice
     from .native.durable.product_values import DurableProviderProfile
     from .ordinary_events import OrdinaryEvents
-    from .product_durable import OrdinaryStart
+    from .ordinary_start import OrdinaryStart
 
 Operation = Literal["fork", "clone", "switch", "new"]
 Refusal = Literal["missing_leaf", "unknown_entry", "extension_refusal"]
@@ -172,7 +172,7 @@ async def _target_profile(
     """The profile a switch opens ``path`` with: the source's, or the one
     for the model stored there when that is another. A store whose model
     cannot be read keeps the source's: the open then reports it."""
-    from .headless_durable import stored_model
+    from .ordinary_startup import stored_model
 
     if models is None:
         return profile

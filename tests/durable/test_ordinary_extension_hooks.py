@@ -353,14 +353,14 @@ class _EmptyArgumentsWire(CountedWire):
 def test_hooks_only_bind_an_agent_over_the_builtin_tools(root, monkeypatch):
     """An extension with a ``tool_call`` hook and no tool: the built-in
     tools become registry tools so the hook runs on their calls."""
-    from pipy_harness import headless_durable
+    from pipy_harness import ordinary_startup
 
     (root / "PIPY_CONFIG_HOME" / "extensions" / "greet.py").unlink()
     _watch(root)
     monkeypatch.setenv(ENV, "1")
     wire = _EmptyArgumentsWire(root, ("ls",))
     monkeypatch.setattr(
-        headless_durable, "headless_profile", lambda *_a, **_k: profile(root, wire)
+        ordinary_startup, "startup_profile", lambda *_a, **_k: profile(root, wire)
     )
     code, streams = run(monkeypatch, root, "-p", "--no-session", "--no-mcp", "hi")
     assert code == 0, streams.stderr
@@ -450,14 +450,14 @@ def test_the_ordinary_rpc_runs_commands_and_input_hooks(root, monkeypatch, flags
     from test_ordinary_rpc import Ordinary, ask, ends
     from test_ordinary_rpc import use_wire as use_rpc_wire
 
-    from pipy_harness import durable_cli, headless_durable
+    from pipy_harness import durable_cli, ordinary_startup
 
     _watch(root)
     monkeypatch.setenv(ENV, "1")
     monkeypatch.setenv("PIPY_NATIVE_SESSIONS_ROOT", str(root / "XDG_STATE_HOME"))
     monkeypatch.setattr(durable_cli, "build_profile", durable_cli.build_profile)
     monkeypatch.setattr(
-        headless_durable, "headless_profile", headless_durable.headless_profile
+        ordinary_startup, "startup_profile", ordinary_startup.startup_profile
     )
     wire = CountedWire(root, ())
     use_rpc_wire(wire, root)
@@ -853,7 +853,7 @@ os.environ['PIPY_DURABLE_DEFAULT']='1'
 from contextlib import redirect_stdout
 from generation_support import SPEC
 from tool_support import CountedWire,counts
-from pipy_harness import cli,headless_durable,ordinary_hooks,sdk
+from pipy_harness import cli,ordinary_startup,ordinary_hooks,sdk
 from pipy_harness.native.durable import sqlite
 event_stream=sys.stdout
 def say(event,**fields):
@@ -863,7 +863,7 @@ def barrier(stage):
     assert command()=='release'
 wire=CountedWire(root,('greet',))
 profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
-headless_durable.headless_profile=lambda *a,**k:profile
+ordinary_startup.startup_profile=lambda *a,**k:profile
 original=ordinary_hooks.OrdinaryHooks._before_tool
 async def before(self,call,api,context):
     value=await original(self,call,api,context)

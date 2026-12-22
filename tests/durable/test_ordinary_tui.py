@@ -47,7 +47,7 @@ from test_tui_process import (
     screen_rows,
 )
 
-from pipy_harness import cli, durable_tui, tui_durable
+from pipy_harness import cli, durable_tui, ordinary_selection, tui_durable
 from pipy_harness.native.agent.content import ProductContent
 from pipy_harness.native.agent.messages import AgentAssistantMessage, AgentUserMessage
 from pipy_harness.native.legacy_seed import transcript
@@ -81,12 +81,12 @@ def workspace(tmp_path):
 @pytest.fixture
 def wire(tmp_path, monkeypatch):
     """Offline test injection: the profile the ordinary route builds."""
-    from pipy_harness import headless_durable
+    from pipy_harness import ordinary_startup
 
     value = Wire()
     monkeypatch.setattr(
-        headless_durable,
-        "headless_profile",
+        ordinary_startup,
+        "startup_profile",
         lambda *_args, **_kwargs: profile(tmp_path, value),
     )
     return value
@@ -117,7 +117,7 @@ def terminal(monkeypatch):
 
     monkeypatch.setattr(tui_durable, "_terminal", lambda: True)
     monkeypatch.setattr(cli, "_startup_stdin_is_tty", lambda: True)
-    monkeypatch.setattr(tui_durable, "_stderr_is_tty", lambda: True)
+    monkeypatch.setattr(ordinary_selection, "_stderr_is_tty", lambda: True)
     monkeypatch.setattr(durable_tui, "run_terminal", drive)
     monkeypatch.setattr(cli, "_resolve_native_startup_session", ordinary)
     return driven
@@ -260,7 +260,7 @@ def test_a_typed_reference_resolves_as_in_the_ordinary_tui(
 
 
 def test_the_terminal_admits_the_provider_text(monkeypatch):
-    from pipy_harness.product_durable import OrdinaryInput
+    from pipy_harness.ordinary_start import OrdinaryInput
 
     calls = []
 
@@ -302,7 +302,7 @@ def test_an_oversized_text_with_an_image_refuses_as_the_text_alone():
     construction error (DE44t)."""
     from pipy_harness.native.agent.content import ImageContent
     from pipy_harness.native.durable.product_values import DurableProductError
-    from pipy_harness.product_durable import OrdinaryInput
+    from pipy_harness.ordinary_start import OrdinaryInput
 
     text = "x" * (AgentUserMessage.CONTENT_MAX_LENGTH + 1)
     admitted = OrdinaryInput(text, images=(ImageContent("aGk=", "image/png"),))
@@ -385,7 +385,7 @@ def picking(monkeypatch, choose):
         seen.append(([(r.path, r.session_id) for r in project], cwd))
         return choose(project)
 
-    monkeypatch.setattr(tui_durable, "pick_session", pick)
+    monkeypatch.setattr(ordinary_selection, "pick_session", pick)
     return seen
 
 
@@ -660,7 +660,7 @@ import types
 from pathlib import Path
 sys.path.insert(0, sys.argv[2])
 from generation_support import SPEC, Wire, JsonResponse
-from pipy_harness import headless_durable
+from pipy_harness import ordinary_startup
 from pipy_harness.sdk import DurableProviderProfile
 root = Path(sys.argv[1])
 hold = os.environ.get("PIPY_TEST_HOLD")
@@ -696,7 +696,7 @@ class Marked(Wire):
         return JsonResponse(200, reply)
 profile = DurableProviderProfile(SPEC, auth_path=root / "auth.json", env={},
     runtime_api_key="fixture-key", http_client=Marked())
-headless_durable.headless_profile = lambda *a, **k: profile
+ordinary_startup.startup_profile = lambda *a, **k: profile
 if os.environ.get("PIPY_TEST_HOLD_TOOL"):
     from pipy_harness.native.tools import bash
     original = bash.BashTool.invoke
@@ -903,8 +903,6 @@ def test_the_picker_draws_on_the_streams_the_startup_check_tests(monkeypatch):
     import sys
     from types import SimpleNamespace
 
-    from pipy_harness import tui_durable
-
     seen = {}
 
     class Fake:
@@ -915,8 +913,8 @@ def test_the_picker_draws_on_the_streams_the_startup_check_tests(monkeypatch):
                 screen=SimpleNamespace(close=lambda: None),
             )
 
-    monkeypatch.setattr(tui_durable, "TerminalUi", Fake)
-    assert tui_durable.pick_session([], [], "/", {}) is None
+    monkeypatch.setattr(ordinary_selection, "TerminalUi", Fake)
+    assert ordinary_selection.pick_session([], [], "/", {}) is None
     assert seen == {"input": sys.stdin, "terminal": sys.stderr}
 
 

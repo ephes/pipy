@@ -160,7 +160,7 @@ from pipy_harness.native.local_shell_record import (
     bash_execution_record,
     format_local_shell_record,
 )
-from pipy_harness.product_durable import OrdinaryInput
+from pipy_harness.ordinary_start import OrdinaryInput
 
 T = TypeVar("T")
 

@@ -46,7 +46,6 @@ listed in the DE44 work order.
 
 from __future__ import annotations
 
-import asyncio
 import functools
 import os
 import sys
@@ -54,17 +53,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from pipy_harness import durable_line, durable_tui, headless_durable
+from pipy_harness import durable_line, durable_tui, ordinary_startup
 from pipy_harness.durable_host_agent import diagnostic_line
-from pipy_harness.native.session_policy import read_durable_default
-from pipy_harness.native.session_selection import (
-    Selection,
-    SessionSelectionRefused,
-    select_session,
-    session_request,
-)
+from pipy_harness.native.session_selection import Selection
 from pipy_harness.native.tui import TerminalUi
-from pipy_harness.product_durable import (
+from pipy_harness.ordinary_selection import select_startup
+from pipy_harness.ordinary_start import (
+    LEGACY,
     DurableOrdinaryUnsupported,
     resolve_references,
 )
@@ -73,21 +68,10 @@ if TYPE_CHECKING:
     from pipy_harness.durable_tui_transfer import Reloaded
     from pipy_harness.native.durable.product_values import DurableProviderProfile
     from pipy_harness.native.resources import WorkspaceResources
-    from pipy_harness.native.session_discovery import SessionCandidate
-    from pipy_harness.native.session_tree_commands import SessionListEntry
     from pipy_harness.ordinary_catalog import OrdinaryCatalog
-    from pipy_harness.product_durable import OrdinaryStart
-    from pipy_harness.sdk import DurableProductSession
+    from pipy_harness.ordinary_start import OrdinaryStart
 
-_NEXT = "or set PIPY_DURABLE_DEFAULT=0 for a legacy session"
 FAILURE = "pipy: durable session unavailable: {}\n"
-
-# Selector refusals the ordinary resolver reports itself under ``0``.
-_ORDINARY_REASONS = frozenset({"not_found", "ambiguous", "invalid"})
-
-
-def _refuse(capability: str, action: str) -> DurableOrdinaryUnsupported:
-    return DurableOrdinaryUnsupported(capability, f"{action}, {_NEXT}")
 
 
 def _terminal() -> bool:
@@ -102,9 +86,8 @@ def run_if_durable(
     """Drive an interactive start on the durable product, or ``None`` for
     the ordinary TUI. Raises ``ValueError`` (status 2) for every refusal
     before any session write."""
-    durable = read_durable_default()
-    selection = select_startup(args, durable, sessions_root, stdin_is_tty)
-    if selection is None or selection.kind in ("jsonl", "none"):
+    selection = select_startup(args, sessions_root, stdin_is_tty)
+    if selection is None:
         return None
     workspace = selection.workspace
     if not workspace.is_dir():
@@ -112,15 +95,15 @@ def run_if_durable(
     workspace = workspace.resolve()
     # DE44w: the ordinary startup check of an explicit input runtime, on
     # the selected session's workspace, before any session write.
-    headless_durable._check_input_runtime(args, workspace)
-    headless_durable._check_tool_budget(args)
+    ordinary_startup.check_input_runtime(args, workspace)
+    ordinary_startup.check_tool_budget(args)
     _check_workflow_record(args)
     if getattr(args, "verbose_startup", False):
         # DE44h: the durable terminal draws its session line, not the
         # ordinary startup chrome the flag forces.
         print(
             "pipy: --verbose has no effect in a durable session (no startup "
-            f"chrome); {_NEXT}",
+            f"chrome); {LEGACY}",
             file=sys.stderr,
         )
     initial = None if args.prompt is None else str(args.prompt)
@@ -156,10 +139,10 @@ def _check_workflow_record(args: Any) -> None:
         if value is not None
     ]
     if given:
-        raise _refuse(
+        raise DurableOrdinaryUnsupported(
             "workflow_record",
             f"omit {', '.join(given)} (a durable session writes no "
-            "pipy-session workflow record)",
+            f"pipy-session workflow record), {LEGACY}",
         )
 
 
@@ -184,208 +167,12 @@ def _refuse_initial(
         if found is not None:
             # Passed through as an ordinary turn (its references resolve).
             return
-        raise _refuse(
+        raise DurableOrdinaryUnsupported(
             "commands",
             "send the text without a leading '/' (only extension, skill, "
             "prompt-template and custom commands, /compact, /tree and the "
-            "session commands run in the durable session)",
+            f"session commands run in the durable session), {LEGACY}",
         )
-
-
-def _stderr_is_tty() -> bool:
-    try:
-        return sys.stderr.isatty()
-    except (AttributeError, ValueError, OSError):
-        return False
-
-
-def select_startup(
-    args: Any,
-    durable: bool,
-    sessions_root: Path | None,
-    stdin_is_tty: Callable[[], bool],
-) -> Selection | None:
-    """Select for an interactive or headless start, handing legacy rows to the ordinary resolver."""
-    from pipy_harness.cli import _confirm_cross_project_fork
-
-    def confirm(candidate: SessionCandidate) -> bool:
-        # Legacy under policy zero is confirmed by its own resolver.
-        return (
-            not durable and candidate.kind == "jsonl"
-        ) or _confirm_cross_project_fork(candidate.cwd)
-
-    cwd = args.cwd.expanduser().resolve()
-    try:
-        request = session_request(
-            session=args.session_target,
-            fork=args.fork_target,
-            session_id=args.session_id,
-            continue_recent=bool(args.continue_recent),
-            resume=bool(args.resume_picker),
-            no_session=bool(args.no_session),
-        )
-        # The ordinary check (stdin and stdout) and the picker's own stream.
-        if request.mode == "resume" and stdin_is_tty() and _stderr_is_tty():
-            picked = _pick(cwd, sessions_root)
-            if picked is not None:
-                chosen = _picked(cwd, picked, durable, sessions_root)
-                if chosen.kind != "jsonl":
-                    return chosen
-                # Deliberate legacy choice: the ordinary TUI opens it exactly.
-                args.session_target = str(picked.listed.absolute())
-                args.picked_native_session_id = picked.session_id
-                args.resume_picker = False
-                return None
-            # Nothing to pick: the selector's non-interactive ``-r``.
-        return select_session(
-            cwd,
-            request,
-            durable=durable,
-            sessions_root=sessions_root,
-            confirm_fork=confirm,
-        )
-    except SessionSelectionRefused as refused:
-        if not durable and refused.reason in _ORDINARY_REASONS:
-            return None
-        raise
-
-
-def _pick(cwd: Path, sessions_root: Path | None) -> SessionCandidate | None:
-    """The candidate of the chosen row, or ``None`` when there is nothing to
-    pick. A cancelled picker ends the start like the ordinary one
-    ("aborted", status 0)."""
-    from pipy_harness.native.session_discovery import (
-        DiscoveryBusy,
-        discover_all_sessions,
-        discover_sessions,
-    )
-    from pipy_harness.native.session_tree import (
-        default_native_session_dir,
-        native_sessions_root,
-    )
-    from pipy_harness.native.session_tree_commands import StartupSessionAborted
-    from pipy_harness.native.session_workspace import in_colliding_workspace
-
-    bucket = default_native_session_dir(cwd, sessions_root=sessions_root)
-    root = native_sessions_root(session_dir=sessions_root)
-    try:
-        # The project tab reads this workspace's bucket as ``-c`` does; the
-        # all tab is the global scan. Discovery tells a missing directory
-        # from an unreadable one.
-        here = [
-            c
-            for c in discover_sessions(bucket)
-            if not in_colliding_workspace(c.cwd, cwd)
-        ]
-        everywhere = discover_all_sessions(root, first=bucket)
-    except DiscoveryBusy as busy:
-        # The refusal ``-c`` gives for the same condition.
-        raise SessionSelectionRefused(busy.reason, str(busy)) from None
-    # A candidate that only refuses (a damaged route) is not offered.
-    here = [c for c in here if c.recovery is None]
-    everywhere = [c for c in everywhere if c.recovery is None]
-    if not here and not everywhere:
-        return None
-    rows: dict[Path, SessionCandidate] = {}
-    for candidate in here + everywhere:
-        shown = rows.setdefault(candidate.listed, candidate)
-        if _binding_of(shown) != _binding_of(candidate):
-            # The scans saw one path bound two ways (a migration activated
-            # or reversed between them): a row there would be ambiguous.
-            raise SessionSelectionRefused(
-                "stale",
-                # No path in the message: a file name is not terminal-safe.
-                "sessions changed while listing; run -r again",
-            )
-    chosen = pick_session(
-        [_row(c) for c in here], [_row(c) for c in everywhere], str(cwd), rows
-    )
-    if chosen is None:
-        raise StartupSessionAborted("")
-    return rows[chosen]
-
-
-def _binding_of(candidate: SessionCandidate) -> tuple[object, ...]:
-    return candidate.session_id, candidate.kind, candidate.generation
-
-
-def _picked(
-    cwd: Path,
-    picked: SessionCandidate,
-    durable: bool,
-    sessions_root: Path | None,
-) -> Selection:
-    """The selection of the picked row, asked again now by its exact path
-    and displayed identity. It must still be bound as the row was shown
-    (kind and route generation): a session migrated, reversed or replaced
-    since the scan refuses ``stale`` instead of opening something else."""
-    chosen = select_session(
-        cwd,
-        session_request(
-            session=str(picked.listed.absolute()), expected_id=picked.session_id
-        ),
-        durable=durable,
-        sessions_root=sessions_root,
-    )
-    if (chosen.kind, chosen.generation) != (picked.kind, picked.generation):
-        raise SessionSelectionRefused(
-            "stale", "the chosen session changed since it was listed; run -r again"
-        )
-    return chosen
-
-
-def _row(candidate: SessionCandidate) -> SessionListEntry:
-    from pipy_harness.native.session_tree_commands import SessionListEntry
-
-    return SessionListEntry(
-        path=candidate.listed,
-        session_id=candidate.session_id,
-        name=candidate.name,
-        message_count=candidate.message_count,
-        cwd=candidate.cwd,
-        mtime=candidate.rank,
-    )
-
-
-def pick_session(
-    project: list[SessionListEntry],
-    everything: list[SessionListEntry],
-    cwd: str,
-    candidates: dict[Path, SessionCandidate],
-) -> Path | None:
-    """Run the two-kind picker, binding edits to their displayed identity."""
-    from dataclasses import replace
-
-    from .native.session_picker_actions import edit_candidate
-    from .native.session_tree import NativeSessionTree
-
-    def rename(path: Path, name: str) -> None:
-        edit_candidate(candidates[path], name)
-        candidates[path] = replace(
-            candidates[path],
-            name=name.strip()[: NativeSessionTree.MAX_NAME_LENGTH] or None,
-        )
-
-    def delete(path: Path) -> tuple[bool, str]:
-        try:
-            edit_candidate(candidates[path], None)
-        except (ValueError, OSError):
-            return False, "Session changed or is in use"
-        return True, "Deleted session"
-
-    # stderr, which the startup check also requires to be a terminal:
-    # stdout stays the headless run's result stream (``--mode json -r``).
-    ui = TerminalUi(input_stream=sys.stdin, terminal_stream=sys.stderr, cwd=Path(cwd))
-    try:
-        return ui.components.modals.run_session_picker(
-            project_sessions=project,
-            all_sessions=everything,
-            current_path=None,
-            on_rename=rename,
-            on_delete=delete,
-        )
-    finally:
-        ui.components.screen.close()
 
 
 def _apply_theme(settings: Any) -> None:
@@ -447,25 +234,17 @@ def _binding(
     initial: str | None,
     interactive_tty: bool,
 ) -> tuple[durable_tui.TerminalBinding, OrdinaryCatalog]:
-    from pipy_harness.durable_product_api import (
-        ToolCatalogNotBound,
-        create_memory_product_session,
-        open_reporting_product_session,
-    )
-    from pipy_harness.native.automation.durable_args import DurableCLIError
     from pipy_harness.native.durable.report_lines import report_sink
 
     from .cli import _resource_options_from_args
     from .durable_tui_models import startup_models
-    from .native.session_children import publish_startup
     from .ordinary_catalog import cli_catalog
-    from .ordinary_session_transition import configured, named
-    from .product_durable import ordinary_resources
+    from .ordinary_start import ordinary_resources
 
     # DE44u: the ordinary startup's trust, on the terminal (its question
     # and the ``project_trust`` hooks' UI) before the durable terminal
     # paints; the catalog finalizes the extensions the hooks ran in.
-    settings, pending = headless_durable._settings(
+    settings, pending = ordinary_startup.startup_settings(
         args, workspace, "interactive", interactive_tty=interactive_tty
     )
     notices = _Notices()
@@ -476,17 +255,17 @@ def _binding(
         # ``run_if_durable`` closes its extensions and MCP servers after the
         # terminal session.
         catalog = cli_catalog(
-            args, settings, workspace, _NEXT, notify=notices, preloaded=pending
+            args, settings, workspace, LEGACY, notify=notices, preloaded=pending
         )
     finally:
-        headless_durable.release(pending)
+        ordinary_startup.release(pending)
     try:
         # DE44zd: the profile over the bound catalog (an extension
         # provider's model runs on its extension's provider); DE44zk: the
         # ordinary start's model, none yet for a new session without one.
         models = startup_models(args, selection, workspace, settings, catalog)
         # DE44m: the start's prompt, budget and resources.
-        composer = headless_durable.start_composer(args, workspace, settings)
+        composer = ordinary_startup.start_composer(args, workspace, settings)
         compose = functools.partial(composer, catalog)
         models.composed(compose)
         resource = _resource_line(
@@ -506,7 +285,7 @@ def _binding(
     except BaseException:
         catalog.close()
         raise
-    tools, agent = catalog.tools, catalog.agent
+    agent = catalog.agent
     created = selection.action in ("new", "ephemeral")
 
     async def open_product(notice: durable_tui.Notice) -> durable_tui.Opened:
@@ -514,63 +293,17 @@ def _binding(
         # A first start without a model composes at its first prompt.
         start = models.composed(compose)
         assert models.profile is not None and start is not None
-        product = await _opened(notice, models.profile, start)
-        return await models.chosen_level(product), None
-
-    async def _opened(
-        notice: durable_tui.Notice,
-        profile: DurableProviderProfile,
-        start: OrdinaryStart,
-    ) -> DurableProductSession:
-        # DE39f: one content-free notice per report.
-        on_report = report_sink(notice, None if agent is None else agent.registry)
-        if selection.kind == "memory":
-            memory = await create_memory_product_session(
-                workspace=workspace,
-                profile=profile,
-                tools=tools,
-                system_prompt=start.system_prompt,
-                on_report=on_report,
-                tool_stops=True,
-                agent=agent,
-            )
-            await configured(memory, start)
-            return await named(memory, args.session_name)
-        assert selection.path is not None
-        binding = selection.binding
-        if selection.action in ("new", "fork"):
-            await asyncio.to_thread(
-                publish_startup,
-                selection,
-                profile,
-                start.system_prompt,
-                args.session_name,
-                tools,
-                agent,
-            )
-            binding = (selection.session_id, None)
-        try:
-            product = await open_reporting_product_session(
-                on_report,
-                selection.path,
-                workspace=workspace,
-                profile=profile,
-                tools=tools,
-                agent=agent,
-                expected_binding=binding,
-                require_bound_tools=True,
-                switch_model=models.switch,
-                history_agent=catalog.history_agent,
-            )
-        except ToolCatalogNotBound:
-            # A store bound with other tools, or with tools but without the
-            # ordinary stops (the explicit SDK's).
-            raise DurableCLIError("tools", exit_code=1) from None
-        # The start's prompt and budget, before any admission (DE44m).
-        await configured(product, start)
-        return await named(
-            product, args.session_name if selection.action == "open" else None
+        product = await ordinary_startup.open_selected(
+            args,
+            selection,
+            models.profile,
+            start,
+            catalog,
+            # DE39f: one content-free notice per report.
+            report_sink(notice, None if agent is None else agent.registry),
+            models.switch,
         )
+        return await models.chosen_level(product), None
 
     name = "in memory" if selection.path is None else selection.path.name
     return durable_tui.TerminalBinding(
@@ -581,7 +314,7 @@ def _binding(
         store=selection.path,
         resolve=lambda text: resolve_references(text, workspace, notices),
         outer_sessions=True,
-        tools=tools,
+        tools=catalog.tools,
         resource=resource,
         start=models.start,
         settings=settings,
@@ -614,7 +347,7 @@ def reloaded(
     why."""
     from .cli import _resource_options_from_args
     from .durable_tui_transfer import Reloaded
-    from .product_durable import ordinary_resources
+    from .ordinary_start import ordinary_resources
 
     lines: list[str] = []
     profile = profile or models.profile
@@ -643,4 +376,4 @@ def reloaded(
     return Reloaded(start, resource, tuple(lines))
 
 
-__all__ = ["pick_session", "run_if_durable"]
+__all__ = ["run_if_durable"]

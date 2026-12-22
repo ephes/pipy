@@ -54,7 +54,7 @@ if TYPE_CHECKING:
     from pipy_harness.native.settings import SettingsManager
     from pipy_harness.native.tui import TerminalUi
     from pipy_harness.ordinary_catalog import OrdinaryCatalog
-    from pipy_harness.product_durable import OrdinaryStart
+    from pipy_harness.ordinary_start import OrdinaryStart
 
 # Shown at connect when no model is configured (the store is not created).
 NO_MODEL = (
@@ -121,16 +121,16 @@ def startup_models(
     ``provider`` refusals only where the ordinary start would also fail or
     where a session file would be written without a model (a startup
     ``--fork``)."""
-    from pipy_harness import headless_durable
-    from pipy_harness.product_durable import DurableOrdinaryUnsupported
+    from pipy_harness import ordinary_startup
+    from pipy_harness.ordinary_start import DurableOrdinaryUnsupported
 
     profile: DurableProviderProfile | None
-    switch = headless_durable.named_model_switch(args, selection)
+    switch = ordinary_startup.named_model_switch(args, selection)
     try:
-        profile, switch = headless_durable.session_profile(
+        profile, switch = ordinary_startup.session_profile(
             args, selection, workspace, settings, catalog
         )
-    except headless_durable.StoredModelMissing:
+    except ordinary_startup.StoredModelMissing:
         raise
     except DurableOrdinaryUnsupported as refused:
         if refused.capability != "provider" or args.native_provider == "fake":
@@ -148,10 +148,10 @@ def startup_models(
                 raise
             profile = None
         else:
-            chosen = headless_durable.chosen_model(
+            chosen = ordinary_startup.chosen_model(
                 args, found.provider_name, found.model_id
             )
-            profile = headless_durable.route_profile(
+            profile = ordinary_startup.route_profile(
                 chosen, workspace, settings, catalog
             )
     source = CatalogModels(

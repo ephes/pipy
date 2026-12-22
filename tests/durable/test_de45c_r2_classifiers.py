@@ -312,7 +312,7 @@ def headless(tmp_path, monkeypatch):
     fails ``failures`` times with a retryable 503 and then answers."""
     import test_ordinary_headless as ordinary
 
-    from pipy_harness import headless_durable, sdk
+    from pipy_harness import ordinary_startup, sdk
 
     for name in ("HOME", "PIPY_AUTH_DIR", "PIPY_CONFIG_HOME", "XDG_STATE_HOME"):
         monkeypatch.setenv(name, str(tmp_path / name))
@@ -341,10 +341,10 @@ def headless(tmp_path, monkeypatch):
             env={},
             runtime_api_key="fixture-key",
             http_client=wire,
-            retry=headless_durable._generation_retry(settings),
+            retry=ordinary_startup._generation_retry(settings),
         )
 
-    monkeypatch.setattr(headless_durable, "headless_profile", profile)
+    monkeypatch.setattr(ordinary_startup, "startup_profile", profile)
 
     def configure(failures: int, settings: dict[str, Any]) -> None:
         wire.failures = failures

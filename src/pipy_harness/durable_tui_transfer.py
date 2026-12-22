@@ -63,7 +63,7 @@ if TYPE_CHECKING:
     from pipy_harness.native.durable.completed_values import CompletedSnapshot
     from pipy_harness.native.durable.storage import Storage
     from pipy_harness.native.export_distribution import ShareResult
-    from pipy_harness.product_durable import OrdinaryStart
+    from pipy_harness.ordinary_start import OrdinaryStart
     from pipy_harness.sdk import DurableProductSession
 
 Tree = dict[str, Any]

@@ -205,12 +205,12 @@ def _stage(
     (DE38c1). What the ordinary binding refuses (an extension with hooks,
     ``codemode.mode`` ``"only"``) refuses the stage."""
     from . import durable_cli
-    from .headless_durable import resolved_settings
     from .native.resource_loading import RuntimeResourceOptions
     from .native.session_builtins import CodemodeOptions
     from .native.session_migration import stage_legacy_session
     from .native.tool_capabilities import ToolFilterOptions
     from .ordinary_catalog import bind_catalog
+    from .ordinary_startup import resolved_settings
 
     profiled = DurableCommand(
         "start",
@@ -262,7 +262,7 @@ def _refusal(error: Exception) -> MigrationRefused | None:
     from .native.session_migration import LegacyMigrationError, StageUnsupported
     from .native.session_routes import RouteRecoveryRequired, SessionMigrated
     from .native.session_writer_fence import LegacyWriterBusy, WriterFenceUnavailable
-    from .product_durable import DurableOrdinaryUnsupported
+    from .ordinary_start import DurableOrdinaryUnsupported
 
     if isinstance(error, (DurableOrdinaryUnsupported, StageUnsupported)):
         return MigrationRefused("unsupported", str(error))

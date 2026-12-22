@@ -55,7 +55,7 @@ from test_ordinary_extension_catalog import (
     stores,
 )
 
-from pipy_harness import headless_durable, sdk
+from pipy_harness import ordinary_startup, sdk
 from pipy_harness.native.http import JsonResponse
 
 RESOURCE_TOOLS = [
@@ -193,7 +193,7 @@ def _module(root: Path, name: str, source: str) -> None:
 def use_wire(root, monkeypatch, calls) -> ArgWire:
     wire = ArgWire(root, calls)
     monkeypatch.setattr(
-        headless_durable, "headless_profile", lambda *_a, **_k: profile(root, wire)
+        ordinary_startup, "startup_profile", lambda *_a, **_k: profile(root, wire)
     )
     return wire
 
@@ -334,7 +334,7 @@ def test_the_ordinary_rpc_calls_the_resource_tools(root, monkeypatch, flags):
     monkeypatch.setenv("PIPY_NATIVE_SESSIONS_ROOT", str(root / "XDG_STATE_HOME"))
     monkeypatch.setattr(durable_cli, "build_profile", durable_cli.build_profile)
     monkeypatch.setattr(
-        headless_durable, "headless_profile", headless_durable.headless_profile
+        ordinary_startup, "startup_profile", ordinary_startup.startup_profile
     )
     use_rpc_wire(ArgWire(root, RESOURCE_CALLS), root)
     argv = (
@@ -613,7 +613,7 @@ os.environ['PIPY_DURABLE_DEFAULT']='1'
 from contextlib import redirect_stdout
 from generation_support import SPEC
 from test_ordinary_reach import ArgWire,RESOURCE_CALLS
-from pipy_harness import cli,headless_durable,sdk
+from pipy_harness import cli,ordinary_startup,sdk
 from pipy_harness.native.durable import sqlite
 event_stream=sys.stdout
 def say(event,**fields):
@@ -624,7 +624,7 @@ def barrier(stage):
 calls=RESOURCE_CALLS[1:] if cut=='read' else (('reach',{}),)
 wire=ArgWire(root,calls)
 profile=sdk.DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
-headless_durable.headless_profile=lambda *a,**k:profile
+ordinary_startup.startup_profile=lambda *a,**k:profile
 def committed(db):
     rows=[sqlite._decode(r[0]) for r in db.execute('SELECT record FROM tasks')]
     ended=[r for r in rows if r['kind']=='pi.tool' and r['state']['status']=='terminal']

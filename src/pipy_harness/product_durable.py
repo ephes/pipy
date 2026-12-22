@@ -49,7 +49,6 @@ from __future__ import annotations
 
 import concurrent.futures
 import contextlib
-import dataclasses
 import threading
 import uuid
 from collections.abc import Callable, Mapping
@@ -57,7 +56,6 @@ from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, Never
 
-from pipy_harness.adapters.native import CodingSessionAdapter
 from pipy_harness.durable_product_api import ModelSwitch, ToolCatalogNotBound
 from pipy_harness.durable_sync_api import (
     DurableSyncSession,
@@ -65,7 +63,6 @@ from pipy_harness.durable_sync_api import (
     open_durable_sync_session,
 )
 from pipy_harness.native.agent import AgentEventSink, ProductContent
-from pipy_harness.native.agent.content import ImageContent
 from pipy_harness.native.agent.events import (
     AgentEvent,
     AgentRunSettled,
@@ -88,62 +85,36 @@ from pipy_harness.native.durable.product_values import (
     DurableProductError,
     DurableProviderProfile,
 )
-from pipy_harness.native.durable.tool_execution import (
-    ToolRegistration,
-)
-from pipy_harness.native.file_references import (
-    parse_file_references,
-    resolve_file_references,
-)
-from pipy_harness.native.image_attachment import (
-    parse_image_references,
-    resolve_image_attachments,
-)
+from pipy_harness.native.durable.tool_execution import ToolRegistration
 from pipy_harness.native.repl.session_transition import ProductSessionTransitionResult
 from pipy_harness.native.session_selection import Selection
 from pipy_harness.native.settings import SettingsManager
-from pipy_harness.native.workspace_context import (
-    default_workspace_instruction_loader,
-    empty_workspace_instruction_loader,
-)
-from pipy_harness.ordinary_catalog import CatalogChange, OrdinaryCatalog
+from pipy_harness.ordinary_catalog import OrdinaryCatalog
 from pipy_harness.ordinary_session_transition import (
     CLOSE_FAILED,
     Operation,
     prepare_transition,
     release_source,
 )
+from pipy_harness.ordinary_start import (
+    ALWAYS_DURABLE,
+    LEGACY,
+    DurableOrdinaryUnsupported,
+    OrdinaryInput,
+    OrdinaryStart,
+    ordinary_start,
+)
 from pipy_harness.product_api import ProductSession
 
 if TYPE_CHECKING:
     from pipy_harness.native.resource_loading import RuntimeResourceOptions
-    from pipy_harness.native.resources import WorkspaceResources
     from pipy_harness.native.session_tree import NativeSessionTree
     from pipy_harness.ordinary_events import OrdinaryEvents
-    from pipy_harness.ordinary_hooks import OrdinaryHooks
 
-_CREATE = "or set PIPY_DURABLE_DEFAULT=0 for a legacy session"
-_OPEN = "a durable store always opens durably"
 STORE_TOOLS = (
     "a store the explicit durable SDK created with tools has no ordinary "
     "tool stops and keeps its catalog: open it with the durable SDK"
 )
-
-
-class DurableOrdinaryUnsupported(ValueError):
-    """A capability a durable ordinary session cannot bind yet.
-
-    ``capability`` names it; the message names the supported next action.
-    Raised before any provider call, tool effect or store write.
-    """
-
-    def __init__(self, capability: str, next_action: str) -> None:
-        super().__init__(
-            f"{capability} is not supported by a durable ordinary session yet; "
-            f"{next_action}"
-        )
-        self.capability = capability
-        self.next_action = next_action
 
 
 def _refuse(capability: str, action: str, suffix: str) -> Never:
@@ -168,7 +139,7 @@ def durable_arguments(
     (DE44m)."""
     from pipy_harness.native.resource_loading import RuntimeResourceOptions
 
-    suffix = _OPEN if opening else _CREATE
+    suffix = ALWAYS_DURABLE if opening else LEGACY
     if type(provider) is not DurableProviderProfile:
         _refuse(
             "provider",
@@ -250,258 +221,6 @@ def sdk_catalog(
     )
     catalog.settings = settings
     return catalog
-
-
-@dataclasses.dataclass(frozen=True)
-class OrdinaryInput:
-    """What one ordinary prompt admits (DE44m, DE44t): the ``text`` the
-    session stores, the ``@image:`` images stored after it (DE44n/o) and,
-    when an ``@path`` reference loaded, ``provider_text``: the text with its
-    bounded excerpts, which every request of the input's run sends instead
-    (stored privately with the submission, never shown). ``mark``: where an
-    extension route took it (``NextTurnMessages.intake``, DE44zi), for its
-    run's retained handoff."""
-
-    text: str
-    images: tuple[ImageContent, ...] = ()
-    provider_text: str | None = None
-    mark: int | None = None
-
-    @property
-    def content(self) -> str | AgentUserMessage:
-        """The stored input: the text, or a user message with its images;
-        text the product refuses refuses ``invalid_request`` here too."""
-        if not self.images:
-            return self.text
-        try:
-            return AgentUserMessage(ProductContent(self.text), self.images)
-        except (TypeError, ValueError):
-            raise DurableProductError("invalid_request") from None
-
-
-def resolve_references(
-    content: str, workspace: Path, diagnostic: Callable[[str], None] | None
-) -> OrdinaryInput:
-    """``content``'s ``@path`` and ``@image:`` references as the ordinary loop
-    resolves an accepted prompt's (``CodingAcceptedInputPreparer``): the same
-    resolvers under the same limits, the same diagnostic lines in the same
-    order (a missing or unreadable file is skipped with its line), the
-    excerpts as the provider text and the loaded images (DE44t)."""
-    files = resolve_file_references(content, workspace_root=workspace)
-    images = resolve_image_attachments(content, workspace_root=workspace)
-    if diagnostic is not None:
-        for line in (*files.diagnostics(), *images.diagnostics()):
-            diagnostic(line)
-    return OrdinaryInput(
-        content,
-        tuple(
-            ImageContent(attachment.data_base64, attachment.media_type)
-            for attachment in images.attachments()
-        ),
-        files.augmented_prompt(content) if files.used else None,
-    )
-
-
-def ordinary_resources(
-    workspace: Path,
-    settings: SettingsManager | None,
-    options: RuntimeResourceOptions | None,
-) -> WorkspaceResources:
-    """The skills, prompt templates and custom commands the ordinary session
-    discovers (``wiring``: package resources, the explicit paths, the
-    defaults, the settings' enablement) and its theme registry (DE44m)."""
-    from pipy_harness.native.package_runtime import compose_package_runtime
-    from pipy_harness.native.resource_loading import RuntimeResourceOptions
-    from pipy_harness.native.resources import WorkspaceResources
-
-    options = options or RuntimeResourceOptions.empty()
-    settings = settings or SettingsManager.for_workspace(
-        workspace, project_trusted=False
-    )
-    package_roots = compose_package_runtime(
-        settings,
-        workspace,
-        include_package_themes=not options.no_themes,
-        explicit_theme_paths=options.theme_paths,
-    )
-    return WorkspaceResources.discover(
-        workspace,
-        package_roots=package_roots,
-        explicit_skill_paths=options.skill_paths,
-        explicit_prompt_template_paths=options.prompt_template_paths,
-        include_skills_defaults=not options.no_skills,
-        include_prompt_template_defaults=not options.no_prompt_templates,
-        include_workspace_defaults=settings.project_trusted,
-    ).with_enablement(
-        skills_patterns=settings.get_skills_patterns(),
-        prompts_patterns=settings.get_prompts_patterns(),
-        enable_skill_commands=settings.get_enable_skill_commands(),
-    )
-
-
-def expand_prompt(
-    content: str,
-    resources: WorkspaceResources,
-    commands: frozenset[str],
-    suffix: str,
-    diagnostic: Callable[[str], None] | None = None,
-    hooks: OrdinaryHooks | None = None,
-    *,
-    workspace: Path,
-    mcp: Callable[[str], bool] | None = None,
-) -> OrdinaryInput | None:
-    """The input an ordinary prompt admits (DE44m), as Pi's ``prompt`` and the
-    ordinary automation modes resolve it (``dispatch_prompt``), ``None`` when
-    it admits nothing. A ``/name`` naming an extension command runs it
-    (DE44v, ``hooks``; its failure goes to ``diagnostic`` as the ordinary
-    prompt mode reports it) and admits nothing; one ``hooks`` does not run
-    (``/mcp``) refuses ``commands`` unless ``mcp`` ran it (DE44za). Then the
-    ``input`` hooks see the typed
-    text: one may change it or handle it (nothing is admitted). A skill
-    command, prompt template or custom command in their text is expanded and
-    its expansion is the input (the ordinary resource turn stores it as the
-    user message and reads no reference in it); every other text, an unknown
-    ``/name`` included, is the input as it stands with its references
-    resolved (``resolve_references``, DE44t) from the hooks' text, as the
-    ordinary loop resolves them after its ``input`` hooks. A resource's
-    message and the references' lines go to ``diagnostic``."""
-    from pipy_harness.native.resources import dispatch_resource_command
-
-    if content.startswith("/") and _command(
-        content, commands, suffix, diagnostic, hooks, mcp
-    ):
-        return None
-    mark = None
-    if hooks is not None:
-        mark = hooks.intake()
-        hooked = hooks.input(content)
-        if hooked is None:
-            return None
-        content = hooked
-    if content.startswith("/"):
-        resource = dispatch_resource_command(content, resources, prompt=True)
-        if resource is not None:
-            if resource.message and diagnostic is not None:
-                diagnostic(resource.message)
-            if resource.is_run:
-                return OrdinaryInput(resource.provider_text or "", mark=mark)
-    admitted = resolve_references(content, workspace, diagnostic)
-    return dataclasses.replace(admitted, mark=mark)
-
-
-def _command(
-    content: str,
-    commands: frozenset[str],
-    suffix: str,
-    diagnostic: Callable[[str], None] | None,
-    hooks: OrdinaryHooks | None,
-    mcp: Callable[[str], bool] | None = None,
-) -> bool:
-    """Whether ``content`` ran an extension command (DE44v) or ``/mcp``
-    (``mcp``, DE44za); a command neither runs refuses ``commands``."""
-    if hooks is not None and hooks.command(content) is not None:
-        report = hooks.run_command(content).report()
-        if report is not None and diagnostic is not None:
-            diagnostic(report)
-        return True
-    if mcp is not None and mcp(content):
-        return True
-    # The extension dispatcher's split: the name ends at the first space.
-    name = content[1:].partition(" ")[0]
-    if name in commands:
-        raise DurableOrdinaryUnsupported(
-            "commands",
-            f"send the text without the command (/{name} is not run by a "
-            "durable session), " + suffix,
-        )
-    return False
-
-
-class _PromptOnly:
-    """Names the profile's model for the ordinary prompt composition; never
-    called."""
-
-    supports_tool_calls = True
-
-    def __init__(self, profile: DurableProviderProfile) -> None:
-        self.name, self.model_id, _api = profile._selection
-
-    def complete(self, *_args: object, **_kwargs: object) -> Never:
-        raise RuntimeError("prompt composition only")
-
-
-def ordinary_system_prompt(
-    workspace: Path,
-    profile: DurableProviderProfile,
-    load_context_files: bool,
-    *,
-    tools: Mapping[str, ToolRegistration] | None,
-    settings: SettingsManager | None = None,
-    system_prompt_source: str | None = None,
-    append_sources: list[str] | None = None,
-    no_skills: bool = False,
-    declared: Mapping[str, Any] | None = None,
-    resources: RuntimeResourceOptions | None = None,
-) -> str:
-    """The system prompt the ordinary session composes with the same tools
-    (``None``: the built-in tools), so a durable request carries the same
-    one (preamble, tools and their rules, ``--system-prompt`` and
-    ``--append-system-prompt`` sources, workspace instructions). Without
-    ``settings`` project sources fail closed, as in the ordinary session
-    without settings; the CLI passes the settings its trust decision
-    built (DE44d). ``no_skills`` is the CLI's ``--no-skills``: with tools,
-    the prompt lists no skills found by default (DE44i review round 1).
-    ``declared`` are the ports of a bound catalog's declared tools (DE44l:
-    built-in, extension and MCP tools), listed instead of ``tools``.
-    ``resources`` are the start's resource options (DE44m: ``--skill``,
-    ``--prompt-template``, ``--no-skills``, ...), as the ordinary
-    composition reads them."""
-    from pipy_harness.native.resource_loading import RuntimeResourceOptions
-
-    options = resources or RuntimeResourceOptions.empty()
-    if no_skills:
-        options = dataclasses.replace(options, no_skills=True)
-
-    adapter = CodingSessionAdapter(
-        provider=_PromptOnly(profile),
-        tool_registry=(
-            dict(declared)
-            if declared is not None
-            else None
-            if tools is None
-            else {name: registration.port for name, registration in tools.items()}
-        ),
-        instruction_loader=(
-            default_workspace_instruction_loader
-            if load_context_files
-            else empty_workspace_instruction_loader
-        ),
-        settings_manager=settings,
-        system_prompt_source=system_prompt_source,
-        append_system_prompt_sources=append_sources,
-        resource_options=options,
-    )
-    return adapter.prepare_session_context(workspace).system_prompt
-
-
-def as_given(content: str) -> OrdinaryInput:
-    """An input expanded before the session existed: admitted as it is."""
-    return OrdinaryInput(content)
-
-
-def _text_only(content: str) -> OrdinaryInput:
-    """Without an ordinary start: no command, no file reference."""
-    if content.startswith("/"):
-        raise DurableOrdinaryUnsupported(
-            "commands", "send the text without a leading '/', " + _CREATE
-        )
-    if parse_file_references(content) or parse_image_references(content):
-        raise DurableOrdinaryUnsupported(
-            "file_references",
-            "include the file's text instead of an @path or @image: "
-            "reference (no ordinary start resolves it), " + _CREATE,
-        )
-    return OrdinaryInput(content)
 
 
 def _open_run(events: tuple[ProjectedEvent, ...]) -> frozenset[str]:
@@ -615,14 +334,14 @@ class DurableBackedProductSession(ProductSession):
         diagnostic_sink: Callable[[str], None] | None,
         *,
         tools: Mapping[str, ToolRegistration] | None,
-        catalog: OrdinaryCatalog | None = None,
-        expand: Callable[[str], OrdinaryInput | None] | None = None,
+        catalog: OrdinaryCatalog,
+        expand: Callable[[str], OrdinaryInput | None],
         start: OrdinaryStart | None = None,
     ) -> None:
         # The lifetime is the durable product's; no native lifetime is built.
         self._thread = threading.current_thread()
         # The input a prompt admits (DE44m, ``expand_prompt``).
-        self._expand = expand or _text_only
+        self._expand = expand
         # The start a transition's replacement stores (DE44m).
         self._start = start
         # The extensions and MCP servers of the bound catalog (DE44l),
@@ -651,14 +370,13 @@ class DurableBackedProductSession(ProductSession):
         if catalog is not None and catalog.hooks is not None:
             catalog.hooks.read_session = self._session_tree
         self._bind_view()
-        if catalog is not None:
-            # DE44z: the lifetime opened (a no-op when the route already
-            # started it before its first prompt).
-            try:
-                catalog.start()
-            except BaseException:
-                self._shutdown()
-                raise
+        # DE44z: the lifetime opened (a no-op when the route already started it
+        # before its first prompt).
+        try:
+            catalog.start()
+        except BaseException:
+            self._shutdown()
+            raise
 
     def _bind_view(self) -> None:
         sync = self._sync
@@ -678,7 +396,7 @@ class DurableBackedProductSession(ProductSession):
             self._last = _result(completed, self._selection, imported=self._imported)
             # The extensions' lifecycle observers see what the observer sees
             # (DE44z); print has none and projects for them alone.
-            observe = None if self._catalog is None else self._catalog.observe()
+            observe = self._catalog.observe()
             if observer is not None or observe is not None:
                 # Facts committed before this lifetime are not replayed, as
                 # an ordinary reopen emits nothing for restored history;
@@ -703,7 +421,7 @@ class DurableBackedProductSession(ProductSession):
             try:
                 sync.close()
             finally:
-                self._close_catalog()
+                self._catalog.close()
             raise
 
     def _session_tree(self) -> NativeSessionTree:
@@ -716,10 +434,6 @@ class DurableBackedProductSession(ProductSession):
         product = sync._product
         store = None if product._path == MEMORY_PATH else product._path
         return sync._call(lambda: native_tree(product, completed, store)).tree
-
-    def _close_catalog(self) -> None:
-        if self._catalog is not None:
-            self._catalog.close()
 
     def _project(
         self, projection: CommittedEventProjection, completed: CompletedSnapshot
@@ -970,7 +684,7 @@ class DurableBackedProductSession(ProductSession):
             return result
 
     def _events(self) -> OrdinaryEvents | None:
-        hooks = None if self._catalog is None else self._catalog.hooks
+        hooks = self._catalog.hooks
         return None if hooks is None else hooks.events
 
     def snapshot(self) -> CodingSessionResultSnapshot:
@@ -1002,7 +716,7 @@ class DurableBackedProductSession(ProductSession):
                 try:
                     self._sync.close()
                 finally:
-                    self._close_catalog()
+                    self._catalog.close()
 
     def __enter__(self) -> DurableBackedProductSession:
         with self._entry():
@@ -1018,123 +732,6 @@ class DurableBackedProductSession(ProductSession):
     ) -> None:
         with self._entry():
             self._shutdown()
-
-
-@dataclasses.dataclass(frozen=True)
-class OrdinaryStart:
-    """What one ordinary start composed (DE44m): the system prompt the
-    ordinary session would send, the ``--tool-budget`` of the process (None:
-    the SDK names none, so a store keeps its budget, as Pi's ``configure``
-    changes only what it is given), the resources its prompts may name and
-    the extension commands they may not (``expand``). Every route stores the
-    prompt and budget at its boundary (``configure``), before its first
-    admission."""
-
-    system_prompt: str
-    tool_budget: int | None
-    resources: WorkspaceResources
-    commands: frozenset[str]
-    # The directory ``@path`` and ``@image:`` references resolve in (DE44t).
-    workspace: Path
-    # The bound ``input`` hooks and extension commands (DE44v).
-    hooks: OrdinaryHooks | None = None
-    # DE44zh: makes the source of the catalog bound again after a ``/mcp``
-    # form changed a server, with this start's prompt over it, one per
-    # product session (``OrdinaryCatalog.follower``).
-    catalog: Callable[[], Callable[[], CatalogChange | None]] | None = None
-
-    def expander(
-        self,
-        suffix: str,
-        diagnostic: Callable[[str], None] | None = None,
-        *,
-        mcp: Callable[[str], bool] | None = None,
-    ) -> Callable[[str], OrdinaryInput | None]:
-        """``mcp`` runs a ``/mcp`` prompt where the route binds it
-        (DE44za: print and JSON), whether it ran."""
-        return lambda text: expand_prompt(
-            text,
-            self.resources,
-            self.commands,
-            suffix,
-            diagnostic,
-            self.hooks,
-            workspace=self.workspace,
-            mcp=mcp,
-        )
-
-    def options(self) -> dict[str, Any]:
-        """What every route configures before its first admission: the
-        prompt and budget (stored) and, when an extension has
-        ``before_agent_start`` hooks, those hooks (DE44zc, not stored); with
-        extensions bound, their next-turn custom messages (DE44zf)."""
-        options: dict[str, Any] = {
-            "system_prompt": self.system_prompt,
-            "tool_budget": self.tool_budget,
-        }
-        if self.hooks is not None:
-            options["next_turn"] = self.hooks.messages
-            if self.hooks.runs_before_run():
-                options["before_run"] = self.hooks.before_run
-        if self.catalog is not None:
-            options["catalog"] = self.catalog()
-        return options
-
-    def apply(self, configure: Callable[..., object]) -> None:
-        configure(**self.options())
-
-
-def ordinary_start(
-    workspace: Path,
-    profile: DurableProviderProfile,
-    catalog: OrdinaryCatalog,
-    *,
-    settings: SettingsManager | None,
-    resources: RuntimeResourceOptions | None,
-    load_context_files: bool = True,
-    system_prompt_source: str | None = None,
-    append_sources: list[str] | None = None,
-    no_skills: bool = False,
-    tool_budget: int | None = None,
-) -> OrdinaryStart:
-    """Compose an ordinary start over the bound ``catalog``: the ordinary
-    system prompt under ``settings`` and ``resources`` and the resources
-    and commands its prompts resolve against. ``profile`` is the route's,
-    an extension provider's model bound to the catalog's extension
-    (``OrdinaryCatalog.provider_profile``, DE44zd); one the catalog cannot
-    run refuses ``extension_providers`` (DE44za)."""
-    if catalog.provider_profile(profile) is not profile:
-        raise DurableOrdinaryUnsupported(
-            "extension_providers",
-            "bind the profile to the route's catalog first",
-        )
-    catalog.refuse_agent_start(profile)
-
-    def compose() -> str:
-        # Over the catalog as it is bound now (DE44zh: also after a
-        # rebinding within the lifetime).
-        return ordinary_system_prompt(
-            workspace,
-            profile,
-            load_context_files,
-            tools=catalog.tools,
-            declared=catalog.declared,
-            settings=settings,
-            system_prompt_source=system_prompt_source,
-            append_sources=append_sources,
-            no_skills=no_skills,
-            resources=resources,
-        )
-
-    return OrdinaryStart(
-        compose(),
-        tool_budget,
-        ordinary_resources(workspace, settings, resources),
-        catalog.command_names(),
-        workspace,
-        catalog.hooks,
-        catalog.follower(compose),
-    )
 
 
 def create_ephemeral(
@@ -1166,7 +763,7 @@ def create_ephemeral(
     )
     manager = settings if isinstance(settings, SettingsManager) else None
     catalog = sdk_catalog(
-        workspace, registrations, resources, mcp, _CREATE, manager, codemode
+        workspace, registrations, resources, mcp, LEGACY, manager, codemode
     )
     profile = settings_images(profile, catalog)
     try:
@@ -1216,7 +813,7 @@ def create_ephemeral(
         tools=catalog.tools,
         catalog=catalog,
         expand=start.expander(
-            _CREATE,
+            LEGACY,
             _diagnostic(diagnostic_sink),
             mcp=_sdk_mcp(catalog, diagnostic_sink),
         ),
@@ -1314,7 +911,7 @@ def open_store(
     manager = settings if isinstance(settings, SettingsManager) else None
     if catalog is None:
         catalog = sdk_catalog(
-            workspace, registrations, resources, mcp, _OPEN, manager, codemode
+            workspace, registrations, resources, mcp, ALWAYS_DURABLE, manager, codemode
         )
     profile = settings_images(profile, catalog)
     try:
@@ -1350,7 +947,7 @@ def open_store(
         )
     except ToolCatalogNotBound:
         catalog.close()
-        _refuse("tools", STORE_TOOLS, _OPEN)
+        _refuse("tools", STORE_TOOLS, ALWAYS_DURABLE)
     except BaseException:
         catalog.close()
         raise
@@ -1372,7 +969,9 @@ def open_store(
         catalog=catalog,
         expand=expand
         or composed.expander(
-            _OPEN, _diagnostic(diagnostic_sink), mcp=_sdk_mcp(catalog, diagnostic_sink)
+            ALWAYS_DURABLE,
+            _diagnostic(diagnostic_sink),
+            mcp=_sdk_mcp(catalog, diagnostic_sink),
         ),
         start=composed,
     )
@@ -1380,16 +979,7 @@ def open_store(
 
 __all__ = [
     "STORE_TOOLS",
-    "OrdinaryInput",
-    "OrdinaryStart",
-    "as_given",
-    "expand_prompt",
-    "ordinary_resources",
-    "ordinary_start",
     "DurableBackedProductSession",
-    "DurableOrdinaryUnsupported",
     "create_ephemeral",
     "open_store",
-    "ordinary_system_prompt",
-    "resolve_references",
 ]

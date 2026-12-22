@@ -514,7 +514,7 @@ class OrdinaryCatalog:
     def _refresh(self) -> None:
         """Under the lock: after a ``/mcp`` form changed a server, the
         tools bound again (a new version), or the refusal reported."""
-        from pipy_harness.product_durable import DurableOrdinaryUnsupported
+        from pipy_harness.ordinary_start import DurableOrdinaryUnsupported
 
         published = self.host.publications
         if self._rebinding is None or not (
@@ -612,7 +612,7 @@ def mcp_changes_servers(args: str) -> bool:
 
 
 def _refuse(capability: str, action: str, suffix: str) -> Exception:
-    from pipy_harness.product_durable import DurableOrdinaryUnsupported
+    from pipy_harness.ordinary_start import DurableOrdinaryUnsupported
 
     return DurableOrdinaryUnsupported(capability, f"{action}, {suffix}")
 
