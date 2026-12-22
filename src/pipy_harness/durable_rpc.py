@@ -73,8 +73,6 @@ committed-view reads defined here.
 from __future__ import annotations
 
 import asyncio
-import concurrent.futures
-import functools
 import sys
 import threading
 from collections.abc import Awaitable, Callable, Sequence
@@ -100,6 +98,7 @@ from pipy_harness.durable_rpc_settings import (
     setting,
     switched,
 )
+from pipy_harness.durable_rpc_threads import BASH, SideThreads
 from pipy_harness.durable_sync_api import _LoopOwner
 from pipy_harness.exit_signals import watch_interrupts
 from pipy_harness.native.agent.content import ImageContent, ProductContent
@@ -165,7 +164,6 @@ from pipy_harness.ordinary_start import OrdinaryInput
 T = TypeVar("T")
 
 LOOP_THREAD_NAME = "pipy-durable-rpc-loop"
-_BASH_THREAD_NAME = "pipy-durable-rpc-bash"
 UNSUPPORTED = "unsupported"
 # An input while a ``/mcp`` form that changes a server runs (DE44zh review
 # round 2).
@@ -451,15 +449,7 @@ class DurableRpcServer:
         # Main-thread registry of running ``bash`` commands (``_bash_lock``).
         self._bash_lock = threading.Lock()
         self._bash_runs: dict[object, _BashRun] = {}
-        self._bash_threads: list[threading.Thread] = []
-        # The admissions of what commands queued (DE44zg), awaited at EOF,
-        # and the command threads that ran their command (only answering and
-        # scheduling that admission is left).
-        self._admitting: list[concurrent.futures.Future[None]] = []
-        self._answered: set[threading.Thread] = set()
-        # Set when a signal ends the server without waiting for the command
-        # threads: what they queue afterwards is not admitted.
-        self._detached = False
+        self._threads = SideThreads()
 
     # -- main thread ----------------------------------------------------------
 
@@ -528,23 +518,7 @@ class DurableRpcServer:
         failure: str | None = None
         if not drain:
             self._abort_bash()
-        # As the ordinary EOF: every accepted ``bash`` records and answers
-        # before the store closes. EOF also waits for the extension commands
-        # and what they queued; without draining they must not hold the run
-        # in flight, which only the close ends.
-        with self._bash_lock:
-            self._detached = not drain
-            threads = [
-                thread
-                for thread in self._bash_threads
-                if drain or thread.name == _BASH_THREAD_NAME
-            ]
-        for thread in threads:
-            thread.join()
-        if drain:
-            with self._bash_lock:
-                admitting, self._admitting = self._admitting, []
-            concurrent.futures.wait(admitting)
+        self._threads.finish(drain=drain)
         try:
             owner.schedule(lambda: self._close(drain=drain)).result()
         except DurableProductError as error:
@@ -714,22 +688,6 @@ class DurableRpcServer:
 
         self._call(lambda: self._in_order(cid, command, admit))
 
-    def _threads_busy(self) -> bool:
-        """Whether a ``bash``, extension command or ``/mcp`` thread still
-        works; one that only answers (and schedules the admission of what
-        the command queued, DE44zg) is joined, so a transition the client
-        sends after the answer meets no ``busy``."""
-        with self._bash_lock:
-            answered = [t for t in self._bash_threads if t in self._answered]
-        for thread in answered:
-            thread.join()
-        return any(thread.is_alive() for thread in self._bash_threads)
-
-    def _answering(self) -> None:
-        """On a side thread, before its answer: its work is done."""
-        with self._bash_lock:
-            self._answered.add(threading.current_thread())
-
     async def _admit_held(self) -> None:
         """Admit the inputs the extensions queued (DE44zg,
         ``admit_held_inputs``) and drive the run one started, as ``_prompt``
@@ -801,7 +759,7 @@ class DurableRpcServer:
 
         def run() -> None:
             outcome = commands.run_command(message)
-            self._answering()
+            self._threads.answering()
             if outcome.error is not None:
                 self._writer.write_line(
                     {
@@ -815,24 +773,11 @@ class DurableRpcServer:
             # What the command queued runs as the ordinary loop runs it; on
             # the loop, after this thread ends (a transition refuses while
             # a command's thread is alive).
-            with self._bash_lock:
-                if self._detached:
-                    return  # A signal ended the server; its loop may be gone.
-                assert self._owner is not None
-                admitting = self._owner.schedule(self._admit_held)
-                self._admitting = [f for f in self._admitting if not f.done()]
-                self._admitting.append(admitting)
+            owner = self._owner
+            assert owner is not None
+            self._threads.admit(lambda: owner.schedule(self._admit_held))
 
-        thread = threading.Thread(
-            target=run, name="pipy-durable-rpc-command", daemon=True
-        )
-        # Joined with the ``bash`` threads: a command answers before EOF
-        # closes the store.
-        with self._bash_lock:
-            self._bash_threads = [t for t in self._bash_threads if t.is_alive()]
-            self._answered &= set(self._bash_threads)
-            self._bash_threads.append(thread)
-        thread.start()
+        self._threads.start("command", run)
         return True
 
     def _mcp_command(self, cid: Any, command: str, message: str) -> bool:
@@ -871,14 +816,7 @@ class DurableRpcServer:
         if changing:
             with self._bash_lock:
                 self._mcp_changing += 1
-        body = functools.partial(self._run_mcp, run, cid, message, changing)
-        thread = threading.Thread(target=body, name="pipy-durable-rpc-mcp", daemon=True)
-        # Joined with the ``bash`` threads: it answers before EOF closes the
-        # store.
-        with self._bash_lock:
-            self._bash_threads = [t for t in self._bash_threads if t.is_alive()]
-            self._bash_threads.append(thread)
-        thread.start()
+        self._threads.start("mcp", lambda: self._run_mcp(run, cid, message, changing))
         return True
 
     def _run_mcp(
@@ -905,7 +843,7 @@ class DurableRpcServer:
             if changing:
                 with self._bash_lock:
                     self._mcp_changing -= 1
-        self._answering()
+        self._threads.answering()
         if failed is None:
             self._respond(cid, "prompt", {"disposition": "handled"})
         else:
@@ -966,22 +904,14 @@ class DurableRpcServer:
             return
         identity = object()
         run = _BashRun()
-        thread = threading.Thread(
-            target=self._run_bash,
-            args=(cid, cmd, identity, run),
-            name=_BASH_THREAD_NAME,
-            daemon=True,
-        )
         with self._bash_lock:
             self._bash_runs[identity] = run
-            self._bash_threads = [t for t in self._bash_threads if t.is_alive()]
-            self._bash_threads.append(thread)
-        thread.start()
+        self._threads.start(BASH, lambda: self._run_bash(cid, cmd, identity, run))
 
     def _run_bash(self, cid: Any, cmd: str, identity: object, run: _BashRun) -> None:
         """On its thread: the command, its record, then the response."""
         data, refused = self._recorded_bash(cid, cmd, identity, run)
-        self._answering()
+        self._threads.answering()
         if refused is None:
             self._respond(cid, "bash", data)
         else:

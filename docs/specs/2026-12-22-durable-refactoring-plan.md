@@ -45,7 +45,7 @@ Measured on `7dcf6a655` over 60 days of history.
 | 2 | `durable_product_api.py`: the store binding (create, open, catalog checks) and the configuration (model, settings, catalog, start) each get one owner beside the session | The most changed file; these two parts have the clearest own state |
 | 3 | `native/durable/`: one implementation each for starting a run, failed-run endings, observer delivery and the compaction wait; dead code out | Small copies of delicate protocols; it makes step 4 readable |
 | 4 | `generation.py` and `tool_execution.py`: streamed partials and abort settlement move out; they own their state or have none | The next two most changed runtime files |
-| 5 | `durable_rpc.py`: side threads and committed reads out of the server | Independent of the runtime steps |
+| 5 | `durable_rpc.py`: the side threads out of the server | Independent of the runtime steps |
 
 ## Left alone on purpose
 
@@ -54,6 +54,8 @@ Measured on `7dcf6a655` over 60 days of history.
   invariants over files.
 - The RPC server's run and compaction driver: its ordering came out of many
   review rounds and it exists once.
+- The RPC server's committed reads: they exist once and read the server's
+  own state, so moving them would only cut the file.
 - `session_core.py`'s paired synchronous and asynchronous facades: typed
   one-line methods over one core.
 - The manifests' design (hashing most of `src/`): that is the evidence
@@ -70,3 +72,4 @@ Updated with each step.
 | 2 | done: `durable_product_store.py`, `durable_product_configuration.py`; host commits and preflight checks moved out with them |
 | 3 | done: `create_generation`, `write_run` and `write_continue` in `submissions.py`, `deliver` and `end_observer` in `document_observers.py`, `wait_compaction` in `generation_compaction.py` |
 | 4 | done: `generation_partial.py`, `tool_abort.py` |
+| 5 | done: `durable_rpc_threads.py`; the race (a session change right after a `bash` or `/mcp` response refused `busy`) is fixed |
