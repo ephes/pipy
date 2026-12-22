@@ -51,8 +51,9 @@ async def _work(task: Any, runtime: Any, _context: Any) -> None:
     if given.get("read") is not None and not read_event(name).is_set():
         await runtime.context(given["read"])
         read_event(name).set()
-    state = DONE if name in OPEN else SLEEP
-    await runtime.commit(lambda _tx, _row: state)
+    # Decided in the commit, as ``Rig.open`` opens a gate in one: a gate opened
+    # in between would find the task awake and leave it asleep.
+    await runtime.commit(lambda _tx, _row: DONE if name in OPEN else SLEEP)
 
 
 async def _abort(_task: Any, runtime: Any, _context: Any) -> None:

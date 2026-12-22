@@ -831,7 +831,8 @@ def test_a_definition_publication_and_a_failed_migration_refresh_blocked(make):
     r.settle_graph()
     assert graph.calls[-1][2] == [["s", ["tasks", key, "blocked"], "migration_failed"]]
     assert len(r.store.commits) == commits
-    # Removing the definition: missing again.
+    # Removing the definition, once the drain that migrated ended: missing again.
+    until(lambda: not r.scheduler._draining, "the drain's end")
     assert r.scheduler.remove_definition("test.graph-migrating") is True
     r.settle_graph()
     assert graph.calls[-1][2] == [["s", ["tasks", key, "blocked"], "missing_task"]]
