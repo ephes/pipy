@@ -100,7 +100,8 @@ async def compact_overflow(
     definition = await overflow_compaction(driver, frame, runtime, outcome)
     if definition is None:
         return False
-    from .generation import PARTIAL_DOC, _append_attempt, _attempt_entry, _current
+    from .generation import _append_attempt, _attempt_entry, _current
+    from .generation_partial import PARTIAL_DOC
 
     draft = _attempt_entry(frame, outcome, assistant)
 

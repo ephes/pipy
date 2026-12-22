@@ -66,11 +66,10 @@ from .native.durable.custom_messages import (
     custom_message_entry,
 )
 from .native.durable.generation import (
-    PARTIAL_DOC,
     check_seed_anchors,
     message_entry,
-    partial_blocks,
 )
+from .native.durable.generation_partial import PARTIAL_DOC, partial_blocks
 from .native.durable.generation_tasks import GENERATION_NAME
 from .native.durable.generation_transport import host_thread, owned_call
 from .native.durable.inbox import (

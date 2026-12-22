@@ -3451,7 +3451,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `durable_product_store.py` and its model, settings and tool catalog to
   `durable_product_configuration.py`. Starting a run, ending a failed one,
   delivering to an observer and waiting for a compaction each have one
-  implementation.
+  implementation; streamed partials (`generation_partial.py`) and the abort
+  settlement of a tool call (`tool_abort.py`) are modules of their own.
 - DE25e: the calls of a durable parallel tool round run at the same time,
   as in Pi 1.5. The scheduler's main drain runs a round lane: the run it
   reserved and the round's other calls run side by side in owned slots, at

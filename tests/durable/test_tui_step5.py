@@ -79,7 +79,7 @@ registry = {}
 STREAMING = r"""
 import threading
 from pipy_harness.native.durable import generation, session_core
-from pipy_harness.native.durable.generation import PARTIAL_DOC, partial_blocks
+from pipy_harness.native.durable.generation_partial import PARTIAL_DOC, partial_blocks
 class Stream:
     supports_tool_calls = True
     name, model_id = "openai", "gpt-test"

@@ -1975,6 +1975,7 @@ class _ProgressRig:
         from pipy_harness.native.durable import generation as generation_module
         from pipy_harness.native.durable import tool_progress
         from pipy_harness.native.durable.generation import define_generation
+        from pipy_harness.native.durable.generation_partial import PartialThrottle
         from pipy_harness.native.durable.scheduler import TaskScheduler
         from pipy_harness.native.durable.session_core import Session
         from pipy_harness.native.durable.tool_execution import (
@@ -2051,9 +2052,9 @@ class _ProgressRig:
             runtime_api_key="fixture-key",
             partial_interval_ms=0,
         )
-        throttle_commit = generation_module._PartialThrottle._commit
+        throttle_commit = PartialThrottle._commit
         self._restore = [
-            (generation_module._PartialThrottle, "_commit", throttle_commit),
+            (PartialThrottle, "_commit", throttle_commit),
             (
                 generation_module,
                 "reconstruct_provider",
@@ -2075,7 +2076,7 @@ class _ProgressRig:
                     rig.partials += 1
                     rig.lock.notify_all()
 
-        generation_module._PartialThrottle._commit = signalled  # type: ignore[method-assign]
+        PartialThrottle._commit = signalled  # type: ignore[method-assign]
         generation_module.reconstruct_provider = lambda *a, **kw: rig.provider  # type: ignore[assignment]
         # The tool writer's rate limit (0.2 s period, 128 KiB/s) waits in real
         # time; the stream waits for each chunk's commit instead.

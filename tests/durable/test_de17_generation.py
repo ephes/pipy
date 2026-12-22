@@ -96,7 +96,10 @@ def wait_held_partial(session, task_id, texts, timeout=5.0):
     """Poll the Session's memory view of a task's partial until it shows ``texts``."""
     import time
 
-    from pipy_harness.native.durable.generation import PARTIAL_DOC, partial_blocks
+    from pipy_harness.native.durable.generation_partial import (
+        PARTIAL_DOC,
+        partial_blocks,
+    )
 
     deadline = time.monotonic() + timeout
     while True:

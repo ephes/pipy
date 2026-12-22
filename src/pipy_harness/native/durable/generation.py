@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import math
-import threading
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from functools import partial
@@ -147,6 +146,12 @@ from .generation_context import (
     context_request as context_request,
 )
 from .generation_hooks import before_provider_request
+from .generation_partial import (
+    DEFAULT_PARTIAL_INTERVAL_MS,
+    PARTIAL_DOC,
+    PartialThrottle,
+    streamed_content,
+)
 from .generation_request import (
     header_callback,
     keep_withheld,
@@ -194,7 +199,6 @@ from .round_settlement import (
 )
 from .scheduler import InvocationEnded, TaskContext, TaskRuntime, TaskSignal, TaskTx
 from .session import SessionClosedError
-from .session_core import DEFERRED
 from .tasks import Task, define_task
 from .tool_rounds import (
     RoundMode,
@@ -223,15 +227,6 @@ RECEIPT_DOC: Doc[Tree] = define_doc(
     "task",
     dict,
     checkpoint_when=lambda _value, _ops, _info: False,
-)
-PARTIAL_DOC: Doc[Tree] = define_doc(
-    "pi.generation.partial",
-    1,
-    "task",
-    lambda: {"blocks": []},
-    checkpoint_when=lambda _value, _ops, _info: False,
-    # Streamed progress: held in memory and stored later (DE26, bridge U20).
-    deferrable=True,
 )
 ROUND_DOC: Doc[Tree] = define_doc(
     "pi.generation.round",
@@ -613,19 +608,6 @@ async def _append_attempt(
     )
 
 
-def partial_blocks(blocks: list[Tree]) -> list[tuple[str, str]]:
-    """A stored or held partial's content blocks: adjacent ones of a kind joined."""
-    runs: list[tuple[str, list[str]]] = []
-    for block in blocks:
-        kind, text = block["kind"], block["text"]
-        if runs and runs[-1][0] == kind:
-            runs[-1][1].append(text)
-        else:
-            runs.append((kind, [text]))
-    # Each run is joined once, so a long run converts in linear time.
-    return [(kind, "".join(texts)) for kind, texts in runs]
-
-
 async def _convert_partial(tx: TaskTx, frame: CanonicalCheckpoint) -> None:
     document = await tx.doc(PARTIAL_DOC)
     blocks = document["blocks"].snapshot().thaw()
@@ -634,130 +616,13 @@ async def _convert_partial(tx: TaskTx, frame: CanonicalCheckpoint) -> None:
     outcome = ProviderTurnOutcome(
         cancellation_reason=AgentCancellationReason.PROVIDER_CANCELLED
     )
-    streamed = tuple(
-        TextContent(text) if kind == "text" else ThinkingContent(text)
-        for kind, text in partial_blocks(blocks)
-    )
+    streamed = streamed_content(blocks)
     snapshot = cast(AgentProviderRequestSnapshot, frame.payload)
     assistant = _assistant(outcome, snapshot, None, streamed)
     await _append_attempt(
         tx, frame, _attempt_entry(frame, outcome, assistant), assistant
     )
     document["blocks"] = []
-
-
-# A partial block's size past which new text starts another block.
-PARTIAL_BLOCK_CHARS = 4096
-# Pi ``settings.progress.partialIntervalMs``.
-DEFAULT_PARTIAL_INTERVAL_MS = 100.0
-
-
-class _PartialThrottle:
-    """Pi 1.5 ``streamResponse``: deferred partial commits, throttled.
-
-    The provider thread appends what text and thinking grew by. At most every
-    ``interval`` ms, with one commit in flight, the phase loop commits the
-    appends since the last commit into ``PARTIAL_DOC``, deferred
-    (``DEFERRED``), so their cost follows the new text. ``stop()`` ends the
-    throttle and awaits the commit in flight, so no stale partial lands after
-    the outcome; appends not committed by then are dropped, as in Pi. A
-    failed commit stops the throttle without failing the attempt.
-    """
-
-    def __init__(
-        self,
-        runtime: TaskRuntime,
-        frame: CanonicalCheckpoint,
-        interval_ms: float,
-    ) -> None:
-        self._loop = asyncio.get_running_loop()
-        self._runtime = runtime
-        self._frame = frame
-        self._interval = interval_ms / 1000
-        self._lock = threading.Lock()
-        self._pending: list[list[str]] = []
-        self._timer: asyncio.TimerHandle | None = None
-        self._inflight: asyncio.Task[None] | None = None
-        self._stopped = False
-        self.error: BaseException | None = None
-
-    def observe(self, kind: str, delta: str) -> None:
-        """Provider thread: record a delta and wake the throttle; never waits."""
-        with self._lock:
-            if self._stopped:
-                return
-            if self._pending and self._pending[-1][0] == kind:
-                self._pending[-1][1] += delta
-            else:
-                self._pending.append([kind, delta])
-        try:
-            self._loop.call_soon_threadsafe(self._arm)
-        except RuntimeError:
-            pass  # the phase loop is gone; its close stores what is held
-
-    def _arm(self) -> None:
-        if self._stopped or self._timer is not None or self._inflight is not None:
-            return
-        self._timer = self._loop.call_later(self._interval, self._flush)
-
-    def _flush(self) -> None:
-        self._timer = None
-        with self._lock:
-            taken, self._pending = self._pending, []
-        if not taken or self._stopped:
-            return
-        task = self._loop.create_task(self._commit(taken))
-        self._inflight = task
-        task.add_done_callback(self._done)
-
-    async def _commit(self, taken: list[list[str]]) -> None:
-        frame = self._frame
-
-        async def append(tx: TaskTx, current: Tree) -> None:
-            _current(current, frame)
-            blocks = (await tx.doc(PARTIAL_DOC))["blocks"]
-            for kind, delta in taken:
-                # Appending re-reads the last block's text: cap it, so a
-                # commit's cost follows the new text (U58). Conversion joins
-                # adjacent blocks of one kind.
-                last = blocks[-1] if blocks else None
-                if (
-                    last is not None
-                    and last["kind"] == kind
-                    and len(last["text"]) < PARTIAL_BLOCK_CHARS
-                ):
-                    last["text"] += delta
-                else:
-                    blocks.append({"kind": kind, "text": delta})
-
-        try:
-            await self._runtime.commit(append, persistence=DEFERRED)
-        except BaseException:
-            with self._lock:
-                self._pending[:0] = taken
-            raise
-
-    def _done(self, task: asyncio.Task[None]) -> None:
-        self._inflight = None
-        if not task.cancelled() and task.exception() is not None:
-            self.error = self.error or task.exception()
-            self._stopped = True
-            return
-        with self._lock:
-            more = bool(self._pending)
-        if more:
-            self._arm()
-
-    async def stop(self) -> None:
-        with self._lock:
-            self._stopped = True
-            self._pending = []
-        if self._timer is not None:
-            self._timer.cancel()
-            self._timer = None
-        inflight = self._inflight
-        if inflight is not None:
-            await asyncio.wait([inflight])
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -1413,7 +1278,7 @@ class _Generation:
         context: TaskContext,
     ) -> tuple[ProviderTurnOutcome, tuple[TextContent | ThinkingContent, ...]] | None:
         if attempt.binding is None:
-            throttle = _PartialThrottle(runtime, frame, self.partial_interval_ms)
+            throttle = PartialThrottle(runtime, frame, self.partial_interval_ms)
             try:
                 streamed = await execute_provider(
                     provider, outgoing, context, throttle.observe, frame.settings

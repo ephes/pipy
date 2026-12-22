@@ -328,16 +328,16 @@ def test_the_restart_limit_still_resolves_the_tools_limits(
 ):
     """At the last attempt no hook runs, but the agent still resolves the
     called tool for its output limits (Pi ``toolForLimits``)."""
-    from pipy_harness.native.durable import tool_execution
+    from pipy_harness.native.durable import tool_abort
 
     agents = []
-    original = tool_execution.resolve
+    original = tool_abort.resolve
 
     def spy(task, agent, name, *, nested):
         agents.append(agent)
         return original(task, agent, name, nested=nested)
 
-    monkeypatch.setattr(tool_execution, "resolve", spy)
+    monkeypatch.setattr(tool_abort, "resolve", spy)
     _, _, _, seen = _aborted(session, tmp_path, "invoke-before-effect", restart_limit=1)
     assert seen == []
     assert agents and agents[-1] is not None
@@ -346,19 +346,13 @@ def test_the_restart_limit_still_resolves_the_tools_limits(
 def test_the_last_attempt_checks_no_hook(session, tmp_path, monkeypatch):
     """At the last attempt no hook runs, so none is checked: a hook check
     that would refuse does not keep the call from its ``aborted`` result."""
-    import inspect
-
-    from pipy_harness.native.durable import tool_execution
+    from pipy_harness.native.durable import tool_abort
     from pipy_harness.native.durable.hooks import UnadaptedHook
 
-    checked = tool_execution.phase_hooks
-
     async def refusing(*args, **kwargs):
-        if any(f.function == "abort_tool_task" for f in inspect.stack()):
-            raise UnadaptedHook("afterTool was reloaded unadapted")
-        return await checked(*args, **kwargs)
+        raise UnadaptedHook("afterTool was reloaded unadapted")
 
-    monkeypatch.setattr(tool_execution, "phase_hooks", refusing)
+    monkeypatch.setattr(tool_abort, "phase_hooks", refusing)
     conversation, task, rows, seen = _aborted(
         session, tmp_path, "invoke-before-effect", restart_limit=1
     )

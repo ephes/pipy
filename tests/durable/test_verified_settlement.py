@@ -250,7 +250,7 @@ def test_parent_abort_preserves_verified_failure(
     from pipy_harness.native.durable.generation import _close_aborted_round
     from pipy_harness.native.durable.ordinary_abort import _mark_row
     from pipy_harness.native.durable.scheduler import TaskTx, _state
-    from pipy_harness.native.durable.tool_execution import settle_aborted_tool
+    from pipy_harness.native.durable.tool_abort import settle_aborted_tool
 
     install_backend(monkeypatch, backend)
     path, attempt = tmp_path / "product.sqlite", {}

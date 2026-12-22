@@ -32,7 +32,7 @@ from test_tool_boundaries import isolated
 from tool_support import CountedWire, Keyed, counts, database
 
 from pipy_harness.native.agent.request import snapshot_provider_request
-from pipy_harness.native.durable import tool_execution
+from pipy_harness.native.durable import tool_abort
 from pipy_harness.native.durable.generation_agent import AgentSource, DurableTool
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.registry import Extension, Hook, Registry
@@ -532,13 +532,13 @@ def test_an_unsafe_nested_caller_abandons_its_own_nested_call(tmp_path, monkeypa
     # caller (safe) -> inner (unsafe) -> keyed (unsafe), cut in keyed's intent.
     killed(tmp_path, "deep-intent", "first", "outer")
     saved = []
-    real_store_nested = tool_execution._store_nested
+    real_store_nested = tool_abort._store_nested
 
     async def store_nested(tx, current, output):
         saved.append(output["nativeToolOutput"])
         return await real_store_nested(tx, current, output)
 
-    monkeypatch.setattr(tool_execution, "_store_nested", store_nested)
+    monkeypatch.setattr(tool_abort, "_store_nested", store_nested)
     rows, (result,) = resumed(tmp_path, "outer")
     # keyed's result records why the Harness ended it, for a calling script
     # (DE37b); the model reads its diagnostic as before.

@@ -69,3 +69,4 @@ Updated with each step.
 | 1 | done |
 | 2 | done: `durable_product_store.py`, `durable_product_configuration.py`; host commits and preflight checks moved out with them |
 | 3 | done: `create_generation`, `write_run` and `write_continue` in `submissions.py`, `deliver` and `end_observer` in `document_observers.py`, `wait_compaction` in `generation_compaction.py` |
+| 4 | done: `generation_partial.py`, `tool_abort.py` |

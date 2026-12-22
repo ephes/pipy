@@ -688,7 +688,7 @@ async def end_nested(
     but not below an interrupted one).
     """
     from .scheduler import TaskTx, _state, _tasks
-    from .tool_execution import settle_aborted_tool
+    from .tool_abort import settle_aborted_tool
     from .tool_graph import nested_child
 
     raw = tx._tx

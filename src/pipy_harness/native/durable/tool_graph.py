@@ -277,7 +277,7 @@ def aborted_result_id(
     by_id: dict[int, EntryRecord],
 ) -> int | None:
     """The result a model call's task saved from its receipt when an abort
-    ended it (``tool_execution.settle_aborted_tool``), validated as its own
+    ended it (``tool_abort.settle_aborted_tool``), validated as its own
     result; ``None`` when it has none. The completed view reads it before
     and after the generation's abort handler closes the round (DE43c4)."""
     child = owned_child(parent, assistant_id, call, slot, rows)

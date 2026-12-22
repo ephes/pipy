@@ -17,10 +17,11 @@ from test_de17_generation import answer, cut, wait_held_partial
 from test_de17_scheduler_sleep import Timers
 from test_generation import entries
 
-from pipy_harness.native.durable import generation
+from pipy_harness.native.durable import generation, generation_partial
 from pipy_harness.native.durable.canonical_codec import decode_canonical
-from pipy_harness.native.durable.generation import PARTIAL_DOC, USAGE_DOC
+from pipy_harness.native.durable.generation import USAGE_DOC
 from pipy_harness.native.durable.generation_backoff import GenerationRetry
+from pipy_harness.native.durable.generation_partial import PARTIAL_DOC
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.records import DocumentId
 from pipy_harness.native.durable.scheduler import TaskScheduler
@@ -152,7 +153,7 @@ def stored_partial(session, tid):
     assert found is not None
     tree = session._owner.storage.document(DocumentId(found.record.id))
     blocks = tree.to_tree()["value"]["blocks"]
-    return [text for _, text in generation.partial_blocks(blocks)]
+    return [text for _, text in generation_partial.partial_blocks(blocks)]
 
 
 def settlements(session, cid):
@@ -276,13 +277,13 @@ def test_partial_commits_are_throttled_with_one_in_flight(
     owners, tmp_path, monkeypatch
 ):
     commits = []
-    original = generation._PartialThrottle._commit
+    original = generation_partial.PartialThrottle._commit
 
     async def counted(self, taken):
         commits.append([list(chunk) for chunk in taken])
         await original(self, taken)
 
-    monkeypatch.setattr(generation._PartialThrottle, "_commit", counted)
+    monkeypatch.setattr(generation_partial.PartialThrottle, "_commit", counted)
     stream = Stream([("text", str(i)) for i in range(20)])
     monkeypatch.setattr(generation, "reconstruct_provider", lambda *a, **kw: stream)
     task = definition(
@@ -308,7 +309,7 @@ CHILD = r"""
 import signal, threading, time
 from generation_support import Wire, admit, definition, seed
 from pipy_harness.native.durable import generation
-from pipy_harness.native.durable.generation import PARTIAL_DOC
+from pipy_harness.native.durable.generation_partial import PARTIAL_DOC
 from pipy_harness.native.durable.generation_backoff import GenerationRetry
 from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.session_core import Session
@@ -450,7 +451,7 @@ def test_a_failed_progress_commit_does_not_fail_the_attempt(
         failed.set()
         raise RuntimeError("progress commit failed")
 
-    monkeypatch.setattr(generation._PartialThrottle, "_commit", broken)
+    monkeypatch.setattr(generation_partial.PartialThrottle, "_commit", broken)
     stream, task, session, cid, tid = start(owners, tmp_path, monkeypatch, SCRIPT)
     done, _ = completion(session, tid)
     for index in range(4):
@@ -476,7 +477,9 @@ def test_long_partials_grow_by_bounded_blocks_and_convert_whole(
         wait_held_partial(session, tid, [chunk * (index + 1)])
     blocks = session.snapshot(PARTIAL_DOC, task_id=tid).value.thaw()["blocks"]
     assert len(blocks) > 1
-    assert all(len(b["text"]) < generation.PARTIAL_BLOCK_CHARS + 3000 for b in blocks)
+    assert all(
+        len(b["text"]) < generation_partial.PARTIAL_BLOCK_CHARS + 3000 for b in blocks
+    )
     cut(session, clean=True, release=stream)
     session, done = resume(owners, task, tid)
     assert done.wait(10)
@@ -492,7 +495,7 @@ def test_partial_blocks_join_adjacent_blocks_of_a_kind():
         {"kind": "text", "text": "d"},
         {"kind": "thinking", "text": "e"},
     ]
-    assert generation.partial_blocks(blocks) == [
+    assert generation_partial.partial_blocks(blocks) == [
         ("thinking", "ab"),
         ("text", "cd"),
         ("thinking", "e"),
