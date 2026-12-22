@@ -87,6 +87,7 @@ from pipy_harness.durable_product_api import (
     DurableProductSession,
     create_durable_product_session,
     open_durable_product_session,
+    open_refusal,
 )
 from pipy_harness.durable_rpc_settings import (
     SETTINGS_COMMANDS,
@@ -470,7 +471,7 @@ class DurableRpcServer:
             try:
                 live = self._call(self._connect)
             except DurableProductError as error:
-                self._diagnostic(error.code)
+                self._diagnostic(open_refusal(error))
                 return 1
             except DurableCLIError as error:
                 # The profile refused (``build_profile``), as `start` reports.
@@ -579,7 +580,7 @@ class DurableRpcServer:
         try:
             self._dispatch(ctype, cid, command)
         except DurableProductError as error:
-            self._respond_error(cid, ctype, error.code)
+            self._respond_error(cid, ctype, open_refusal(error))
         except Exception:  # noqa: BLE001 - private backend payloads stay private
             self._respond_error(cid, ctype, "unavailable")
 

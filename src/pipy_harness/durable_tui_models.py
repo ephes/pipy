@@ -47,6 +47,7 @@ from pipy_harness.native.ui.components.custom_editor import (
 from pipy_harness.sdk import DurableProductError, DurableProductSession
 
 if TYPE_CHECKING:
+    from pipy_harness.durable_product_api import ModelSwitch
     from pipy_harness.durable_tui import DurableTerminalSession
     from pipy_harness.native.catalog import NativeModelSpec
     from pipy_harness.native.session_selection import Selection
@@ -87,6 +88,8 @@ class TerminalModels:
     profile: DurableProviderProfile | None
     thinking: str | None = None
     start: OrdinaryStart | None = None
+    # Whether an existing store of another model changes to ``profile``'s.
+    switch: ModelSwitch = "no"
 
     def composed(
         self, compose: Callable[[DurableProviderProfile], OrdinaryStart]
@@ -121,36 +124,36 @@ def startup_models(
     from pipy_harness import headless_durable
     from pipy_harness.product_durable import DurableOrdinaryUnsupported
 
-    stored = None
-    if selection.action == "open" and not (args.native_provider or args.native_model):
-        stored = _stored_model(selection, workspace)
     profile: DurableProviderProfile | None
-    if stored is not None:
-        chosen = _chosen(args, *stored)
-        profile = headless_durable.route_profile(chosen, workspace, settings, catalog)
-    else:
-        try:
-            profile = headless_durable.route_profile(args, workspace, settings, catalog)
-        except DurableOrdinaryUnsupported as refused:
-            if refused.capability != "provider" or args.native_provider == "fake":
+    switch = headless_durable.named_model_switch(args, selection)
+    try:
+        profile, switch = headless_durable.session_profile(
+            args, selection, workspace, settings, catalog
+        )
+    except headless_durable.StoredModelMissing:
+        raise
+    except DurableOrdinaryUnsupported as refused:
+        if refused.capability != "provider" or args.native_provider == "fake":
+            raise
+        found = _ordinary_selection(args, settings, catalog)
+        if found is None:
+            raise
+        if found.provider_name == "fake":
+            # ``--api-key`` is the starting model's key (Pi
+            # ``setRuntimeApiKey``): without one it belongs to no
+            # provider, so the start still names the model.
+            if selection.action not in ("new", "ephemeral") or getattr(
+                args, "api_key", None
+            ):
                 raise
-            found = _ordinary_selection(args, settings, catalog)
-            if found is None:
-                raise
-            if found.provider_name == "fake":
-                # ``--api-key`` is the starting model's key (Pi
-                # ``setRuntimeApiKey``): without one it belongs to no
-                # provider, so the start still names the model.
-                if selection.action not in ("new", "ephemeral") or getattr(
-                    args, "api_key", None
-                ):
-                    raise
-                profile = None
-            else:
-                chosen = _chosen(args, found.provider_name, found.model_id)
-                profile = headless_durable.route_profile(
-                    chosen, workspace, settings, catalog
-                )
+            profile = None
+        else:
+            chosen = headless_durable.chosen_model(
+                args, found.provider_name, found.model_id
+            )
+            profile = headless_durable.route_profile(
+                chosen, workspace, settings, catalog
+            )
     source = CatalogModels(
         cast(Any, SimpleNamespace(workspace=workspace)),
         args,
@@ -170,33 +173,9 @@ def startup_models(
     if profile is not None:
         state.replace_selection(NativeModelSelection(*profile._selection[:2]))
         state.assign_thinking_level(profile._driver.thinking or "off")
-    return TerminalModels(state, source, settings, catalog.refuse_agent_start, profile)
-
-
-def _chosen(args: Any, provider: str, model: str) -> SimpleNamespace:
-    return SimpleNamespace(
-        native_provider=provider,
-        native_model=model,
-        thinking=getattr(args, "thinking", None),
-        api_key=getattr(args, "api_key", None),
+    return TerminalModels(
+        state, source, settings, catalog.refuse_agent_start, profile, switch=switch
     )
-
-
-def _stored_model(selection: Selection, workspace: Path) -> tuple[str, str] | None:
-    """The provider and model stored with an existing store, read without
-    a writer; ``None`` when it cannot be read (the open then reports)."""
-    from pipy_harness.durable_viewer import open_durable_viewer
-
-    if selection.path is None:
-        return None
-    try:
-        viewer = open_durable_viewer(selection.path, workspace=workspace)
-    except Exception:  # noqa: BLE001 - the open reports the store's refusal
-        return None
-    try:
-        return viewer.model
-    finally:
-        viewer.close()
 
 
 def _ordinary_selection(
@@ -356,6 +335,18 @@ class Configuration:
         return True
 
     # -- the durable side -----------------------------------------------------
+
+    def session_model(self, provider: str, model: str) -> DurableProviderProfile | None:
+        """The profile for the model of a session switched to, as ``/model``
+        would take it; ``None`` when this start cannot run it."""
+        models = self._models
+        profile = models.source.profile(provider, model)
+        if profile is not None:
+            try:
+                models.refuse(profile)
+            except ValueError:
+                return None
+        return profile
 
     def _call(self, work: Callable[[], Any]) -> Any:
         return self._session._worker.schedule(work).result()

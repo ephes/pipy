@@ -78,6 +78,7 @@ if TYPE_CHECKING:
     from pipy_harness.product_durable import OrdinaryStart
 
     from .native.durable.completed_values import CompletedSnapshot
+    from .native.durable.product_values import DurableProviderProfile
     from .native.durable.reports import OnReport
     from .ordinary_session_transition import Operation
 
@@ -272,7 +273,9 @@ def _serve(
     # DE44m: the ordinary startup resolution (settings defaults, thinking,
     # retry, ``--api-key``) under the settings the catalog was bound under,
     # and the start's prompt, budget and resources.
-    profile = headless_durable.route_profile(args, workspace, settings, catalog)
+    profile, switch_model = headless_durable.session_profile(
+        args, selection, workspace, settings, catalog
+    )
     start = headless_durable.start_composer(args, workspace, settings)(catalog, profile)
     suffix = _OPEN if selection.action == "open" else _CREATE
 
@@ -315,6 +318,7 @@ def _serve(
                 agent=agent,
                 expected_binding=binding,
                 require_bound_tools=True,
+                switch_model=switch_model,
                 history_agent=catalog.history_agent,
             )
             # The start's prompt and budget, before any admission (DE44m).
@@ -502,6 +506,18 @@ class OrdinaryRpcServer(DurableRpcServer):
             raise DurableProductError("busy")
         await name_product(product, name)
 
+    def _session_model(
+        self, provider: str, model: str
+    ) -> DurableProviderProfile | None:
+        """``set_model``'s profile for the model of a switch's target."""
+        found = None if self._models is None else self._models.profile(provider, model)
+        if found is not None and self.refuse_model is not None:
+            try:
+                self.refuse_model(found)
+            except ValueError:
+                return None
+        return found
+
     async def _move(self, command: str, cid: Any, fields: dict[str, Any]) -> None:
         from .ordinary_session_transition import (
             CLOSE_FAILED,
@@ -541,6 +557,7 @@ class OrdinaryRpcServer(DurableRpcServer):
             on_report=self.on_report,
             start=self.start,
             events=self.events,
+            models=self._session_model,
         )
         if result.refusal:
             self._respond_error(

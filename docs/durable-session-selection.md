@@ -229,7 +229,10 @@ A child binds the tools of the binding that creates it: the CLI's tools
 for a startup child (the built-in tools, `--no-tools`: none), the running
 lifetime's for an in-session fork, clone, sibling or switch. A switch to a
 store bound with other tools, or with tools but without the ordinary tool
-stops, refuses `incompatible` and keeps the source. Every child is created
+stops, refuses `incompatible` and keeps the source. A switch in the RPC or
+the terminal takes the target's own model; when that is not available it
+refuses, names the model and keeps the source. The SDK, which gets its
+provider from the caller, still refuses a store of another model. Every child is created
 with the ordinary tool stops (`pipy.tool-stops`): a fork or clone copies
 its parent's document unchanged, a parent without one (it binds no tools)
 and a fresh sibling get the ordinary value (DE44i,

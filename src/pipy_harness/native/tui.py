@@ -417,7 +417,6 @@ class TerminalUi:
         input_editor = components.input_editor
         autocomplete = components.autocomplete
         custom_editor = components.custom_editor
-        clipboard_images = components.clipboard_images
         chrome = components.chrome
         if footer is not None:
             chrome.footer.set_builtin_text(footer)
@@ -441,7 +440,7 @@ class TerminalUi:
             close_autocomplete=autocomplete.close,
             attempt_path_completion=autocomplete.attempt_path_completion,
             consume_paste=input_editor.consume_paste,
-            insert_paste=clipboard_images.insert_paste,
+            insert_paste=components.clipboard_images.insert_paste,
             repaint=screen.paint,
             is_local_command=submitted_text_is_local_command,
             allow_history=True,
@@ -457,7 +456,8 @@ class TerminalUi:
                     input_stream=self.input_stream,
                     terminal_stream=self.terminal_stream,
                 ).run_configured(text),
-                paste_clipboard_image=clipboard_images.paste_clipboard_image,
+                paste_clipboard_image=components.clipboard_images.paste_clipboard_image,
+                restore_pending=components.pending_messages.restore_on_key,
                 shortcut_keys=lambda: tuple(autocomplete.shortcut_keys),
                 custom_editor_active=lambda: custom_editor.active,
                 handle_custom_editor=custom_editor.handle_key,

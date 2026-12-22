@@ -111,6 +111,7 @@ def _context(
             matches_external_editor=lambda _key: False,
             run_external_editor=lambda _text: None,
             paste_clipboard_image=cast(Callable[[], None], event("clipboard")),
+            restore_pending=cast(Callable[[], None], event("restore")),
             shortcut_keys=lambda: (),
             custom_editor_active=lambda: False,
             handle_custom_editor=lambda _key: None,

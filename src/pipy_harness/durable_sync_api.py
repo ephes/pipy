@@ -34,6 +34,7 @@ from typing import Any, TypeVar
 from pipy_harness.durable_product_api import (
     DurableHostTransaction,
     DurableProductSession,
+    ModelSwitch,
     create_durable_product_session,
     create_memory_product_session,
     open_durable_product_session,
@@ -593,6 +594,7 @@ def open_durable_sync_session(
     expected_binding: tuple[str | None, int | None] | None = None,
     _require_bound_tools: bool = False,
     _require_projection: bool = False,
+    _switch_model: ModelSwitch = "no",
     _history_agent: AgentSource | None = None,
     **unsupported: object,
 ) -> DurableSyncSession:
@@ -614,6 +616,7 @@ def open_durable_sync_session(
             expected_binding=expected_binding,
             _require_bound_tools=_require_bound_tools,
             _require_projection=_require_projection,
+            _switch_model=_switch_model,
             _history_agent=_history_agent,
             **unsupported,
         )

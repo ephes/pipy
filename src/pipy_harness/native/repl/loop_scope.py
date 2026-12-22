@@ -80,6 +80,7 @@ from pipy_harness.native.session_generation import (
     SessionGenerationRef,
 )
 from pipy_harness.native.session_tree import NativeSessionTree
+from pipy_harness.native.session_tree_commands import SessionListEntry
 from pipy_harness.native.settings import SettingsManager
 from pipy_harness.native.system_prompt_sections import SystemPromptTemplate
 from pipy_harness.native.tool_renderers import _ToolLoopRenderer
@@ -124,6 +125,9 @@ class RunControlState:
     # iteration;
     # the setup-scope changelog loop that reuses the name never seeds it here.
     line: str = ""
+    # The sessions ``/resume`` or ``/resume named`` last listed: a number in
+    # a typed ``/resume`` command means a row of that listing.
+    listed_sessions: tuple[SessionListEntry, ...] | None = None
     _tree_pointer_epoch: int = field(default=0, init=False, repr=False)
 
     def __post_init__(self) -> None:

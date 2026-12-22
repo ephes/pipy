@@ -85,6 +85,11 @@ class Stream:
                 kwargs["stream_sink"](" more")
                 armed.set()
                 threading.Event().wait()
+            if order == "fail":
+                now = datetime.now(UTC)
+                return ProviderResult(HarnessStatus.FAILED, self.name,
+                    self.model_id, now, now, None, error_type="provider_error",
+                    error_message="400 invalid request")
             text = "streamed-" + word + " answered"
             blocks = (ThinkingContent("thinking-" + word), TextContent(text))
             if os.environ.get("PIPY_TEST_RETRY"):
@@ -303,6 +308,41 @@ def test_alt_up_and_escape_take_the_queue_back_into_the_editor(pty_root, memory)
     ]
     once(lines, "answer-for C")
     once(lines, "answer-for E")
+
+
+def test_a_message_waiting_behind_a_failed_run_is_named_and_taken_back(pty_root):
+    """A run fails with a follow-up queued: a session change says that it
+    waits, Alt+Up at the idle prompt takes it back into the editor, and
+    then the change works. The message never reaches the model."""
+    root, workspace = pty_root
+    proc = child(root, workspace, stream="A")
+    try:
+        assert proc.event()["event"] == "launch"
+        proc.ready_after(b"(new store)")
+        proc.type("prompt A\r")
+        assert proc.event()["event"] == "streaming"
+        proc.type("follow C" + ALT_ENTER)
+        proc.wait_for(b"Follow-up: follow C")
+        mark = len(proc.captured())
+        send(proc, "fail")
+        mark = proc.ready_after(b"400 invalid request", after=mark)
+        for command in ("/new", "/clone", "/fork"):
+            proc.type(command + "\r")
+            mark = proc.ready_after(b"queued message is still waiting", after=mark)
+        proc.type(ALT_UP)
+        until(proc, lambda screen: "Follow-up:" not in screen)
+        assert proc.screen_text().rstrip().count("follow C") == 1
+        proc.type("\x7f" * len("follow C"))
+        gone(proc, "follow C")
+        mark = len(proc.captured())
+        proc.type("/new\r")
+        mark = proc.ready_after(b"session", after=mark)
+        proc.type("prompt D\r")
+        proc.ready_after(b"answer-for D", after=mark)
+        finish(proc)
+    finally:
+        proc.close()
+    assert requests(root) == [["prompt A"], ["prompt D"]]
 
 
 def test_sigkill_while_streaming_keeps_the_queued_steer_and_the_partial_once(

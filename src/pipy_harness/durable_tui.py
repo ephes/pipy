@@ -90,6 +90,7 @@ if TYPE_CHECKING:
 from pipy_harness.durable_host_agent import HostAgent
 from pipy_harness.durable_product_api import (
     create_reporting_product_session,
+    open_refusal,
     open_reporting_product_session,
 )
 from pipy_harness.durable_sync_api import _LoopOwner
@@ -320,6 +321,11 @@ class DurableTerminalSession:
     # the binding.
     _resolve: Callable[[str], OrdinaryInput] | None = None
     _outer_sessions = False
+    # Why a session change is refused while a failed run's queue waits.
+    _WAITING = (
+        "A queued message is still waiting in this session. Press Alt+Up to "
+        "take it back into the editor, or send a prompt to run it first."
+    )
     # A transition's source failed to close (shown after the redraw).
     _close_failed = False
     # Notices a session change's hooks give, shown after the redraw; a
@@ -372,6 +378,7 @@ class DurableTerminalSession:
             components.transcript,
             DurableTranscriptSink(renderer, components.transcript, messages, entries),
         )
+        components.pending_messages.withdraw = self._take_back
         if self._configuration is not None:
             # The ordinary editor's saved folds and prompt recall (DE44zk).
             self._configuration.started(ui)
@@ -676,6 +683,11 @@ class DurableTerminalSession:
             on_report=report_sink(self.notice),
             start=self._binding.start,
             events=None if self._binding.hooks is None else self._binding.hooks.events,
+            models=(
+                None
+                if self._configuration is None
+                else self._configuration.session_model
+            ),
         )
         if result.refusal:
             reason = {
@@ -844,7 +856,7 @@ class DurableTerminalSession:
     def busy_input(self, action: EditingAction, text: str) -> None:
         """A key the editor handed on while a run executes (DE44s)."""
         if action is EditingAction.RESTORE_PENDING:
-            self._restore(self._worker.schedule(self._withdraw_queued))
+            self._take_back()
             return
         if self._view_refused():
             self._transcript.add_notice(self._read_only_reason)
@@ -914,6 +926,22 @@ class DurableTerminalSession:
         if not hooks.has_input_hooks():
             return False, text, mark
         return True, hooks.input(text), mark
+
+    def _take_back(self) -> None:
+        """Alt+Up: the inputs still queued, from the store to the editor;
+        also at the idle prompt, where a failed run left them waiting."""
+        if self._product is not None:
+            self._restore(self._worker.schedule(self._withdraw_queued))
+
+    def _waiting(self) -> bool:
+        """Whether inputs a failed run left queued refuse a session change."""
+        product = self._product
+        if product is None:
+            return False
+        try:
+            return bool(self._worker.schedule(product.queued).result())
+        except DurableProductError:
+            return False
 
     def _restore(self, withdrawing: concurrent.futures.Future[None]) -> None:
         """Put the withdrawn queued inputs into the editor, steering first
@@ -1036,7 +1064,9 @@ class DurableTerminalSession:
             )
             self._transcript.add_notice(self._read_only_reason)
             return
-        self._transcript.add_error(f"Error: durable session refused ({error.code})")
+        self._transcript.add_error(
+            f"Error: durable session refused ({open_refusal(error)})"
+        )
 
     def _view_refused(self) -> bool:
         """A store whose committed history the view refuses takes no input:
@@ -1265,6 +1295,16 @@ class DurableTerminalSession:
         for line in lines:
             self.notice(line)
 
+    def _fork_refused(self) -> bool:
+        """Say before a prompt is chosen, not after, that none can be."""
+        if self._view_refused():
+            self.notice(self._read_only_reason)
+            return True
+        if self._waiting():
+            self.notice(self._WAITING)
+            return True
+        return False
+
     def select_fork(self) -> None:
         if self._not_started():
             return
@@ -1278,8 +1318,7 @@ class DurableTerminalSession:
         except ProjectionClosed as closed:
             self._stopped_view(closed)
             return
-        if self._view_refused():
-            self.notice(self._read_only_reason)
+        if self._fork_refused():
             return
         points = fork_choices(snapshot)
         if self._outer_sessions:
@@ -1370,6 +1409,8 @@ class DurableTerminalSession:
             return
         except DurableProductError as error:
             line = fork_refusal(error, entry_id) if forked else None
+            if error.code == "busy" and self._waiting():
+                line = self._WAITING
             if line is None:
                 self._refused(error, startup=False)
             else:
@@ -1642,7 +1683,7 @@ def run_terminal(
         except KeyboardInterrupt:
             code = 130
         except (DurableProductError, DurableCLIError) as error:
-            failed, code = error.code, 1
+            failed, code = open_refusal(error), 1
         except Exception:  # noqa: BLE001 - private provider/backend payloads stay private
             failed, code = "unavailable", 1
         finally:

@@ -542,6 +542,7 @@ class _Product:
     def __init__(self, error=None, child=5, observed=None):
         self.error, self.child, self.observed = error, child, observed
         self.calls = []
+        self.waiting = ()
 
     async def clone(self):
         self.calls.append(("clone",))
@@ -559,6 +560,9 @@ class _Product:
         if self.observed is not None:
             raise self.observed
         raise AssertionError("not reached in these cases")
+
+    async def queued(self):
+        return self.waiting
 
 
 @pytest.fixture
@@ -623,6 +627,15 @@ def test_a_busy_fork_shows_the_product_code(tmp_path, worker):
     session.fork(3)
     assert not session.read_only
     assert terminal.rows() == [("error", "Error: durable session refused (busy)")]
+
+
+def test_a_fork_with_a_waiting_message_says_so(tmp_path, worker):
+    product = _Product(DurableProductError("busy"))
+    product.waiting = ((1, "followUp", "later"),)
+    session, terminal = terminal_session(tmp_path, worker, product, _Feed())
+    session.fork(3)
+    ((kind, text),) = terminal.rows()
+    assert kind == "notice" and "still waiting" in text and "Alt+Up" in text
 
 
 def test_a_stopped_view_refuses_the_fork_without_committing(tmp_path, worker):

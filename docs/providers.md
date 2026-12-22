@@ -429,7 +429,9 @@ The file may contain `//` comments and trailing commas. At a high level:
 ```
 
 `apiKey` and header values may be literal values, environment-variable names, or
-`!command` values resolved at request time. Status and listing paths do not run
+`!command` values resolved at request time. A header's command may print another
+value for each request (a short-lived token): a durable session stores the
+command, not its output. Status and listing paths do not run
 `!command` values. Custom rows merge with built-ins by `provider + id`, and
 `modelOverrides` can override built-in metadata without redefining the entire
 row. See [Provider Catalog](provider-catalog.md#modelsjson-custom-providermodel-overrides-and-routing)

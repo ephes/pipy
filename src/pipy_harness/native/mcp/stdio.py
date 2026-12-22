@@ -26,9 +26,12 @@ Limits of what is promised:
   hook signals its group, and ``close()`` does not wait for its pipes.
 - A descendant that left the process group is not signalled. When such a
   descendant keeps the server's stdout open after the server exited, the
-  transport stays open until ``close()`` is called; ``close()`` then returns
-  after its SIGKILL without waiting for that descendant. Pi's ``close()``
-  waits for it without end.
+  transport reports the close without waiting for that descendant. Pi's
+  ``close()`` waits for it without end.
+- A child that keeps the pipes open for ``EXIT_PIPE_GRACE_MS`` after the
+  server exited by itself no longer holds up the close: the group is sent
+  SIGTERM, and SIGKILL after ``close_timeout_ms``, as ``close()`` does. Pi
+  goes on waiting, so its calls to the gone server run into their timeouts.
 - ``close()`` called from a message, error or stderr listener does not wait
   for the pipe of the reader it runs on, which cannot be read meanwhile.
 - After ``close()`` the readers go on delivering until the pipes close, or
@@ -76,6 +79,9 @@ DEFAULT_CLOSE_TIMEOUT_MS: Final = 2_000
 # How long a server gets to exit on its own after its stdin closed, before it
 # is sent SIGTERM.
 STDIN_CLOSE_GRACE_MS: Final = 500
+# How long the pipes of a server that exited by itself may stay open: enough
+# to read what it still wrote. After that a child of the server holds them.
+EXIT_PIPE_GRACE_MS: Final = 1_000
 _READ_BYTES: Final = 64 * 1024
 
 # Process groups of running servers, ended if pipy exits without closing
@@ -305,6 +311,8 @@ class StdioTransport(TransportEvents):
         # stopped after the close was decided.
         self._readers: tuple[threading.Thread, ...] = ()
         self._open_readers: set[threading.Thread] = set()
+        # The readers that wait for output: their pipes are empty and open.
+        self._idle_readers: set[threading.Thread] = set()
         # The reader thread close() was called on, from a listener. Its pipe
         # is not read while it waits, so its closing is not waited for.
         self._closing_reader: threading.Thread | None = None
@@ -588,6 +596,7 @@ class StdioTransport(TransportEvents):
 
         unreaped = self._wait_for_exit(process)
         with self._changed:
+            self._end_pipe_holders_locked(process)
             # Wait for stdout and stderr to close: everything the server wrote
             # is delivered before the close is reported. While a child in the
             # server's group holds them, the server stays unreaped, so the
@@ -616,6 +625,34 @@ class StdioTransport(TransportEvents):
                 reader.join()
         os.close(wake_read)
         os.close(wake_write)
+
+    def _end_pipe_holders_locked(self, process: subprocess.Popen[bytes]) -> None:
+        """Free the pipes of a server that exited without ``close()``, so that
+        its connection is not taken for open. The caller holds ``_lock``.
+
+        Whoever still holds them after the grace is a child of the server,
+        which cannot answer for it. A reader whose listener is slow is waited
+        for: the answers the server wrote before it exited are still in the
+        pipe. ``close()`` takes over when it is called meanwhile.
+        """
+
+        def freed() -> bool:
+            return self._closed or not self._open_readers
+
+        def only_held() -> bool:
+            return freed() or self._open_readers <= self._idle_readers
+
+        if self._changed.wait_for(freed, EXIT_PIPE_GRACE_MS / 1000):
+            return
+        if not self._reaped:
+            _signal_group(process.pid, signal.SIGTERM)
+            close_timeout = max(0.0, self.options.close_timeout_ms / 1000)
+            if self._changed.wait_for(freed, close_timeout):
+                return
+            _signal_group(process.pid, signal.SIGKILL)
+        self._changed.wait_for(only_held)
+        if not freed():
+            self._killed = True
 
     def _wait_for_exit(self, process: subprocess.Popen[bytes]) -> bool:
         """Block until the server exited. Returns whether it is still unreaped.
@@ -663,7 +700,8 @@ class StdioTransport(TransportEvents):
             selector.register(descriptor, selectors.EVENT_READ)
             selector.register(wake_read, selectors.EVENT_READ)
             while True:
-                ready = {key.fd for key, _ in selector.select()}
+                events = selector.select(0) or self._wait_for_output(selector)
+                ready = {key.fd for key, _ in events}
                 if wake_read in ready:
                     return
                 try:
@@ -674,6 +712,22 @@ class StdioTransport(TransportEvents):
                 if not chunk:
                     return
                 handle(chunk)
+
+    def _wait_for_output(
+        self, selector: selectors.BaseSelector
+    ) -> list[tuple[selectors.SelectorKey, int]]:
+        """Wait on an empty pipe. Once the server exited, that it is still
+        open means that another process holds it."""
+
+        reader = threading.current_thread()
+        with self._changed:
+            self._idle_readers.add(reader)
+            self._changed.notify_all()
+        try:
+            return selector.select()
+        finally:
+            with self._lock:
+                self._idle_readers.discard(reader)
 
     def _read_stdout(self, stream: IO[bytes], wake_read: int) -> None:
         lines = _LineSplitter(self.options.max_message_bytes)

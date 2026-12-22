@@ -58,7 +58,7 @@ from types import TracebackType
 from typing import TYPE_CHECKING, Any, Never
 
 from pipy_harness.adapters.native import CodingSessionAdapter
-from pipy_harness.durable_product_api import ToolCatalogNotBound
+from pipy_harness.durable_product_api import ModelSwitch, ToolCatalogNotBound
 from pipy_harness.durable_sync_api import (
     DurableSyncSession,
     create_memory_sync_session,
@@ -1264,6 +1264,7 @@ def open_store(
     tool_search: object,
     mcp: object,
     require_projection: bool = False,
+    switch_model: ModelSwitch = "no",
     catalog: OrdinaryCatalog | None = None,
     load_context_files: bool = True,
     start: Callable[[OrdinaryCatalog, DurableProviderProfile], OrdinaryStart]
@@ -1273,7 +1274,9 @@ def open_store(
     """Open the selected SQLite store, validating its binding under the
     lease (``expected_binding``). ``require_projection`` (DE44d's JSON
     mode) raises ``HistoryNotProjectable`` before the activity marker when
-    the event projection cannot show the committed history. ``catalog`` is
+    the event projection cannot show the committed history.
+    ``switch_model`` changes a store of another model to ``provider``'s
+    instead of refusing ``incompatible``. ``catalog`` is
     a command line's bound catalog (DE44l, owned by the session from here
     on); without one the SDK's is bound. ``start`` composes a command
     line's start (DE44m); without one the SDK's is composed from
@@ -1329,6 +1332,7 @@ def open_store(
             _require_bound_tools=True,
             _history_agent=catalog.history_agent,
             _require_projection=require_projection,
+            _switch_model=switch_model,
         )
     except ToolCatalogNotBound:
         catalog.close()

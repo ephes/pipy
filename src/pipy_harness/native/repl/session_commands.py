@@ -266,7 +266,7 @@ class SessionCommandEffects:
         | None
     )
     current_session_dir: Callable[[], Path]
-    resolve_session_file: Callable[[str], tuple[Path, str | None] | None]
+    resolve_session_file: Callable[..., tuple[Path, str | None] | None]
     summarize_branch: Callable[[SessionEntry, str], BranchSummarySelectionResult]
     # Pi /session: the selected ``(provider, model)`` and a row's cache-read
     # price ($/M), which the Cost section's breakdown and re-billed cache use.
@@ -436,6 +436,8 @@ class SessionCommandEffects:
             if named_only
             else sessions
         )
+        # Also an empty listing: no number means a row of it.
+        self.ctl.listed_sessions = tuple(sessions)
         if not sessions:
             self.diag("pipy: no native sessions found for this workspace.")
             return
@@ -499,7 +501,8 @@ class SessionCommandEffects:
         if not refs:
             self.diag("pipy: usage: /resume delete <number|id> --yes")
             return
-        target = self.resolve_session_file(refs[0])
+        # Only a session of this workspace, never another file of that name.
+        target = self.resolve_session_file(refs[0], own_only=True)
         if target is None:
             self.diag(f"pipy: no native session matched {refs[0]!r}.")
         elif (

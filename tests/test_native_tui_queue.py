@@ -275,6 +275,27 @@ def test_restore_survives_next_read_line_reset(tmp_path: Path) -> None:
     assert ui.components.input_editor.pending_initial_text == "redirect\n\nlater"
 
 
+def test_the_restore_key_works_at_the_idle_prompt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class _Input(io.StringIO):
+        def fileno(self) -> int:
+            return 0
+
+    ui = TerminalUi(input_stream=_Input(), terminal_stream=io.StringIO(), cwd=tmp_path)
+    ui.components.pending_messages.enqueue_follow_up("later")
+    keys = ["x", "alt-up", "enter"]
+    monkeypatch.setattr(TerminalDriver, "raw_mode", lambda _self: nullcontext())
+    monkeypatch.setattr(
+        Screen, "read_key_polling_resize", lambda _self, _fd: keys.pop(0)
+    )
+
+    assert ui.read_line("") == "later\n\nx\n"
+    # The restored text was sent: the next line opens empty.
+    keys.append("enter")
+    assert ui.read_line("") == "\n"
+
+
 def test_restore_prepends_to_existing_editor_text(tmp_path: Path) -> None:
     ui = _ui(tmp_path)
     ui.components.input_editor.text = "typed so far"

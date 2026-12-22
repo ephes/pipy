@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from .durable_product_api import MEMORY_PATH, DurableProductSession, _open_session
+from .durable_product_api import (
+    MEMORY_PATH,
+    DurableProductSession,
+    SessionModelRefused,
+    _open_session,
+)
 from .native.agent.request import AgentProviderRequestSnapshot
 from .native.durable.canonical_codec import decode_canonical
 from .native.durable.generation_transport import host_thread
@@ -40,6 +45,8 @@ if TYPE_CHECKING:
 
 Operation = Literal["fork", "clone", "switch", "new"]
 Refusal = Literal["missing_leaf", "unknown_entry", "extension_refusal"]
+# The route's profile for a provider and model, ``None`` when it has none.
+Models = Callable[[str, str], "DurableProviderProfile | None"]
 
 
 CLOSE_FAILED = "the previous session did not close cleanly"
@@ -97,8 +104,13 @@ async def prepare_transition(
     on_report: OnReport | None = None,
     start: OrdinaryStart | None = None,
     events: OrdinaryEvents | None = None,
+    models: Models | None = None,
 ) -> tuple[DurableProductSession, ProductSessionTransitionResult]:
     """Open and validate the replacement before the caller releases its source.
+
+    ``models`` lets a switch go to a session of another model, which opens
+    with its own; without it, or when the route has no such model, the
+    switch refuses ``incompatible``.
 
     ``tools`` are the lifetime's registrations (``None``: the built-in
     tools, DE44i): a child binds them, with the source's extension and MCP
@@ -127,6 +139,7 @@ async def prepare_transition(
     if operation == "switch":
         if path is None or not (sid := _named_id(path.name)):
             raise DurableProductError("not_supported")
+        profile = await _target_profile(product, path, profile, models)
         if not await _allowed(events, operation, str(path)):
             return product, _refused(operation, previous, "extension_refusal")
     else:
@@ -148,6 +161,28 @@ async def prepare_transition(
     return opened, ProductSessionTransitionResult(
         operation, "completed", active, previous, None
     )
+
+
+async def _target_profile(
+    product: DurableProductSession,
+    path: Path,
+    profile: DurableProviderProfile,
+    models: Models | None,
+) -> DurableProviderProfile:
+    """The profile a switch opens ``path`` with: the source's, or the one
+    for the model stored there when that is another. A store whose model
+    cannot be read keeps the source's: the open then reports it."""
+    from .headless_durable import stored_model
+
+    if models is None:
+        return profile
+    stored = await asyncio.to_thread(stored_model, path, product._workspace)
+    if stored is None or stored == profile._selection[:2]:
+        return profile
+    found = await asyncio.to_thread(models, *stored)
+    if found is None:
+        raise SessionModelRefused(stored, "cannot run that session's model")
+    return found
 
 
 async def _child(

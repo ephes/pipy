@@ -9,7 +9,7 @@ so captured-stream and live-TTY paths share identical behavior.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -723,26 +723,43 @@ def resolve_session_ref(
     return SessionRefResult(kind="not_found", arg=ref)
 
 
+# How much of a session ID the typed listing shows.
+LISTED_ID_LENGTH = 8
+
+
 def resolve_session_target(
-    session_dir: Path, ref: str, workspace: Path
+    session_dir: Path,
+    ref: str,
+    workspace: Path,
+    *,
+    listed: Sequence[SessionListEntry] | None = None,
+    own_only: bool = False,
 ) -> tuple[Path, str | None] | None:
-    """Resolve a path, or the id-prefix or 1-based index of one of
-    ``workspace``'s sessions, to a native session file."""
+    """Resolve the 1-based index, id-prefix or path of one of ``workspace``'s
+    sessions, or the path of any other file, to a native session file.
+
+    An index counts the rows of ``listed``, the listing the user saw, or the
+    current sessions when none was shown. ``own_only`` refuses every file
+    that is not one of the sessions: a deletion must not reach it.
+    """
 
     ref = ref.strip()
     if not ref:
         return None
     candidate = Path(ref).expanduser()
-    if candidate.is_file():
+    if not own_only and _looks_like_path(ref) and candidate.is_file():
         return candidate, None
     sessions = list_workspace_sessions(session_dir, workspace)
-    # A small in-range number is a 1-based index; otherwise treat the digits as
-    # an id prefix (session ids are uuids that can be all digits).
-    if ref.isdigit():
+    # A number shorter than the ID a listing shows is a row, never the start of
+    # an ID: a row that does not exist must not reach another session. Longer
+    # digits are an ID prefix (session ids are uuids that can be all digits).
+    if ref.isdecimal() and len(ref) < LISTED_ID_LENGTH:
+        rows = sessions if listed is None else listed
         value = int(ref)
-        if 1 <= value <= len(sessions):
-            entry = sessions[value - 1]
+        if 1 <= value <= len(rows):
+            entry = rows[value - 1]
             return entry.path, entry.session_id
+        sessions = [entry for entry in sessions if entry.session_id == ref]
     matches = [
         entry
         for entry in sessions
@@ -750,7 +767,13 @@ def resolve_session_target(
     ]
     if len(matches) == 1:
         return matches[0].path, matches[0].session_id
-    return None
+    # Last, so that a file named like a number or ID does not hide a session.
+    if not candidate.is_file():
+        return None
+    for entry in sessions:
+        if entry.path.exists() and entry.path.samefile(candidate):
+            return entry.path, entry.session_id
+    return None if own_only else (candidate, None)
 
 
 class StartupSessionAborted(Exception):

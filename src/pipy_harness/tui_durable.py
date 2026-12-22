@@ -560,6 +560,7 @@ def _binding(
                 agent=agent,
                 expected_binding=binding,
                 require_bound_tools=True,
+                switch_model=models.switch,
                 history_agent=catalog.history_agent,
             )
         except ToolCatalogNotBound:

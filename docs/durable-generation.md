@@ -198,7 +198,8 @@ provider/model/API and format fit without reconstructing a provider. Saved
 thinking/options/pricing stay authoritative for an existing prepared request;
 changed defaults do not reprice or rewrite it. Actual reconstruction still checks
 private target/environment/cache/header semantics and live credentials before
-effects. Material availability is not probed merely to inspect.
+effects. A `!command` header counts by its command, which runs again for each
+request; its output is neither compared nor stored. Material availability is not probed merely to inspect.
 
 An explicit operator retry supports only eligible ownerless failed/faulted/
 aborted terminal generation with no live descendants and a new canonical seed.

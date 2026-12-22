@@ -731,6 +731,8 @@ class ResolvedRequestAuth:
     headers: dict[str, str] = field(default_factory=dict)
     error: str | None = None
     configured_headers: dict[str, str] = field(default_factory=dict, repr=False)
+    # The ``!command`` of each configured header one supplied.
+    header_commands: dict[str, str] = field(default_factory=dict, repr=False)
 
 
 def _stored_api_key(
@@ -790,10 +792,12 @@ def _resolve_request_headers(
     model_headers: Mapping[str, str] | None,
     env: Mapping[str, str],
     run_command: CommandRunner | None,
-) -> dict[str, str]:
-    """Resolve models.json headers before model headers, preserving overwrites."""
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Resolve models.json headers before model headers, preserving overwrites;
+    and the ``!command`` of each header one supplied."""
 
     headers: dict[str, str] = {}
+    commands: dict[str, str] = {}
     configured_headers = (
         models_json_config.headers if models_json_config is not None else None
     )
@@ -803,7 +807,10 @@ def _resolve_request_headers(
                 resolved = resolve_config_value(raw, env=env, run_command=run_command)
                 if resolved is not None:
                     headers[name] = resolved
-    return headers
+                    commands.pop(name, None)
+                    if raw.startswith("!"):
+                        commands[name] = raw
+    return headers, commands
 
 
 def _finalize_request_auth(
@@ -811,6 +818,7 @@ def _finalize_request_auth(
     *,
     api_key: str | None,
     headers: dict[str, str],
+    header_commands: dict[str, str],
     auth_header: bool,
 ) -> ResolvedRequestAuth:
     """Apply authHeader's failure/overwrite contract to resolved values."""
@@ -824,7 +832,11 @@ def _finalize_request_auth(
             )
         headers["Authorization"] = f"Bearer {api_key}"
     return ResolvedRequestAuth(
-        ok=True, api_key=api_key, headers=headers, configured_headers=configured_headers
+        ok=True,
+        api_key=api_key,
+        headers=headers,
+        configured_headers=configured_headers,
+        header_commands=header_commands,
     )
 
 
@@ -851,7 +863,7 @@ def resolve_request_auth(
         run_command=run_command,
         oauth_token_resolver=oauth_token_resolver,
     )
-    headers = _resolve_request_headers(
+    headers, header_commands = _resolve_request_headers(
         models_json_config=models_json_config,
         model_headers=model_headers,
         env=env_for_headers if env_for_headers is not None else env,
@@ -861,6 +873,7 @@ def resolve_request_auth(
         provider,
         api_key=api_key,
         headers=headers,
+        header_commands=header_commands,
         auth_header=(
             models_json_config.auth_header if models_json_config is not None else False
         ),

@@ -35,6 +35,9 @@ class PendingMessages:
         self._repaint = repaint
         self._custom_editor = custom_editor
         self._refresh_slash_menu = refresh_slash_menu
+        # What the restore key does instead when the queue is not this
+        # editor's own: a durable session withdraws it from its store.
+        self.withdraw: Callable[[], None] | None = None
 
     def enqueue_steering(self, text: str) -> None:
         with self._paint_lock:
@@ -96,6 +99,14 @@ class PendingMessages:
         else:
             self._refresh_slash_menu()
         self._repaint()
+
+    def restore_on_key(self) -> None:
+        """The restore key at the idle prompt or in a custom editor."""
+
+        if self.withdraw is None:
+            self.restore_pending_to_editor()
+        else:
+            self.withdraw()
 
     def take_next_drain(self) -> str | None:
         with self._paint_lock:

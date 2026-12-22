@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import inspect
 import io
+import os
+import shutil
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -1576,10 +1578,10 @@ def test_resume_rename_and_delete_with_confirmation(tmp_path: Path) -> None:
         cwd,
         "\n".join(
             [
-                f"/resume rename {first_id[:6]} renamed-session",
+                f"/resume rename {first_id[:8]} renamed-session",
                 # Delete without confirmation is refused, then confirmed.
-                f"/resume delete {first_id[:6]}",
-                f"/resume delete {first_id[:6]} --yes",
+                f"/resume delete {first_id[:8]}",
+                f"/resume delete {first_id[:8]} --yes",
                 "/exit",
                 "",
             ]
@@ -1592,6 +1594,140 @@ def test_resume_rename_and_delete_with_confirmation(tmp_path: Path) -> None:
     assert active.path is not None
     assert active.path.name in remaining
     assert all(first_id not in name for name in remaining)
+
+
+def _sessions_for_typed_resume(
+    session_dir: Path, cwd: Path, names: Sequence[str | None]
+) -> list[Path]:
+    """Finished sessions, the first one listed first."""
+    paths = []
+    for age, name in enumerate(names):
+        tree = NativeSessionTree.create(cwd, session_dir=session_dir)
+        if name is not None:
+            tree.append_session_info(name)
+        tree.append_message(AgentUserMessage(content=ProductContent("seed")))
+        tree.close_writer()
+        assert tree.path is not None
+        os.utime(tree.path, (2_000_000_000 - age, 2_000_000_000 - age))
+        paths.append(tree.path)
+    return paths
+
+
+@pytest.fixture
+def _no_trash(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
+
+
+@pytest.mark.usefixtures("_no_trash")
+def test_typed_resume_delete_reaches_only_the_workspaces_sessions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cwd = _workspace(tmp_path)
+    monkeypatch.chdir(cwd)
+    session_dir = tmp_path / "sessions"
+    [first, by_path] = _sessions_for_typed_resume(session_dir, cwd, [None, None])
+    active = NativeSessionTree.create(cwd, persist=True, session_dir=session_dir)
+    (cwd / "Makefile").write_text("all:\n")
+    # An export has the session's own header but is a file of the project.
+    (cwd / "export.jsonl").write_bytes(first.read_bytes())
+    # A file named like a row's number does not hide the row.
+    (cwd / "1").write_text("notes")
+    [elsewhere] = _sessions_for_typed_resume(tmp_path / "other", cwd, [None])
+
+    _out, err = _run(
+        CodingSession(provider=_SeenProvider(), native_session=active),
+        cwd,
+        "\n".join(
+            [
+                "/resume delete Makefile --yes",
+                "/resume delete ./export.jsonl --yes",
+                f"/resume delete {elsewhere} --yes",
+                "/resume delete 1 --yes",
+                f"/resume delete {by_path} --yes",
+                "/exit",
+                "",
+            ]
+        ),
+    )
+
+    assert err.count("no native session matched") == 3
+    assert sorted(path.name for path in cwd.iterdir() if path.is_file()) == [
+        "1",
+        "Makefile",
+        "export.jsonl",
+    ]
+    assert elsewhere.exists()
+    assert not first.exists() and not by_path.exists()
+
+
+@pytest.mark.usefixtures("_no_trash")
+def test_typed_resume_numbers_mean_the_rows_last_listed(tmp_path: Path) -> None:
+    cwd = _workspace(tmp_path)
+    session_dir = tmp_path / "sessions"
+    paths = _sessions_for_typed_resume(
+        session_dir, cwd, [None, "alpha", None, "beta", "gamma"]
+    )
+    active = NativeSessionTree.create(cwd, session_dir=session_dir)
+    assert active.path is not None
+    os.utime(active.path, (1, 1))
+
+    _out, err = _run(
+        CodingSession(provider=_SeenProvider(), native_session=active),
+        cwd,
+        "\n".join(
+            [
+                "/resume named",  # 1 alpha, 2 beta, 3 gamma
+                # A rename moves gamma to the top; the rows stay as shown.
+                "/resume rename 3 renamed",
+                "/resume delete 1 --yes",
+                "/resume delete 2 --yes",
+                "/exit",
+                "",
+            ]
+        ),
+    )
+
+    assert err.count("deleted native session") == 2
+    assert [path.exists() for path in paths] == [True, False, True, False, True]
+    assert NativeSessionTree.open(paths[4], persist=False).name == "renamed"
+
+
+@pytest.mark.usefixtures("_no_trash")
+@pytest.mark.parametrize("names", [[None, None], ["alpha", None]])
+def test_typed_resume_never_deletes_by_a_number_that_was_not_listed(
+    tmp_path: Path, names: list[str | None]
+) -> None:
+    """``/resume named`` lists none or one: another number is no row, also
+    when an unlisted session's ID begins with it."""
+    cwd = _workspace(tmp_path)
+    session_dir = tmp_path / "sessions"
+    paths = _sessions_for_typed_resume(session_dir, cwd, names)
+    odd = NativeSessionTree.create(
+        cwd, session_dir=session_dir, session_id="3f2a7c10-digits"
+    )
+    odd.append_message(AgentUserMessage(content=ProductContent("seed")))
+    odd.close_writer()
+    active = NativeSessionTree.create(cwd, session_dir=session_dir)
+    missing = 1 if names[0] is None else 2
+
+    _out, err = _run(
+        CodingSession(provider=_SeenProvider(), native_session=active),
+        cwd,
+        "\n".join(
+            [
+                "/resume",
+                "/resume named",
+                f"/resume delete {missing} --yes",
+                "/resume delete 3 --yes",
+                "/exit",
+                "",
+            ]
+        ),
+    )
+
+    assert err.count("no native session matched") == 2
+    assert odd.path is not None
+    assert all(path.exists() for path in [*paths, odd.path])
 
 
 def test_typed_resume_leaves_a_colliding_workspaces_sessions_alone(

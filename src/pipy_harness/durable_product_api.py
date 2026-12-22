@@ -14,11 +14,11 @@ import functools
 import inspect
 import os
 import re
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
-from typing import Any, Protocol, TypeVar, cast
+from typing import Any, Literal, Protocol, TypeVar, cast
 
 from pipy_harness.native.agent.content import ProductContent
 from pipy_harness.native.agent.messages import (
@@ -4062,6 +4062,11 @@ async def create_memory_product_session(
     )
 
 
+# Whether an open may change the model of a store bound to another one than its
+# profile's: never, only the API of the same model, or to any model.
+ModelSwitch = Literal["no", "api", "model"]
+
+
 async def open_durable_product_session(
     path: Path,
     *,
@@ -4075,6 +4080,7 @@ async def open_durable_product_session(
     expected_binding: Binding | None = None,
     _require_bound_tools: bool = False,
     _require_projection: bool = False,
+    _switch_model: ModelSwitch = "no",
     _history_agent: AgentSource | None = None,
     **unsupported: object,
 ) -> DurableProductSession:
@@ -4092,6 +4098,7 @@ async def open_durable_product_session(
         on_report=None,
         require_bound_tools=_require_bound_tools,
         require_projection=_require_projection,
+        switch_model=_switch_model,
         history_agent=_history_agent,
     )
 
@@ -4119,9 +4126,15 @@ async def _open_session(
     on_report: OnReport | None,
     require_bound_tools: bool = False,
     require_projection: bool = False,
+    switch_model: ModelSwitch = "no",
     history_agent: AgentSource | None = None,
 ) -> DurableProductSession:
-    """``history_agent`` (the ordinary binding's, DE44p) is the agent a
+    """``switch_model``: a store of another model than ``profile``'s changes
+    to it (``configure(profile=...)``) before the session is returned
+    (``model``), or only when its API alone differs (``api``); an unfinished
+    run, which needs the old one, refuses the open.
+
+    ``history_agent`` (the ordinary binding's, DE44p) is the agent a
     store whose history carries ``pi.system`` entries continues with when
     ``agent`` is none: without one a run could not plan the transcript's
     sections and tools to its catalog."""
@@ -4140,6 +4153,7 @@ async def _open_session(
     tool = _tool_definition(tools, workspace, agent)
     seeding: list[Tree | str] = []
     configured: Tree = {}
+    switching: list[bool] = []
     chosen = [agent]
 
     def setup(session: Session) -> int:
@@ -4164,12 +4178,12 @@ async def _open_session(
             configured.update(stored_settings(session._owner.storage))
             if selection is not None:
                 select_run(session._owner.storage, value, selection, legacy=True)
-            if profile is not None and list(profile._selection) != value["selection"]:
-                raise DurableProductError("incompatible")
+            switching.append(_other_model(profile, value, switch_model))
             if "initial_request_id" in value:
                 adopt_initial(tx, session._owner.storage, value)
             else:
                 settle_stranded_run(tx, session._owner.storage, value)
+            _no_unfinished_run(session._owner.storage, value, switching[-1])
             return cast(int, value["conversation"])
 
         def relink(tx: SyncTx) -> None:
@@ -4211,7 +4225,54 @@ async def _open_session(
     product._agents = (agent, history_agent)
     for found in seeding:
         product._adopt_seeding(found)
+    if switching[-1]:
+        assert profile is not None
+        await _switch_model(product, profile, configured.get("thinkingLevel"))
     return product
+
+
+def _other_model(
+    profile: DurableProviderProfile | None, value: Tree, switch_model: ModelSwitch
+) -> bool:
+    """Whether the store is bound to another model than ``profile``'s,
+    which only an open that may switch it accepts."""
+    if profile is None or list(profile._selection) == value["selection"]:
+        return False
+    if switch_model == "no":
+        raise DurableProductError("incompatible")
+    if switch_model == "api" and value["selection"][:2] != list(profile._selection[:2]):
+        # Another process switched the session after this start read its model.
+        raise SessionModelRefused(value["selection"], "this session now uses")
+    return True
+
+
+def _no_unfinished_run(storage: Storage, value: Tree, switching: bool) -> None:
+    """Refuse ``switching`` the model under a run that still needs it."""
+    if switching and any(
+        row["state"]["status"] != "terminal" for row in tasks(storage)
+    ):
+        raise SessionModelRefused(
+            value["selection"], "an unfinished run needs this session's model"
+        )
+
+
+async def _switch_model(
+    product: DurableProductSession,
+    profile: DurableProviderProfile,
+    thinking: str | None,
+) -> None:
+    """Change a store opened for ``profile`` to its model, as ``set_model``
+    does: a stored ``thinking`` level is clamped to it. A refusal closes
+    the product."""
+    from .native.thinking import clamp_thinking_level
+
+    if thinking is not None:
+        thinking = clamp_thinking_level(profile._driver.spec, thinking)
+    try:
+        await product.configure(profile=profile, thinking=thinking)
+    except BaseException:
+        await product.close()
+        raise
 
 
 def _system_rows(storage: Storage, value: Tree) -> bool:
@@ -4291,6 +4352,25 @@ def _projectable(storage: Storage, conversation_id: int, required: bool) -> None
         CommittedEventProjection(conversation_id, _Drop()).apply(snapshot)
     except ValueError:
         raise HistoryNotProjectable from None
+
+
+class SessionModelRefused(DurableProductError):
+    """An open refused because of the model the store is bound to: an
+    ``incompatible`` refusal whose ``detail`` says why and names it."""
+
+    def __init__(self, selection: Sequence[str], why: str) -> None:
+        from .native.session_tree_commands import sanitize_label_text
+
+        super().__init__("incompatible")
+        model = sanitize_label_text(f"{selection[0]}/{selection[1]}")
+        self.detail = f"{self.code}: {why} {model}"
+
+
+def open_refusal(error: Any) -> str:
+    """What a route prints for a refusal (an error with a ``code``): the
+    code, and the reason where the session's model is the reason."""
+    refused = error.detail if isinstance(error, SessionModelRefused) else error.code
+    return str(refused)
 
 
 class ToolCatalogNotBound(DurableProductError):

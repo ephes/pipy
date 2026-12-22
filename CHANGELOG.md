@@ -3898,6 +3898,24 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - Text from MCP servers and extensions is stripped of control characters
   before durable sessions print it at the start and in the line mode. A server
   could change the terminal's title or, in some terminals, the clipboard.
+- The typed `/resume delete` (without the picker) deletes only the project's
+  own sessions. `/resume delete Makefile --yes` used to move a project file of
+  that name to the trash.
+- A number after `/resume named` means the row shown there. It used to count
+  through all sessions, so `/resume delete 1 --yes` could delete another one.
+- A durable session continues with its own model when the default model
+  changed, and a model named on the command line switches it; `-p`, JSON and
+  RPC used to refuse with `incompatible`. If the model is gone or an
+  unfinished run still needs it, the message names it. RPC `switch_session`
+  and `/resume <file>` take the other session's model along.
+- An MCP server that crashed is started again by the next call also when a
+  child process keeps its output open; that child is ended after a second.
+  Calls used to wait for their full timeouts.
+- A `!command` header that prints another value each time (a short-lived
+  token) works in durable sessions. Its output is no longer stored.
+- Alt+Up takes a queued message back into the editor also after a failed run,
+  and `/new`, `/fork`, `/clone` and `/resume` say that it is still waiting.
+  They used to answer only `refused (busy)`, and the next prompt sent it.
 - A tool result longer than 65,536 characters completes (DE45g-F6). It used
   to end as `Tool failed (invocation_exception).` on the durable path and as
   an error result in the ordinary loop, with its output lost. A result has

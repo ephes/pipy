@@ -37,6 +37,7 @@ import sys
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, TextIO, TypeVar
 
+from pipy_harness.durable_product_api import open_refusal
 from pipy_harness.durable_sync_api import _LoopOwner
 from pipy_harness.durable_tui import (
     HOTKEY_UNAVAILABLE,
@@ -219,6 +220,10 @@ class DurableLineSession(DurableTerminalSession):
     next line when the turn ended), Ctrl+C aborts."""
 
     _LIVE_ROUNDS = False
+    _WAITING = (
+        "A queued message is still waiting in this session. Send a prompt to "
+        "run it first."
+    )
 
     def _mcp_ui(self) -> None:
         """The ordinary line mode's ``/mcp`` has no UI: no manager view,
@@ -426,7 +431,7 @@ def run_line(
         except KeyboardInterrupt:
             code = 130
         except (DurableProductError, DurableCLIError) as error:
-            failed, code = error.code, 1
+            failed, code = open_refusal(error), 1
         except Exception:  # noqa: BLE001 - private provider/backend payloads stay private
             failed, code = "unavailable", 1
         finally:

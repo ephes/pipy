@@ -1001,6 +1001,89 @@ def test_close_after_the_server_exited_kills_a_child_that_holds_its_output(
     assert not _is_alive(pid)
 
 
+@pytest.mark.parametrize("ignore_sigterm", [False, True])
+def test_a_child_holding_the_output_does_not_keep_an_exited_server_open(
+    start_server: StartServer, unreaped_wait: str, ignore_sigterm: bool
+) -> None:
+    # A server that crashed is reported closed without close(): a pending
+    # request ends and the next connect starts a new server. Its child, which
+    # cannot answer for it, is ended as close() ends it.
+    server = start_server(
+        {
+            "startup": [
+                {"spawn": {"ignoreSigterm": ignore_sigterm, "inheritStdio": True}}
+            ],
+            "methods": {"ping": [{"default": True}, {"exit": 1}]},
+        },
+        close_timeout_ms=300,
+    )
+    assert server.request(1, "ping")["id"] == 1
+    child = server.child_pid()
+    pid = server.transport.pid
+    assert pid is not None
+
+    assert server.closed.wait(_WAIT_SECONDS)
+    _wait_until(lambda: not _is_alive(child))
+    assert pid not in stdio._live_process_groups
+    assert server.log[-1] == ("close", None)
+
+
+def test_a_child_that_never_stops_writing_does_not_keep_an_exited_server_open(
+    tmp_path: Path,
+) -> None:
+    # The pipe is readable at every look, so its reader never waits on it.
+    transport = StdioTransport(
+        StdioTransportOptions(
+            command="/bin/sh", args=("-c", "yes >&2 & exit 0"), close_timeout_ms=300
+        )
+    )
+    server = _Server(transport, tmp_path / "record.jsonl")
+    transport.start()
+    try:
+        assert server.closed.wait(_WAIT_SECONDS)
+    finally:
+        transport.close()
+
+
+def test_answers_of_an_exited_server_wait_for_a_slow_listener(
+    start_server: StartServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The listener of a first message is slower than the grace. The answer the
+    # server wrote before it exited is delivered, then the close is reported.
+    monkeypatch.setattr(stdio, "EXIT_PIPE_GRACE_MS", 50)
+    server = start_server(
+        {
+            "methods": {
+                "first": [{"stdout": _response(1) + "\n"}],
+                "second": [{"stdout": _response(2) + "\n"}, {"exit": 0}],
+            }
+        },
+        start=False,
+        close_timeout_ms=50,
+    )
+    entered, release = threading.Event(), threading.Event()
+
+    def slow(message: JsonRpcMessage) -> None:
+        if message.get("id") == 1:
+            entered.set()
+            release.wait(_WAIT_SECONDS)
+
+    server.transport.on_message(slow)
+    server.transport.start()
+    pid = server.transport.pid
+    assert pid is not None
+    server.transport.send({"jsonrpc": "2.0", "id": 1, "method": "first"})
+    assert entered.wait(_WAIT_SECONDS)
+    server.transport.send({"jsonrpc": "2.0", "id": 2, "method": "second"})
+    _wait_until(lambda: _exited(pid))
+    assert not server.closed.wait(0.5)
+    release.set()
+
+    assert server.closed.wait(_WAIT_SECONDS)
+    assert [server.messages.get_nowait()["id"] for _ in range(2)] == [1, 2]
+    assert server.log[-1] == ("close", None)
+
+
 def test_close_does_not_wait_for_a_child_that_left_the_process_group(
     start_server: StartServer,
 ) -> None:

@@ -56,9 +56,10 @@ import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
-from pipy_harness.durable_product_api import HistoryNotProjectable
+from pipy_harness.durable_product_api import HistoryNotProjectable, ModelSwitch
 from pipy_harness.exit_signals import watch_interrupts
 from pipy_harness.native.agent.messages import AgentAssistantMessage
 from pipy_harness.native.coding.state import CodingSessionResultSnapshot
@@ -365,6 +366,90 @@ def route_profile(
     )
 
 
+def chosen_model(args: Any, provider: str, model: str) -> SimpleNamespace:
+    """``args`` as :func:`route_profile` reads them, naming this model."""
+    return SimpleNamespace(
+        native_provider=provider,
+        native_model=model,
+        thinking=getattr(args, "thinking", None),
+        api_key=getattr(args, "api_key", None),
+    )
+
+
+def stored_model(path: Path | None, workspace: Path) -> tuple[str, str] | None:
+    """The provider and model stored with an existing store, read without
+    a writer; ``None`` when it cannot be read (the open then reports)."""
+    from pipy_harness.durable_viewer import open_durable_viewer
+
+    if path is None:
+        return None
+    try:
+        viewer = open_durable_viewer(path, workspace=workspace)
+    except Exception:  # noqa: BLE001 - the open reports the store's refusal
+        return None
+    try:
+        return viewer.model
+    finally:
+        viewer.close()
+
+
+def named_model_switch(args: Any, selection: Selection) -> ModelSwitch:
+    """A model named on the command line switches the session; a migrated one
+    keeps the model it was migrated with, since a change would end the reverse
+    migration before a prompt ran."""
+    named = bool(args.native_provider or args.native_model)
+    return "model" if named and selection.generation is None else "no"
+
+
+def session_profile(
+    args: Any,
+    selection: Selection,
+    workspace: Path,
+    settings: SettingsManager,
+    catalog: OrdinaryCatalog,
+) -> tuple[DurableProviderProfile, ModelSwitch]:
+    """The start's profile, and whether an existing store changes to it: a
+    model the command line names does; without one the store's own model is
+    taken, not the settings' default (as in the legacy session)."""
+    explicit = bool(args.native_provider or args.native_model)
+    migrated = selection.generation is not None
+    stored = None
+    if selection.action == "open" and not explicit:
+        stored = stored_model(selection.path, workspace)
+    if stored is None:
+        profile = route_profile(args, workspace, settings, catalog)
+        return profile, named_model_switch(args, selection)
+    try:
+        profile = route_profile(
+            chosen_model(args, *stored), workspace, settings, catalog
+        )
+    except DurableOrdinaryUnsupported as refused:
+        if refused.capability != "provider":
+            raise
+        raise StoredModelMissing(stored, switchable=not migrated) from None
+    # A changed API of the same row in ``models.json`` is followed too.
+    return profile, "no" if migrated else "api"
+
+
+class StoredModelMissing(DurableOrdinaryUnsupported):
+    """An existing store's model is in no catalog any more."""
+
+    def __init__(self, model: tuple[str, str], *, switchable: bool) -> None:
+        from pipy_harness.native.session_tree_commands import sanitize_label_text
+
+        super().__init__(
+            "provider",
+            f"this session's model {sanitize_label_text('/'.join(model))} is not "
+            "available; "
+            + (
+                "pass --native-provider and --native-model to continue the "
+                "session with another model"
+                if switchable
+                else "configure it again to continue the session"
+            ),
+        )
+
+
 def _generation_retry(settings: SettingsManager) -> GenerationRetry:
     """The ordinary run's resolved retry policy (``retry_policy_from_settings``:
     ``retry.enabled``, ``retry.provider.maxRetries`` over
@@ -436,7 +521,9 @@ def _open(
     try:
         # DE44zd: the profile over the bound catalog (an extension
         # provider's model runs on its extension's provider).
-        profile = route_profile(args, workspace, settings, catalog)
+        profile, switch_model = session_profile(
+            args, selection, workspace, settings, catalog
+        )
         start = start_composer(args, workspace, settings)(catalog, profile)
         # DE44z: ``session_start`` before the prompt's command and hooks.
         catalog.start()
@@ -514,6 +601,7 @@ def _open(
         tool_search=False,
         mcp=None,
         require_projection=observer is not None,
+        switch_model=switch_model,
         catalog=catalog,
         start=lambda _catalog, _profile: start,
         expand=as_given,

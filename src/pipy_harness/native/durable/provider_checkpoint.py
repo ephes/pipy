@@ -229,6 +229,25 @@ def _binding(tree: dict[str, Any]) -> dict[str, object]:
     }
 
 
+def _bind_header_commands(
+    sources: dict[str, Any], resolved: ResolvedConstruction
+) -> dict[str, Any]:
+    """``sources`` with the ``!command`` in place of its output where one
+    supplied a configured header, and which commands did. A command runs again
+    for every request and may print another token each time, so its output
+    neither binds a request nor is stored."""
+    raw = {*sources["provider_headers"].values(), *sources["model_headers"].values()}
+    if not any(value.startswith("!") for value in raw):
+        return sources
+    commands = dict(resolved.header_commands)
+    headers = sources["configured_headers"]
+    return {
+        **sources,
+        "header_commands": commands,
+        "configured_headers": {k: commands.get(k, v) for k, v in headers.items()},
+    }
+
+
 def _resolve(
     spec: NativeModelSpec,
     *,
@@ -271,7 +290,7 @@ def _resolve(
     )
     if not resolved.ok and spec.api not in ("fake", "openai-codex-responses"):
         refuse()
-    sources = {
+    sources: dict[str, Any] = {
         "provider_headers": dict(config.headers or {}) if config else {},
         "model_headers": dict(spec.headers or {}),
         "auth_header": bool(config and config.auth_header),
@@ -283,7 +302,7 @@ def _resolve(
         "iam_target": checkpoint_iam_target(resolved, env),
         "adapter_defaults": checkpoint_adapter_defaults(resolved, env),
     }
-    return resolved, oauth, sources
+    return resolved, oauth, _bind_header_commands(sources, resolved)
 
 
 def prepare_provider_settings(
@@ -374,6 +393,20 @@ def prepare_provider_settings(
         refuse()
 
 
+def _same_sources(
+    saved: Any, sources: dict[str, Any], resolved: ResolvedConstruction
+) -> bool:
+    """Whether the stored request material is what the sources give now."""
+    if type(saved) is not dict or saved.keys() - {"header_commands"} != (
+        sources.keys() - {"header_commands"}
+    ):
+        return False
+    if "header_commands" not in saved:
+        # Material of earlier versions holds what the commands printed.
+        saved = _bind_header_commands(saved, resolved)
+    return OwnedJson(sources) == OwnedJson(saved)
+
+
 def reconstruct_provider(
     settings: PreparedProviderSettings,
     spec: NativeModelSpec,
@@ -427,7 +460,7 @@ def reconstruct_provider(
             tree["api"],
         ):
             refuse()
-        if OwnedJson(sources) != OwnedJson(saved) or OwnedJson(
+        if not _same_sources(saved, sources, resolved) or OwnedJson(
             checkpoint_construction_semantics(resolved, spec, tree["thinking"])
         ) != OwnedJson(tree["semantics"]):
             refuse()

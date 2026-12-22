@@ -125,7 +125,8 @@ During an active turn, pipy supports Pi-style steering and follow-up delivery:
 - **Alt+Enter** queues a follow-up message for after the agent finishes all work.
 - **Escape** or **Ctrl+C** aborts the active provider request and restores queued
   text to the editor.
-- **Alt+Up** retrieves queued messages back to the editor.
+- **Alt+Up** retrieves queued messages back to the editor, also after a failed
+  run.
 
 The cancellation path closes the in-flight provider connection where supported,
 so late chunks do not mutate session/context state.

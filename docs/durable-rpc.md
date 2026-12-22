@@ -99,7 +99,9 @@ it writes at once and takes the start with it); one whose imported history canno
 Ordinary RPC accepts `--fork` and `--name`. On an idle store, `clone`,
 `fork` with an `entryId` from `get_fork_messages`, and `new_session`
 move the connection to a fresh sibling file. `switch_session` takes an
-exact `sessionPath`. Read `get_state` for the active identity, file and
+exact `sessionPath`; the connection then runs on that session's model, and
+a session whose model this start cannot run refuses `incompatible` and
+names it. Read `get_state` for the active identity, file and
 name. `set_session_name` accepts a nonempty `name`. A `durableKey` is unique
 within one session: a completed transition writes no events for the target's
 committed history (read it with `get_messages`), and every event after its
@@ -275,7 +277,8 @@ document, so a reopened RPC, SDK or TUI process keeps it.
 
 After a model change the store opens only with a profile for the new
 model: start the next `pipy durable rpc`, `tui` or SDK session with that
-`--provider`/`--model` (`get_state.model` names it). A retry of a run from
+`--provider`/`--model` (`get_state.model` names it). An ordinary start
+(`pipy`, `-p`, `--mode rpc`) finds it itself. A retry of a run from
 before the change refuses `incompatible` (its request names the old model).
 
 ## Events and sequence keys

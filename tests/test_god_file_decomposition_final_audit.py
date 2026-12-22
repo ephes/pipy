@@ -47,6 +47,7 @@ MEMBER_LIST = {
         "extension_in_agent_turn",
         "generation_ref",
         "line",
+        "listed_sessions",
         "package_roots",
         "pending_prefill",
         "prompt_template",
@@ -1423,6 +1424,12 @@ ALLOWED_WRITES = {
     ),
     _Access(
         "RunControlState",
+        "listed_sessions",
+        "pipy_harness.native.repl.session_commands",
+        "write",
+    ),
+    _Access(
+        "RunControlState",
         "pending_prefill",
         "pipy_harness.native.repl.loop_step",
         "write",
@@ -1519,6 +1526,7 @@ class RunControlState:
     compaction_active: bool
     extension_in_agent_turn: bool
     line: str
+    listed_sessions: object
 """,
         "pipy_harness/native/coding/session.py": """
 from dataclasses import dataclass
@@ -2371,7 +2379,7 @@ def test_field_inventory_rejects_a_second_definition_owner(tmp_path: Path) -> No
     ("target", "relative", "expected_count"),
     [
         ("TerminalUi", "pipy_harness/native/tui.py", 9),
-        ("RunControlState", "pipy_harness/native/repl/loop_scope.py", 13),
+        ("RunControlState", "pipy_harness/native/repl/loop_scope.py", 14),
         ("CodingSession", "pipy_harness/native/coding/session.py", 24),
     ],
 )

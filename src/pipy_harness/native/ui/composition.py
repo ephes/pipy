@@ -132,9 +132,7 @@ def build_terminal_components(input: TerminalCompositionInput) -> TerminalCompon
             enqueue_follow_up=lambda text: (
                 components.pending_messages.enqueue_follow_up(text)
             ),
-            restore_pending=lambda: (
-                components.pending_messages.restore_pending_to_editor()
-            ),
+            restore_pending=lambda: components.pending_messages.restore_on_key(),
             paste_clipboard_image=lambda: (
                 components.clipboard_images.paste_clipboard_image()
             ),

@@ -912,7 +912,12 @@ renders inline (no alternate screen), repaints coherently on resize, and
 sanitizes user-controlled names/paths so they cannot inject terminal escape
 sequences. On a non-TTY (captured) stream `/resume` recognizes the command
 locally and prints the deterministic listing plus the `named`/`rename`/`delete
---yes` subcommands; it never falls through as a provider prompt. The `-r`
+--yes` subcommands; it never falls through as a provider prompt. A number in
+any of them means the row of the last listing the session printed (`/resume` or
+`/resume named`), and the current sessions when nothing was listed yet. An ID
+prefix made of digits needs at least the eight characters the listing shows.
+`delete` acts only on the project's own sessions, given by number, ID, ID prefix
+or file: another file is never a target, whatever its name. The `-r`
 startup picker shares the same engine through `run_startup_session_picker`.
 
 Pi controls, as shipped (pipy keybindings noted where they differ from Pi):

@@ -1847,7 +1847,11 @@ A server is `connecting`, `connected`, `disconnected`, `needs-auth`,
   again.
 - When the server exits or the connection drops, the server is
   `disconnected` with the error `Connection closed` and the end of its
-  stderr. The next call starts it again. An HTTP server has no connection
+  stderr. The next call starts it again. A child process that keeps the
+  output of an exited server open does not delay this by more than a second
+  and the close timeout: it is sent SIGTERM and then SIGKILL, as when the
+  server is closed (Pi waits for it, and its calls run into their timeouts).
+  An HTTP server has no connection
   that stays open, so it is never `disconnected`: a server that went away
   shows in the next request.
 - Closing a server stops a connect in progress and returns when the server

@@ -94,7 +94,8 @@ While a run executes the editor stays open, as in the ordinary TUI and Pi:
   prompt.
 - **Alt+Up** withdraws every input still queued (Pi durable's
   `Submission.abort`; one already placed stays in the transcript) and puts
-  them into the editor ahead of the draft, steering first.
+  them into the editor ahead of the draft, steering first. It works at the
+  idle prompt too, where a failed run leaves its queue waiting.
 - **Escape** does the same before it aborts the run.
 - A `/` or `!` line typed meanwhile (Enter or Alt+Enter) runs when the run
   ends (a notice says so); it is never sent to the model.
@@ -135,8 +136,9 @@ reopens and paints the same way, and the read-only viewer paints it too.
 A refused fork shows one line and keeps the binding: `Nothing to fork yet.`
 (an empty conversation), `No visible entry N to fork at.`, `Send a prompt
 first: ...` (a migrated store before its first prompt seeds it), and the
-product's code otherwise (`busy` while items a failed run kept are
-queued). A migrated store whose history cannot be seeded turns read-only
+product's code otherwise. While messages a failed run kept are still queued,
+these commands, `/new` and `/resume` say so: Alt+Up takes them back into the
+editor, and the next prompt runs them first. A migrated store whose history cannot be seeded turns read-only
 with its reason, as a prompt does. `/fork` takes at most one argument, an
 entry ID of 1–16 ASCII digits that is not zero; any other argument (and
 any argument to `/clone`) shows the usage line.

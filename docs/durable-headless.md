@@ -299,8 +299,14 @@ CLI's `--native-provider`/`--native-model`, else the settings'
 model) and the settings' retry and transport options (the resolved retry
 policy also bounds the durable generation's retries: the same number of
 attempts, base delay and cap as the ordinary run). An existing store
-keeps the provider, model and API it was created with: another one refuses
-before admission. The thinking level is the invocation's, as with an
+continues with its own provider and model, also when the settings' default
+changed. A model named on the command line switches the session to it, as
+`/model` does; while an unfinished run still needs the old model this refuses
+and names that model. A session whose model is no longer available refuses
+before admission, names the model and says how to continue with another one
+(`--native-provider` and `--native-model`). A migrated session keeps the model
+it was migrated with and refuses another one. RPC and the terminal start the
+same way. The thinking level is the invocation's, as with an
 ordinary `-c --thinking`. An
 explicit `--input-runtime` is checked as at ordinary startup.
 

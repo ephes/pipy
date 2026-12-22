@@ -561,13 +561,13 @@ def test_rpc_switches_to_extension_models_as_the_ordinary_rpc(root, monkeypatch,
         return
     # The reopened store continues on the switched model (print: a second
     # RPC lifetime in this process hangs at its first run, on the base too);
-    # the startup model it was created with no longer matches it.
-    code, streams = run(monkeypatch, root, "-p", "-c", *SELECT, "three")
-    assert code == 1 and "incompatible" in streams.stderr
-    select = ("--native-provider", "ext", "--native-model", "newer")
-    code, streams = run(monkeypatch, root, "-p", "-c", *select, "three")
+    # a model named on the command line switches it again.
+    code, streams = run(monkeypatch, root, "-p", "-c", "three")
     assert code == 0, streams.stderr
     assert [(r["model"], r["text"]) for r in answered(root)][-1] == ("newer", "three")
+    code, streams = run(monkeypatch, root, "-p", "-c", *SELECT, "four")
+    assert code == 0, streams.stderr
+    assert [(r["model"], r["text"]) for r in answered(root)][-1] == ("m", "four")
     assert len(stores(root)) == 1
 
 

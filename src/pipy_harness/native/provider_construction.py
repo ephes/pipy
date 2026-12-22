@@ -109,6 +109,7 @@ class ResolvedConstruction:
     api_key: str | None = field(default=None, repr=False)
     headers: Mapping[str, str] = field(default_factory=dict, repr=False)
     configured_headers: Mapping[str, str] = field(default_factory=dict, repr=False)
+    header_commands: Mapping[str, str] = field(default_factory=dict, repr=False)
     body_extra: Mapping[str, object] = field(default_factory=dict)
     reasoning_effort: str | None = None
     # openai-responses only (Pi ``buildParams``, ``openai-responses.ts:343-358``):
@@ -297,6 +298,7 @@ def resolve_construction(
         api_key=auth.api_key,
         headers=headers,
         configured_headers=auth.configured_headers,
+        header_commands=auth.header_commands,
         body_extra=body_extra,
         reasoning_effort=reasoning_effort,
         reasoning_summary=reasoning_summary,

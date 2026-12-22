@@ -78,6 +78,7 @@ class LineEditingEffects:
     matches_external_editor: Callable[[str], bool]
     run_external_editor: Callable[[str], str | None]
     paste_clipboard_image: Callable[[], None]
+    restore_pending: Callable[[], None]
     shortcut_keys: Callable[[], tuple[str, ...]]
     custom_editor_active: Callable[[], bool]
     handle_custom_editor: Callable[[str | None], str | None]
@@ -483,6 +484,7 @@ def _apply_line_key(
         _apply_line_app_hotkey,
         _apply_line_clipboard_key,
         _apply_line_extension_shortcut,
+        _apply_line_restore_pending,
         _apply_line_escape,
     ):
         outcome = handler(editor, key, context)
@@ -625,6 +627,19 @@ def _apply_line_extension_shortcut(
     editor.preserve_for_next_line()
     sentinel = f"{HOTKEY_EXTENSION_SHORTCUT_PREFIX}{key}"
     return EditingKeyOutcome(EditingAction.APP_COMMAND, sentinel)
+
+
+def _apply_line_restore_pending(
+    editor: InputEditor,
+    key: str | None,
+    context: EditingKeyContext,
+) -> EditingKeyOutcome | None:
+    if key != "alt-up":
+        return None
+    _line_effects(context).restore_pending()
+    # The draft is on screen; the next line must not open with it.
+    editor.clear_initial_text()
+    return _CONTINUE
 
 
 def _apply_line_escape(

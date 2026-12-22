@@ -276,6 +276,130 @@ def test_callable_headers_refused_without_executing_or_private_put(tmp_path):
     assert not (tmp_path / "auth.json.request-material").exists()
 
 
+def test_a_command_header_may_print_another_value_for_each_request(tmp_path):
+    """A ``!command`` header (a rotating token) runs again on reconstruct:
+    its output binds nothing and is not stored; another command refuses."""
+    count = tmp_path / "count"
+    command = f"!echo x >> {count}; echo token-$(grep -c x {count})"
+    spec = NativeModelSpec(
+        "openai",
+        "gpt-test",
+        "Test",
+        "openai-completions",
+        base_url="https://fake.invalid/v1",
+        headers={"X-Model": "fixed"},
+    )
+    config = ProviderAuthRequestConfig(headers={"X-Token": command})
+    kwargs = {"auth_path": tmp_path / "auth.json", "env": {}, "runtime_api_key": "k"}
+    saved = prepare(tmp_path, spec, config=config, runtime_api_key="k")
+    stored = "".join(
+        path.read_text(errors="replace")
+        for path in tmp_path.rglob("*")
+        if path.is_file() and path != count
+    )
+    assert "token-" not in stored.replace("echo token-", "")
+    wire = Wire()
+    reconstruct_provider(
+        saved, spec, config=config, http_client=wire, **kwargs
+    ).complete(request(spec).request)
+    printed = len(count.read_text().split())
+    assert printed > 1
+    ((_, headers, _),) = wire.calls
+    assert headers["X-Token"] == f"token-{printed}"
+    assert headers["X-Model"] == "fixed"
+    other = ProviderAuthRequestConfig(headers={"X-Token": "!echo other"})
+    with pytest.raises(ProviderCheckpointError):
+        reconstruct_provider(saved, spec, config=other, http_client=Wire(), **kwargs)
+
+
+def test_a_header_a_failed_command_leaves_to_the_provider_stays_bound(tmp_path):
+    """The model's command prints nothing, so the provider's header is the
+    one sent: a changed value of it refuses."""
+    spec = NativeModelSpec(
+        "openai",
+        "gpt-test",
+        "Test",
+        "openai-completions",
+        base_url="https://fake.invalid/v1",
+        headers={"X-Token": "!exit 1"},
+    )
+    config = ProviderAuthRequestConfig(headers={"X-Token": "LAB_TOKEN"})
+    saved = prepare(
+        tmp_path, spec, config=config, env={"LAB_TOKEN": "a"}, runtime_api_key="k"
+    )
+    kwargs = {
+        "auth_path": tmp_path / "auth.json",
+        "config": config,
+        "runtime_api_key": "k",
+        "http_client": Wire(),
+    }
+    reconstruct_provider(saved, spec, env={"LAB_TOKEN": "a"}, **kwargs)
+    with pytest.raises(ProviderCheckpointError):
+        reconstruct_provider(saved, spec, env={"LAB_TOKEN": "b"}, **kwargs)
+
+
+def test_another_command_that_takes_over_a_header_refuses(tmp_path):
+    """The model's command supplied the header; when it prints nothing later
+    the provider's command would: the request does not change its source."""
+    works = tmp_path / "works"
+    works.touch()
+    spec = NativeModelSpec(
+        "openai",
+        "gpt-test",
+        "Test",
+        "openai-completions",
+        base_url="https://fake.invalid/v1",
+        headers={"X-Token": f"!test -e {works} && echo model"},
+    )
+    config = ProviderAuthRequestConfig(headers={"X-Token": "!echo provider"})
+    saved = prepare(tmp_path, spec, config=config, runtime_api_key="k")
+    kwargs = {
+        "auth_path": tmp_path / "auth.json",
+        "config": config,
+        "env": {},
+        "runtime_api_key": "k",
+        "http_client": Wire(),
+    }
+    reconstruct_provider(saved, spec, **kwargs)
+    works.unlink()
+    with pytest.raises(ProviderCheckpointError):
+        reconstruct_provider(saved, spec, **kwargs)
+
+
+def test_material_that_holds_a_command_header_s_output_is_still_read(
+    tmp_path, monkeypatch
+):
+    """Requests stored before the command took its output's place."""
+    from pipy_harness.native.durable import provider_checkpoint
+
+    count = tmp_path / "count"
+    spec = NativeModelSpec(
+        "openai",
+        "gpt-test",
+        "Test",
+        "openai-completions",
+        base_url="https://fake.invalid/v1",
+        headers={"X-Token": f"!echo x >> {count}; echo token-$(grep -c x {count})"},
+    )
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            provider_checkpoint,
+            "_bind_header_commands",
+            lambda sources, resolved: sources,
+        )
+        saved = prepare(tmp_path, spec, runtime_api_key="k")
+    wire = Wire()
+    reconstruct_provider(
+        saved,
+        spec,
+        auth_path=tmp_path / "auth.json",
+        env={},
+        runtime_api_key="k",
+        http_client=wire,
+    ).complete(request(spec).request)
+    assert len(wire.calls) == 1
+
+
 @pytest.mark.parametrize("api", ["openai-completions", "openai-responses"])
 def test_existing_oauth_refresh_authority_reconstructs_rotated_key(
     tmp_path, monkeypatch, api
