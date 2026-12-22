@@ -570,7 +570,7 @@ is forward-compatible and Pi-written files do not lose data.
   allowance, not an adapter output cap. A positive integer ceiling applies to the
   selected model and combines with its declared window using the minimum. Unknown
   limits without a ceiling keep legacy count/byte triggering. `keepRecentTokens`
-  remains inactive: known-pressure cuts retain the latest whole group, while
+  is what a durable session keeps; in a legacy one it is inactive: known-pressure cuts retain the latest whole group, while
   manual/unknown-limit cuts retain two groups. See [Compaction](compaction.md) for
   durable-origin refusal, one-attempt preflight and recovery.
 
@@ -639,8 +639,8 @@ runtime has no matching surface yet) is:
     description and, with `only`, the tool declarations a request carries.
 - **Accepted + round-tripped + reported, currently inert** (no matching pipy
   surface; preserved so Pi-written/forward config survives):
-  - `compaction.keepRecentTokens` — whole-group retention remains fixed rather
-    than choosing a token-target suffix.
+  - `compaction.keepRecentTokens` in legacy JSONL sessions — whole-group
+    retention remains fixed there rather than choosing a token-target suffix.
   - `branchSummary.reserveTokens` / `skipPrompt` — the `/tree` branch-summary
     attaches parent summaries by a different mechanism than a token reserve.
   - `steeringMode` / `followUpMode` (no in-turn steering/follow-up queue yet —

@@ -263,6 +263,7 @@ async def _replacement(
         profile=profile,
         tools=tools,
         agent=product._config.agents[0],
+        settings=product._config.host_settings,
         on_report=on_report,
         require_bound_tools=True,
         history_agent=product._config.agents[1],

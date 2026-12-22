@@ -120,9 +120,15 @@ A program that embeds a session can replace them for that session
 | `compaction.enabled` | boolean | Enable automatic summaries. Known oversized requests still refuse when disabled. |
 | `compaction.reserveTokens` | nonnegative integer | Estimated output allowance, default `16384`; not an adapter-enforced output cap. |
 | `compaction.contextWindow` | positive integer | Optional pipy-only deployment ceiling for the selected model; the smaller of this and its declared window applies. |
-| `compaction.keepRecentTokens` | number | Reported and preserved, but inactive; retention uses whole user groups. |
+| `compaction.keepRecentTokens` | number | About how many recent tokens a durable session keeps verbatim when it is summarized, default `20000`. A legacy JSONL session ignores it and keeps whole user groups. |
 | `branchSummary.reserveTokens` | number | Token budget for abandoned-branch summaries. |
 | `branchSummary.skipPrompt` | boolean | Skip the `/tree` branch-summary prompt. |
+
+A durable session (the default) summarizes its older history before a request
+that would reach the context window less `compaction.reserveTokens`. An invalid
+`reserveTokens` or `contextWindow` takes its default there. See
+[Compaction](compaction.md#automatic-compaction-in-durable-sessions). The rest
+of this section describes legacy JSONL sessions.
 
 Known context limits govern an estimated request budget, including system text,
 messages, tools, images, framing, safety and the output reserve. Unknown model

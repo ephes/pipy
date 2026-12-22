@@ -22,7 +22,8 @@ overflow text unless it completed with a summary; otherwise it prepares
 again, without a threshold compaction, and sends the same attempt, whose
 context leaves the error entry out (an error answer is never replayed).
 
-A second overflow, a disabled policy, no cut, a definition that summarizes
+A second overflow, a disabled policy, automatic compaction paused after
+repeated failures, no cut, a definition that summarizes
 with another model and an answer that does not overflow take the ordinary
 path, so their run fails with the answer's error text.
 """
@@ -42,6 +43,7 @@ if TYPE_CHECKING:
     from pipy_harness.native.agent.messages import AgentAssistantMessage
 
     from .checkpoint_codec import CanonicalCheckpoint
+    from .session_core import AsyncTx
     from .tasks import Task
 
 Tree = dict[str, Any]
@@ -70,7 +72,8 @@ async def overflow_compaction(
     if not overflows(outcome) or "compacted" in frame.to_tree():
         return None
     from .compaction import compaction_policy, select_cut
-    from .generation_compaction import _registered
+    from .generation_compaction import _registered, paused
+    from .scheduler_reports import compaction_paused
 
     spec = driver.spec
     registered = _registered(runtime, spec)
@@ -83,6 +86,15 @@ async def overflow_compaction(
     cutoff = frame.identity["cutoff"]
     view = await runtime.context(runtime.conversation_id, at=cutoff)
     if select_cut(view, policy.keep_recent_tokens) is None:
+        return None
+    cid = runtime.conversation_id
+
+    async def read(tx: AsyncTx, _current: Tree) -> bool:
+        return await paused(tx, cid)
+
+    stopped: bool = await runtime._scheduler._gated(runtime._invocation, read)
+    if stopped:
+        compaction_paused(runtime)
         return None
     return definition
 

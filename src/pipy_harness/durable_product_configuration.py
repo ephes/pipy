@@ -101,11 +101,11 @@ class ProductConfiguration:
         # A model change's profile, taken when its header commit publishes.
         self._rebinding: DurableProviderProfile | None = None
         follow_settings(self._session, self._adopt_binding, HEADER.kind)
-        # DE29h: the compaction policy source (product default: Pi's values
+        # DE29h: the compaction policy source (without one, Pi's values
         # with ``enabled: false``), never persisted; the stored
         # auto-compaction and auto-retry switches read over it (DE43c5).
-        self._host_settings = product_settings(settings)
-        self._settings = overlay(self._host_settings, lambda: self.stored)
+        self.host_settings = product_settings(settings)
+        self._settings = overlay(self.host_settings, lambda: self.stored)
         # The admission and inspection definition; each scheduler builds its
         # own with the queue modes it captures.
         self.compaction = (
@@ -617,7 +617,7 @@ class ProductConfiguration:
             "thinkingLevel", None if driver is None else driver.thinking
         )
         compaction = compaction_policy(
-            current_settings(overlay(self._host_settings, lambda: stored))(),
+            current_settings(overlay(self.host_settings, lambda: stored))(),
             provider,
             model,
         )

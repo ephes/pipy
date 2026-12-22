@@ -22,6 +22,7 @@ from typing import Any
 
 from .registry import BUILTIN_TASK_NAMES, Registry
 from .reports import HOST_CALLBACKS, REPORT_KINDS, Report
+from .scheduler_reports import AutomaticCompactionFailed
 from .task_values import identity
 
 UNRESOLVED = "unresolved"
@@ -70,7 +71,10 @@ def _extension(name: object, registry: Registry[Any] | None) -> str:
 
 
 def report_line(report: Report, registry: Registry[Any] | None = None) -> str:
-    """One report as ``Durable report: <kind> key=value ...``."""
+    """One report as ``Durable report: <kind> key=value ...``; a failed
+    automatic compaction in its own fixed words."""
+    if type(report.error) is AutomaticCompactionFailed:
+        return str(report.error)
     parts = [f"Durable report: {_fixed(report.kind, REPORT_KINDS)}"]
     if report.reason is not None:
         parts.append(f"reason={_fixed(report.reason, _REASONS)}")

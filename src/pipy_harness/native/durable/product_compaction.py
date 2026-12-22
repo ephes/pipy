@@ -6,8 +6,10 @@ its inspection knows them. This module holds the product-side rules the
 facade (``durable_product_api.py``) calls at its sites:
 
 - the policy source: a product ``settings`` option (a ``HarnessSettings``
-  value or getter); without one Pi's values with ``enabled: false``, so a
-  manual ``compact()`` works and no threshold or overflow compaction starts;
+  value or getter), which the ordinary routes fill from their settings
+  (``ordinary_startup.harness_settings``); without one Pi's values with
+  ``enabled: false``, so a manual ``compact()`` works and no threshold or
+  overflow compaction starts;
 - which live compactions a product run admits around it (conversation-owned
   ones, and the one the selected generation waits for), for the preflight,
   the admission gates and the reopen;
@@ -17,22 +19,26 @@ facade (``durable_product_api.py``) calls at its sites:
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from .agent_settings import HarnessSettings, SettingsSource
-from .compaction_task import COMPACTION_NAME
+from .compaction_task import COMPACTION_NAME, automatic_failures
 from .generation_compaction import _blocked_checkpoint
 from .generation_tasks import GENERATION_NAME
 from .inspection_read import peek_document, tasks
 from .product_values import DurableProductError, UnsupportedDurableCapability
-from .storage import Storage
+from .storage import Storage, StorageWrite
 from .submissions import LIVE
+
+if TYPE_CHECKING:
+    from .session_core import CommitPublication, Session
 
 Tree = dict[str, Any]
 
-# Pi's compaction values with ``enabled: false``: product runs keep their
-# behaviour until the DE44 default switch (coordinator 2026-12-08).
+# Pi's compaction values with ``enabled: false``: an explicit SDK or
+# ``pipy durable`` run pays for no summary it did not ask for.
 PRODUCT_COMPACTION = HarnessSettings(compaction={"enabled": False})
 
 
@@ -94,6 +100,47 @@ def other_live_work(storage: Storage, cid: int) -> bool:
         )
         for row in tasks(storage)
     )
+
+
+def follow_failures(session: Session, bound: Callable[[], int]) -> None:
+    """Report each automatic compaction of the ``bound`` conversation (an
+    in-store fork changes it) that ends failed, once, whichever commit ends it (its classification, the restart
+    limit, a scheduler fault or orphaning): the publication that ends the
+    task also carries its ``compactionFailure``."""
+    from .reports import Report, ReportTask
+    from .scheduler_reports import AutomaticCompactionFailed, compaction_notice
+    from .tx import DocumentChanged
+
+    def committed(publication: CommitPublication) -> None:
+        cid = bound()
+        for change in publication.changes:
+            if (
+                type(change) is not DocumentChanged
+                or change.conversation_id != cid
+                or change.record.to_tree().get("kind") != LIVE.kind
+            ):
+                continue
+            live = cast(dict[str, Any], change.value.thaw())
+            failure = live.get("compactionFailure")
+            if failure is None or failure["trigger"] == "manual":
+                continue
+            task_id = failure["taskId"]
+            if not any(_task_write(other, task_id) for other in publication.changes):
+                continue
+            error = AutomaticCompactionFailed(
+                compaction_notice(automatic_failures(live))
+            )
+            task = ReportTask(task_id, COMPACTION_NAME, cid)
+            session._report(Report("task_error", error, task=task))
+
+    session._follow_commits(committed)
+
+
+def _task_write(change: object, task_id: int) -> bool:
+    if type(change) is not StorageWrite:
+        return False
+    tree = cast(dict[str, Any], change.to_tree())
+    return bool(tree["type"] == "task" and tree["value"]["id"] == task_id)
 
 
 def compacting(storage: Storage, cid: int) -> bool:

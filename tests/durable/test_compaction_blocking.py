@@ -9,9 +9,9 @@ part of "per-model compaction overrides" to native: above ``contextWindow -
 reserveTokens`` with a cut, preparation appends nothing, creates a
 ``pi.compaction`` its generation owns and waits for it in one commit; the
 compaction appends its summary directly and the request is sent once
-afterwards, also when the compaction declines or finds nothing; a failed,
-faulted or directly aborted compaction fails the run ``model_error``; a
-blocking summary wins over a background one. Esc (Pi: aborts both, the
+afterwards, also when the compaction declines, finds nothing, fails or
+faults (native; Pi fails the run then); a directly aborted compaction fails
+the run ``model_error``; a blocking summary wins over a background one. Esc (Pi: aborts both, the
 compaction first) is the host's conversation abort, which reaches the
 generation root since DE43c4.
 
@@ -308,12 +308,13 @@ def test_sends_the_request_when_its_compaction_completes_without_a_summary(
 
 
 @pytest.mark.parametrize("cause", ["failed", "faulted"])
-def test_fails_the_run_without_a_request_when_its_compaction_fails(
+def test_sends_the_request_on_the_full_context_when_its_compaction_fails(
     product: Product, cause: str
 ) -> None:
-    """Pi "fails the run with the compaction's error, without a request,
-    when its compaction fails" and "fails the run when its blocking
-    compaction faults, and records the fault"."""
+    """Native: a failed or faulted compaction leaves the session usable. Pi
+    "fails the run with the compaction's error, without a request, when its
+    compaction fails"; here the request goes out once on the unchanged
+    context, and the failure stays recorded."""
 
     async def exercise() -> None:
         if cause == "failed":
@@ -341,27 +342,20 @@ def test_fails_the_run_without_a_request_when_its_compaction_fails(
             outcome = await product.outcome(task["id"])
             assert outcome["status"] == cause
             seen = await state(p)
-            row = seen["submissions"][sid]
-            assert (row["status"], row["reason"]) == ("unanswered", "model_error")
+            assert seen["submissions"][sid]["status"] == "done"
             message = outcome["error"]["message"]
-            assert row["detail"] == f"Compaction failed: {message}"
             if cause == "failed":
                 assert message.startswith("Summarization failed:")
-            # No request, nothing appended.
-            assert len(wire.calls) == 3
-            assert kinds(seen)[-1] == "pi.user"
-            assert seen["live"]["compactionFailure"] == {
-                "taskId": task["id"],
-                "trigger": "threshold",
-                "error": message,
-            }
-            assert "compactions" not in seen["live"]
-            assert seen["live"]["runFailure"]["reason"] == "model_error"
-            generation_id = seen["latest"]
-            failed = (await rows(product))[generation_id]["state"]["outcome"]
-            assert failed["error"] == {
-                "message": f"Compaction failed: {message}",
-                "detail": {"reason": "model_error"},
+            # One request with the whole history, no second compaction.
+            assert len(wire.calls) == 4
+            assert "u1 " in body(wire.calls[-1])
+            assert "pi.compaction" not in kinds(seen)
+            assert seen["live"] == {
+                "compactionFailure": {
+                    "taskId": task["id"],
+                    "trigger": "threshold",
+                    "error": message,
+                }
             }
         assert await reopened_twice(product.path, {}) == seen
 

@@ -37,7 +37,7 @@ from .compaction import (
 from .inbox import QueueModes
 from .records import safe_integer
 from .session_core import AsyncTx
-from .submissions import request_key, same_type
+from .submissions import LIVE, request_key, same_type
 
 Tree = dict[str, Any]
 
@@ -80,6 +80,11 @@ def summary_write(entry: Tree) -> bool:
     )
 
 
+async def summary_landed(tx: AsyncTx, cid: int) -> None:
+    """A placed summary ends the recorded failure and its count."""
+    (await tx.doc(LIVE, conversation_id=cid)).pop("compactionFailure", None)
+
+
 async def admit_summary(
     tx: AsyncTx, cid: int, task_id: int, entry: Tree, modes: QueueModes
 ) -> int:
@@ -97,4 +102,6 @@ async def admit_summary(
         return known.id
     fields = {"conversationId": cid, "type": "write", "requestId": key}
     row, _ = await admit_write(tx, cid, entry, fields, modes, check_head=True)
+    if row.to_tree()["status"] == "done":
+        await summary_landed(tx, cid)
     return row.id

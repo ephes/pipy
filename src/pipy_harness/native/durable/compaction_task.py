@@ -30,7 +30,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
-from types import MappingProxyType
+from types import MappingProxyType, SimpleNamespace
 from typing import Any, NoReturn
 from uuid import uuid4
 from weakref import WeakKeyDictionary
@@ -72,6 +72,7 @@ from .generation_transport import execute_provider, owned_call
 from .hooks import HookRunner, phase_hooks, scheduler_source
 from .inbox import DEFAULT_QUEUE_MODES, QueueModes
 from .inbox import queue_modes as checked_modes
+from .legacy_import import legacy_summary
 from .provider_checkpoint import (
     decode_provider_settings,
     prepare_provider_settings,
@@ -128,14 +129,34 @@ def remove_compaction_status(live: Any, task_id: int) -> None:
         del live["compactions"]
 
 
+# How many automatic compactions may fail in a row before no other starts:
+# each attempt is a paid request, and one usually fails for the same reason
+# again. A summary, also a manual one, starts the count again.
+AUTOMATIC_FAILURES = 3
+
+
+def automatic_failures(live: Any) -> int:
+    """How many automatic compactions failed since the last summary."""
+    failure = live.get("compactionFailure")
+    if failure is None:
+        return 0
+    count: int = failure.get("failures", int(failure["trigger"] != "manual"))
+    return count
+
+
 def fail_compaction_status(live: Any, task_id: int, error: str) -> None:
-    """Pi ``failCompactionStatus``: record the failure, remove the status."""
+    """Pi ``failCompactionStatus``: record the failure, remove the status.
+    Native adds ``failures``, the count of :func:`automatic_failures`, where
+    Pi's fields do not tell it."""
     status = _status(live, task_id)
     if status is not None:
+        automatic = int(status["trigger"] != "manual")
+        failures = automatic_failures(live) + automatic
         live["compactionFailure"] = {
             "taskId": status["taskId"],
             "trigger": status["trigger"],
             "error": error,
+            **({} if failures == automatic else {"failures": failures}),
         }
     remove_compaction_status(live, task_id)
 
@@ -236,6 +257,13 @@ def _request(record: Tree, phase: str) -> Tree:
     safe_integer(checkpoint["firstKept"])
     decode_provider_settings(checkpoint["provider"])
     return checkpoint
+
+
+def _imported_summary(view: Any, cut: int) -> str:
+    """The summary a migrated or copied entry before ``cut`` carries beside
+    its messages (``legacy_summary``): the new head ends it, so the new
+    summary has to take it in."""
+    return legacy_summary(SimpleNamespace(entries=view.entries[:cut])).strip()
 
 
 def _summary(message: AgentAssistantMessage) -> str | None:
@@ -438,7 +466,10 @@ class _Compaction:
         one admits it as a write submission."""
         live = await tx.doc(LIVE)
         remove_compaction_status(live, runtime.task_id)
-        live.pop("compactionFailure", None)
+        if "owner" in current or not automatic_failures(live):
+            live.pop("compactionFailure", None)
+        # Else a queued summary may still be withdrawn or settle stale: the
+        # count of failed attempts ends where it lands (``summary_landed``).
         if "owner" in current:
             placed = await tx.append_entry(entry)
             return {
@@ -550,7 +581,9 @@ class _Compaction:
         if cut is None:
             _fail()
         prompt = summary_prompt(
-            summarized_messages(view, cut), record["input"].get("instructions")
+            summarized_messages(view, cut),
+            record["input"].get("instructions"),
+            _imported_summary(view, cut),
         )
         session_id: list[str] = []
 

@@ -3860,6 +3860,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Fixed
 
+- Long durable sessions are summarized automatically again before they reach
+  the context window. Since durable sessions became the default they ignored
+  `compaction.*` and never compacted on their own, so a session that outgrew
+  its window answered every further prompt with `model_error`. Print, JSON,
+  RPC, terminal and SDK sessions now follow the settings, also after a session
+  change; `compaction.enabled: false` switches it off. The session file keeps
+  the whole history. When a summary fails, the prompt is sent with the full
+  history and a line says so; after three failures in a row none is tried
+  again until a `/compact` succeeds, because each one is a paid request.
+  `compaction.keepRecentTokens` now takes effect in durable sessions.
 - Durable sessions show the model whole `read` pages again. `read` fills the
   2000-line / 50 KB bound and then adds its `[Showing lines …]` notice; the
   durable bound counted the notice too and dropped the first lines of the

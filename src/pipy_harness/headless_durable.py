@@ -67,7 +67,10 @@ from pipy_harness.native.session_selection import Selection
 from pipy_harness.native.session_tree import CURRENT_SESSION_VERSION
 from pipy_harness.ordinary_selection import select_startup
 from pipy_harness.ordinary_start import LEGACY, DurableOrdinaryUnsupported
-from pipy_harness.product_durable import DurableBackedProductSession
+from pipy_harness.product_durable import (
+    CompactionNotices,
+    DurableBackedProductSession,
+)
 
 if TYPE_CHECKING:
     from pipy_harness.native.extensions.contracts import ExtensionActivationBatch
@@ -161,6 +164,7 @@ def _open(
         catalog.close()
         raise
     if selection.kind == "memory":
+        notices = CompactionNotices()
         try:
             sync = create_memory_sync_session(
                 workspace=workspace,
@@ -169,6 +173,8 @@ def _open(
                 system_prompt=start.system_prompt,
                 tool_stops=True,
                 agent=catalog.agent,
+                settings=ordinary_startup.harness_settings(catalog.settings),
+                on_report=notices,
             )
         except BaseException:
             catalog.close()
@@ -189,6 +195,7 @@ def _open(
             tools=catalog.tools,
             catalog=catalog,
             expand=as_given,
+            notices=notices,
         )
         named = _named(memory, args.session_name)
         return named, _expanded(named, expand, prompt) if command else text

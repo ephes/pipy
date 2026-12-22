@@ -36,6 +36,7 @@ from pipy_harness.durable_product_api import (
     create_durable_product_session,
     create_memory_product_session,
     open_durable_product_session,
+    open_reporting_product_session,
 )
 from pipy_harness.durable_product_host import DurableHostTransaction
 from pipy_harness.durable_product_store import ModelSwitch
@@ -73,6 +74,7 @@ from pipy_harness.native.durable.product_values import (
     UnsupportedDurableCapability,
 )
 from pipy_harness.native.durable.records import SubmissionRecord
+from pipy_harness.native.durable.reports import OnReport
 from pipy_harness.native.durable.resolution_values import ResolutionResult
 from pipy_harness.native.durable.storage import Cursor
 from pipy_harness.native.durable.tool_execution import ToolRegistration
@@ -564,6 +566,8 @@ def create_memory_sync_session(
     system_prompt: str = "",
     tool_stops: bool = False,
     agent: AgentSource | None = None,
+    settings: SettingsSource = None,
+    on_report: OnReport | None = None,
 ) -> DurableSyncSession:
     """An ephemeral product session on Memory (DE44c), as
     ``create_memory_product_session``; the ordinary SDK's durable policy
@@ -577,6 +581,8 @@ def create_memory_sync_session(
             system_prompt=system_prompt,
             tool_stops=tool_stops,
             agent=agent,
+            settings=settings,
+            on_report=on_report,
         )
     )
 
@@ -623,9 +629,18 @@ def open_durable_sync_session(
     )
 
 
+def open_reporting_sync_session(
+    on_report: OnReport, path: Path, **options: Any
+) -> DurableSyncSession:
+    """``open_durable_sync_session`` whose Session reports to ``on_report``
+    (host-only, as ``open_reporting_product_session``)."""
+    return _open(lambda: open_reporting_product_session(on_report, path, **options))
+
+
 __all__ = [
     "DurableSyncSession",
     "create_durable_sync_session",
     "create_memory_sync_session",
     "open_durable_sync_session",
+    "open_reporting_sync_session",
 ]

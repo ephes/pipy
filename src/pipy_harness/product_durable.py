@@ -60,7 +60,7 @@ from pipy_harness.durable_product_store import ModelSwitch, ToolCatalogNotBound
 from pipy_harness.durable_sync_api import (
     DurableSyncSession,
     create_memory_sync_session,
-    open_durable_sync_session,
+    open_reporting_sync_session,
 )
 from pipy_harness.native.agent import AgentEventSink, ProductContent
 from pipy_harness.native.agent.events import (
@@ -85,6 +85,8 @@ from pipy_harness.native.durable.product_values import (
     DurableProductError,
     DurableProviderProfile,
 )
+from pipy_harness.native.durable.reports import Report
+from pipy_harness.native.durable.scheduler_reports import AutomaticCompactionFailed
 from pipy_harness.native.durable.tool_execution import ToolRegistration
 from pipy_harness.native.repl.session_transition import ProductSessionTransitionResult
 from pipy_harness.native.session_selection import Selection
@@ -104,6 +106,7 @@ from pipy_harness.ordinary_start import (
     OrdinaryStart,
     ordinary_start,
 )
+from pipy_harness.ordinary_startup import harness_settings
 from pipy_harness.product_api import ProductSession
 
 if TYPE_CHECKING:
@@ -319,6 +322,19 @@ def _run_failure(
     )
 
 
+class CompactionNotices:
+    """The ``on_report`` sink of a facade's store: keeps the texts of failed
+    automatic compactions (reported on the store's own thread) until the
+    facade shows them; every other report is dropped, as without a sink."""
+
+    def __init__(self) -> None:
+        self.lines: list[str] = []
+
+    def __call__(self, report: Report) -> None:
+        if type(report.error) is AutomaticCompactionFailed:
+            self.lines.append(str(report.error))
+
+
 class DurableBackedProductSession(ProductSession):
     """The ordinary ``ProductSession`` contract over one durable product.
 
@@ -337,6 +353,7 @@ class DurableBackedProductSession(ProductSession):
         catalog: OrdinaryCatalog,
         expand: Callable[[str], OrdinaryInput | None],
         start: OrdinaryStart | None = None,
+        notices: CompactionNotices,
     ) -> None:
         # The lifetime is the durable product's; no native lifetime is built.
         self._thread = threading.current_thread()
@@ -354,6 +371,7 @@ class DurableBackedProductSession(ProductSession):
         self._sync = sync
         self._closed = False
         self._diagnostic = diagnostic_sink
+        self._notices = notices
         self._selection = profile._selection[0], profile._selection[1]
         self._failure: AgentFailure | None = None
         # ``cancel`` acts only while this facade drives a submission and
@@ -579,11 +597,19 @@ class DurableBackedProductSession(ProductSession):
                 # The run that answered (or ended without answering) the
                 # submission is the last one ``resume`` executed.
                 self._failure = _run_failure(state, tree, result.inspection.outcome)
+                self._show_notices()
                 return result.completed
             # A recovered earlier run settled first; the input runs next.
             if previous == (result.task_id, state):
                 raise RuntimeError("durable submission did not settle")
             previous = (result.task_id, state)
+
+    def _show_notices(self) -> None:
+        """The compaction notices since the last call, on this thread."""
+        lines, self._notices.lines = self._notices.lines, []
+        if self._diagnostic is not None:
+            for line in lines:
+                self._diagnostic(f"pipy: {line}\n")
 
     def _settle_abort(self) -> None:
         """Wait for an abort a ``cancel`` requested, so it cannot reach the
@@ -658,6 +684,7 @@ class DurableBackedProductSession(ProductSession):
                     tools=self._tools,
                     entry_id=entry_id,
                     path=path,
+                    on_report=self._notices,
                     start=self._start,
                     events=self._events(),
                 )
@@ -766,6 +793,7 @@ def create_ephemeral(
         workspace, registrations, resources, mcp, LEGACY, manager, codemode
     )
     profile = settings_images(profile, catalog)
+    notices = CompactionNotices()
     try:
         # DE44zd: an extension provider's model runs on its extension.
         profile = catalog.provider_profile(profile)
@@ -784,6 +812,8 @@ def create_ephemeral(
             system_prompt=start.system_prompt,
             tool_stops=True,
             agent=catalog.agent,
+            settings=harness_settings(catalog.settings),
+            on_report=notices,
         )
     except BaseException:
         catalog.close()
@@ -818,6 +848,7 @@ def create_ephemeral(
             mcp=_sdk_mcp(catalog, diagnostic_sink),
         ),
         start=start,
+        notices=notices,
     )
 
 
@@ -914,6 +945,7 @@ def open_store(
             workspace, registrations, resources, mcp, ALWAYS_DURABLE, manager, codemode
         )
     profile = settings_images(profile, catalog)
+    notices = CompactionNotices()
     try:
         # DE44zd: an extension provider's model runs on its extension.
         profile = catalog.provider_profile(profile)
@@ -933,17 +965,19 @@ def open_store(
         # tools but without the ordinary stops would run them without
         # (DE44i); an ordinary store bound with other tools takes this
         # catalog at its next run boundary (DE44p).
-        sync = open_durable_sync_session(
+        sync = open_reporting_sync_session(
+            notices,
             selection.path,
             workspace=workspace,
             profile=profile,
             tools=catalog.tools,
             agent=catalog.agent,
+            settings=harness_settings(catalog.settings),
             expected_binding=selection.binding,
-            _require_bound_tools=True,
-            _history_agent=catalog.history_agent,
-            _require_projection=require_projection,
-            _switch_model=switch_model,
+            require_bound_tools=True,
+            history_agent=catalog.history_agent,
+            require_projection=require_projection,
+            switch_model=switch_model,
         )
     except ToolCatalogNotBound:
         catalog.close()
@@ -974,6 +1008,7 @@ def open_store(
             mcp=_sdk_mcp(catalog, diagnostic_sink),
         ),
         start=composed,
+        notices=notices,
     )
 
 

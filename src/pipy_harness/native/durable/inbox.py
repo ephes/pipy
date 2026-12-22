@@ -425,6 +425,10 @@ async def apply_boundary(
             )
             continue
         written = await tx.append_entry(cid, draft)
+        if draft.get("kind") == "pi.compaction":
+            from .compaction_placement import summary_landed
+
+            await summary_landed(tx, cid)
         if head is not None:
             boundary.head = written.id if head == "self" else head
         tx.place_submission(item["id"], written.id)

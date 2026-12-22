@@ -34,6 +34,7 @@ from pipy_harness.durable_product_api import (
 )
 from pipy_harness.durable_product_store import ModelSwitch, ToolCatalogNotBound
 from pipy_harness.native.automation.durable_args import DurableCLIError
+from pipy_harness.native.durable.agent_settings import HarnessSettings, SettingsSource
 from pipy_harness.native.durable.generation_backoff import GenerationRetry
 from pipy_harness.native.durable.product_values import DurableProviderProfile
 from pipy_harness.ordinary_start import LEGACY, DurableOrdinaryUnsupported
@@ -384,6 +385,42 @@ def _generation_retry(settings: SettingsManager) -> GenerationRetry:
     )
 
 
+def harness_settings(settings: SettingsManager | None) -> SettingsSource:
+    """The ``compaction.*`` settings (and ``retry.*`` for the summary
+    request) of an ordinary session, read at each use, so ``/reload`` and
+    ``/settings`` apply; without ``settings`` (an SDK caller's) their
+    defaults, as the ordinary session has. An invalid budget value takes its
+    default. No background compaction starts: like the ordinary run, a
+    session compacts only when its next request needs the room."""
+
+    def current() -> HarnessSettings:
+        if settings is None:
+            return HarnessSettings(compaction={"backgroundTokens": 0})
+        reserve = settings.get_compaction_reserve_tokens()
+        given = settings.effective().get("compaction")
+        window = given.get("contextWindow") if isinstance(given, dict) else None
+        retry = _generation_retry(settings)
+        return HarnessSettings(
+            compaction={
+                "enabled": settings.get_compaction_enabled(),
+                "reserveTokens": reserve if reserve >= 0 else None,
+                "keepRecentTokens": max(
+                    0, settings.get_compaction_keep_recent_tokens()
+                ),
+                "backgroundTokens": 0,
+                "contextWindow": window if type(window) is int and window > 0 else None,
+            },
+            retry={
+                "enabled": retry.enabled,
+                "maxRetries": retry.max_retries,
+                "baseDelayMs": retry.base_delay_ms,
+                "maxAgentDelayMs": retry.max_agent_delay_ms,
+            },
+        )
+
+    return current
+
+
 def start_composer(
     args: Any, workspace: Path, settings: SettingsManager
 ) -> Callable[[OrdinaryCatalog, DurableProviderProfile], OrdinaryStart]:
@@ -439,6 +476,7 @@ async def open_selected(
             on_report=on_report,
             tool_stops=True,
             agent=catalog.agent,
+            settings=harness_settings(catalog.settings),
         )
         return await named(await configured(product, start), args.session_name)
     assert selection.path is not None
@@ -468,6 +506,7 @@ async def open_selected(
             require_bound_tools=True,
             switch_model=switch_model,
             history_agent=catalog.history_agent,
+            settings=harness_settings(catalog.settings),
         )
     except ToolCatalogNotBound:
         # A store bound with other tools, or with tools but without the

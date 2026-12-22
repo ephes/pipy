@@ -109,6 +109,7 @@ from .native.durable.product_compaction import (
     DurableCompaction,
     compacting,
     drained_by,
+    follow_failures,
     latest_active,
     live_compactions,
     other_live_work,
@@ -365,6 +366,7 @@ class DurableProductSession:
         self._restart_policy = RestartPolicy(restart_limit)
         # What the next run is bound to, and the commits that change it.
         self._config = ProductConfiguration(self, store, profile, settings)
+        follow_failures(self._session, lambda: self._conversation_id)
         self._loop = asyncio.get_running_loop()
         self._control = asyncio.Lock()
         self._operations: set[asyncio.Task[Any]] = set()
@@ -2843,6 +2845,7 @@ async def create_memory_product_session(
     on_report: OnReport | None = None,
     tool_stops: bool = False,
     agent: AgentSource | None = None,
+    settings: SettingsSource = None,
 ) -> DurableProductSession:
     """An ephemeral product session on Memory (DE44c).
 
@@ -2854,11 +2857,13 @@ async def create_memory_product_session(
     sink (DE39f; the ordinary RPC route passes its report line, DE44e).
     ``tool_stops`` stores the ordinary loop's tool stops (DE44i, the
     ordinary binding's). ``agent`` adds the ordinary route's extension and
-    MCP tools (DE44l), as ``create_durable_product_session``'s does.
+    MCP tools (DE44l), as ``create_durable_product_session``'s does, and
+    ``settings`` is its compaction policy source.
     """
     if type(system_prompt) is not str or type(tool_stops) is not bool:
         raise DurableProductError("invalid_request")
     agent_option(agent)
+    product_settings(settings)
     if on_report is not None:
         _report_option(on_report)
     store = await memory_store(
@@ -2870,7 +2875,7 @@ async def create_memory_product_session(
         agent=agent,
         on_report=on_report,
     )
-    return DurableProductSession(store, profile, None, restart_limit)
+    return DurableProductSession(store, profile, None, restart_limit, settings=settings)
 
 
 async def open_durable_product_session(

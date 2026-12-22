@@ -49,6 +49,7 @@ from pipy_harness.native.durable.compaction_task import compact, define_compacti
 from pipy_harness.native.durable.inspection_values import InspectionSupport
 from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.storage import EntryQuery
+from pipy_harness.native.durable.submissions import LIVE
 from pipy_harness.sdk import DurableProductError
 
 SUMMARY = f"{SUMMARY_PREFIX}SUMMARY{SUMMARY_SUFFIX}"
@@ -302,6 +303,15 @@ def test_a_reset_queued_after_the_summary_lands_last_and_one_before_it_makes_it_
         wire = Script(tool_at={3}, hold_at=3)
         async with await product.open(wire, registry) as p:
             await product.turns("1", "2", "3")
+            # Two automatic attempts failed before.
+            failure = {"taskId": 1, "trigger": "threshold", "error": "no"}
+            failure["failures"] = 2
+
+            async def failed(tx: Any) -> None:
+                found = await tx.doc(LIVE, conversation_id=p._conversation_id)
+                found["compactionFailure"] = failure
+
+            await p._session.acommit(failed)
             barrier.gate.set()
             wire.gate.clear()
             await p.submit("use a tool")
@@ -316,7 +326,10 @@ def test_a_reset_queued_after_the_summary_lands_last_and_one_before_it_makes_it_
                 # The compaction summarizes before the tool call runs.
                 sid = summary_id(await product.outcome(task_id))
                 assert await asyncio.to_thread(barrier.reached.wait, 10)
-                assert (await state(p))["submissions"][sid]["status"] == "queued"
+                seen = await state(p)
+                assert seen["submissions"][sid]["status"] == "queued"
+                # Only a summary that lands ends the count of failures.
+                assert seen["live"]["compactionFailure"] == failure
                 if order == "summary first":
                     rid = await queue(p, "write", reset)
             finally:
@@ -327,9 +340,11 @@ def test_a_reset_queued_after_the_summary_lands_last_and_one_before_it_makes_it_
             assert seen["submissions"][rid]["status"] == "done"
             row = seen["submissions"][sid]
             if order == "summary first":
+                assert "compactionFailure" not in seen["live"]
                 assert row["status"] == "done"
                 assert kinds(seen)[-2:] == ["pi.compaction", "app.reset"]
             else:
+                assert seen["live"]["compactionFailure"] == failure
                 assert (row["status"], row["reason"]) == ("unanswered", "stale")
                 assert "pi.compaction" not in kinds(seen)
                 assert kinds(seen)[-1] == "app.reset"

@@ -13,14 +13,19 @@ Before its request, a generation estimates the context it is about to send
   ``threshold`` that the generation owns, and waits for it in the same
   commit (checkpoint ``prepare`` with ``compacted`` and ``threshold``). The
   compaction appends its summary directly. When it ends, ``prepare`` runs
-  again: a compaction that failed, faulted, was orphaned or aborted fails
-  the run with ``model_error``; one that completed, also without a summary
-  (declined, or nothing found under a changed policy), lets preparation
-  send the request once, without another threshold compaction;
+  again and sends the request once, without another threshold compaction:
+  on the summary, or on the unchanged context when there is none (declined,
+  nothing found under a changed policy, or failed, faulted or orphaned: Pi
+  fails the run then, native keeps the session usable). An aborted one
+  fails the run with ``model_error``;
 - above ``contextWindow - reserveTokens - backgroundTokens`` (background,
   DE29e), the commit that ends preparation starts a conversation-owned
   background compaction, unless a compaction is listed in ``pipy.live`` in
   that commit. The run does not wait for it.
+
+After :data:`AUTOMATIC_FAILURES` automatic compactions failed in a row,
+none starts (:func:`paused`) until one produces a summary: each attempt is a
+paid request.
 
 The thresholds need a registered ``pi.compaction`` definition on the
 generation's scheduler; without one nothing is estimated (``generation.py``
@@ -99,9 +104,22 @@ def blocking_inputs(
         return None
     definition, settings = registered
     policy = compaction_policy(settings(runtime), spec.provider_name, spec.model_id)
-    if not policy.enabled or spec.context_window <= 0:
+    if not policy.enabled or policy.window(spec.context_window) <= 0:
         return None
     return definition, policy
+
+
+async def paused(tx: Any, conversation_id: int | None = None) -> bool:
+    """Whether ``pipy.live`` records that automatic compaction failed
+    :data:`AUTOMATIC_FAILURES` times in a row."""
+    from .compaction_task import AUTOMATIC_FAILURES, automatic_failures
+
+    live = await (
+        tx.doc(LIVE)
+        if conversation_id is None
+        else tx.doc(LIVE, conversation_id=conversation_id)
+    )
+    return automatic_failures(live) >= AUTOMATIC_FAILURES
 
 
 def blocks(
@@ -118,7 +136,7 @@ def blocks(
         for draft in planned
         for message in cast(list[object], draft.get("model", []))
     ]
-    blocking = spec.context_window - policy.reserve_tokens
+    blocking = policy.window(spec.context_window) - policy.reserve_tokens
     if estimate_context(view, extra) <= blocking:
         return False
     return select_cut(view, policy.keep_recent_tokens) is not None
@@ -161,16 +179,12 @@ async def wait_compaction(
 
 
 def compaction_failure(outcome: Tree) -> str | None:
-    """Pi ``compactionFailure``: the run's error text for a blocking
-    compaction that ended without completing, ``None`` when it completed."""
-    status = outcome["status"]
-    if status == "completed":
-        return None
-    if status in ("failed", "faulted"):
-        return f"Compaction failed: {outcome['error']['message']}"
-    if status == "orphaned":
-        return f"Compaction failed: {outcome['reason']}"
-    return "Compaction was aborted"
+    """The run's error text for a blocking compaction that was aborted, else
+    ``None``. Pi's ``compactionFailure`` also fails the run of one that
+    failed, faulted or was orphaned; here its request is sent on the unchanged
+    context, which often still fits (the reserve is free), and
+    ``pipy.live`` keeps the failure."""
+    return "Compaction was aborted" if outcome["status"] == "aborted" else None
 
 
 def _blocked_checkpoint(checkpoint: object) -> int | None:
@@ -276,7 +290,7 @@ async def background_threshold(
         return None
     definition, settings = registered
     policy = compaction_policy(settings(runtime), spec.provider_name, spec.model_id)
-    window = spec.context_window
+    window = policy.window(spec.context_window)
     if not policy.enabled or window <= 0 or policy.background_tokens <= 0:
         return None
     view = await runtime.context(runtime.conversation_id, at=cutoff)
@@ -296,7 +310,7 @@ async def start_background(tx: TaskTx, definition: Task[Any, Any, Any]) -> None:
     counts."""
 
     live = await tx.doc(LIVE)
-    if live.get("compactions") is not None:
+    if live.get("compactions") is not None or await paused(tx):
         return
     task_id = await tx._tx.create_task(
         definition,

@@ -1311,7 +1311,7 @@ def _compaction_budget_display(manager: SettingsManager) -> str:
         f"    compaction: enabled={policy.enabled}, "
         f"reserveTokens={policy.reserve_tokens} (estimated output allowance), "
         f"contextWindow={ceiling}, "
-        f"keepRecentTokens={manager.get_compaction_keep_recent_tokens()} (inactive)"
+        f"keepRecentTokens={manager.get_compaction_keep_recent_tokens()}"
     )
 
 

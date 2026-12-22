@@ -118,6 +118,36 @@ as `/compact summarize decisions` is rejected as an unhandled command rather
 than used as custom compaction instructions. The current implementation uses
 pipy's built-in semantic-summary instructions.
 
+## Automatic compaction in durable sessions
+
+New sessions are durable, in print, JSON and RPC mode, in the terminal and
+through the SDK. Before each request pipy estimates its context. Above the
+model's context window (or the lower `compaction.contextWindow`) less
+`compaction.reserveTokens`, it first asks the model for a summary of everything
+but about the last `compaction.keepRecentTokens` tokens, then sends the request
+on the summary and those recent messages. A request the provider refuses as too
+long is summarized and sent again once. Each summary is one more paid request.
+
+- **Nothing is deleted.** The session file keeps every message; only what the
+  next requests send changes.
+- **A failed summary does not stop the session.** The request goes out with the
+  full history, and a line says that the compaction failed (print and JSON mode
+  on stderr). A request that then no longer fits the window fails with
+  `model_error`; the session stays usable.
+- **At most three attempts in a row.** After three failed automatic summaries
+  none is tried again in that session, also after it is reopened, until a
+  `/compact` in the terminal (or RPC `compact`) succeeds. Within one attempt,
+  temporary provider errors are retried as `retry.*` says.
+- **Switching it off.** Set `compaction.enabled` to `false`; `/compact` still
+  works. `/reload` applies a changed setting, and RPC `set_auto_compaction`
+  decides for its session.
+- **Small context windows.** Nothing is cut while the history holds less than
+  `compaction.keepRecentTokens`. For a model with a window below about 32,000
+  tokens, lower that setting (and `compaction.reserveTokens`).
+
+The next two sections describe legacy JSONL sessions. The design is in
+[durable compaction](durable-compaction.md).
+
 ## Automatic compaction
 
 Automatic compaction is enabled by default. With a declared model window or

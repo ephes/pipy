@@ -40,6 +40,7 @@ harness-wide value.
 | `reserveTokens` | 16384 | The blocking threshold is `contextWindow - reserveTokens`; a summary may use `floor(0.8 * reserveTokens)` output tokens, at most the model's `maxTokens` when that is positive. |
 | `keepRecentTokens` | 20000 | About how many recent tokens a compaction keeps verbatim. |
 | `backgroundTokens` | 32768 | A background compaction starts this far below the blocking threshold; `0` disables it. |
+| `contextWindow` | none | Native: a ceiling on the model's context window in both thresholds. |
 
 The names and defaults equal the ordinary loop's `settings.json`
 `compaction` keys. The ordinary loop keeps its own mechanical compaction;
@@ -96,7 +97,10 @@ compaction has instructions, `Additional focus: <instructions>`. The
 transcript writes `[User]: …`, `[Assistant]: …` and
 `[Assistant tool calls]: name(key=<JSON>, …)` lines and `[Tool result]: …`
 truncated to 2000 UTF-16 units with a `[... N more characters truncated]`
-note. System messages and thinking are omitted. Argument keys follow
+note. System messages and thinking are omitted. When the cut
+ends the summary a migrated session, or a copy of one, carries in its system
+prompt, the transcript starts with that summary, as with one a head marker
+holds. Argument keys follow
 JavaScript property order (integer-like keys first, ascending). Arguments
 that are not a JSON object, or nest too deeply for Python to walk, print
 their stored text and count its length. Where the cut would split a surrogate
@@ -159,11 +163,15 @@ A summary is the trimmed text of a completed answer without tool calls. It
 is admitted as the write submission `compaction:<taskId>`, through an
 internal path (the host inbox keeps refusing `pi.*` kinds); see
 [placement](#placement-while-busy-de29c). The task completes with
-`{submissionId}`, removes its status and the recorded `compactionFailure`.
+`{submissionId}` and removes its status. A recorded `compactionFailure` goes
+with it, unless it counts failed automatic attempts and the summary has not
+landed: a queued summary removes it when the boundary places it, a withdrawn or
+stale one keeps it ([failure limit](#failure-limit)).
 
 | Outcome | Result | `pipy.live` |
 | --- | --- | --- |
-| Summary placed or settled stale | `completed`, `{submissionId}` | status and `compactionFailure` removed |
+| Summary placed | `completed`, `{submissionId}` | status and `compactionFailure` removed |
+| Summary queued or settled stale | `completed`, `{submissionId}` | status removed; `compactionFailure` too, unless it counts failed automatic attempts |
 | Nothing to compact | `completed`, `{}` | status removed |
 | A `beforeCompact` hook declines | `completed`, `{}` | status removed |
 | No model (`spec` is `None`, or the pinned model is not the definition's) | `failed`, `no_model` | `compactionFailure` |
@@ -347,8 +355,7 @@ The compaction runs as any other, but appends its summary directly (Pi
 | --- | --- |
 | completed with a summary | prepares on the compacted context and sends the request once, even when the kept part is still above the threshold |
 | completed without one (a `beforeCompact` decline, nothing to compact under a policy changed meanwhile) | sends the request once on the unchanged context |
-| failed or faulted | fails `model_error` with `Compaction failed: <error>` before any request; its run's inputs settle `unanswered`/`model_error` with that detail, and `compactionFailure` (`trigger: "threshold"`) stays |
-| orphaned | fails `model_error` with `Compaction failed: <reason>` |
+| failed, faulted or orphaned | sends the request once on the unchanged context, which often still fits because the reserve is free; `compactionFailure` (`trigger: "threshold"`) stays (Pi fails the run `model_error` here) |
 | aborted (`aabort_task` on the compaction) | fails `model_error` with `Compaction was aborted`; no `compactionFailure` |
 
 A generation that compacted starts no other threshold compaction, blocking
@@ -371,6 +378,20 @@ the compaction recovers as usual: a cut while it summarizes, or before the
 commit that appends the summary, resends the pinned request once; after
 that commit nothing. The generation's request is sent once in total, after
 the summary.
+
+## Failure limit
+
+Each automatic attempt is a paid request, and one that failed usually fails
+again. After three automatic compactions (blocking, background or overflow)
+failed in a row, no other starts in that conversation. The count is durable:
+`compactionFailure` carries it as `failures` where Pi's three fields do not
+tell it (a first automatic failure is `1`, a manual one adds nothing). A summary
+that lands in the conversation, also a manual one, removes the record and starts
+the count again; one that is only queued does not yet, and an aborted compaction
+does not count. A product session reports each failure, whichever commit ends
+the compaction, and each overflow while compaction is paused to its `on_report`
+as a `task_error` with a fixed text. The terminal and RPC show it as a notice;
+print and JSON mode write it to stderr.
 
 ## Overflow compaction (DE29f2)
 
@@ -449,8 +470,8 @@ same value.
   in place, after the entries already shown, with its `head` on a kept
   entry. A blocking summary precedes the generation's answer.
 - The value that drops a failed compaction's status records its
-  `compactionFailure`; the value that drops a later summarizing one removes
-  it. An aborted compaction leaves no failure.
+  `compactionFailure`; the value that lands a later summary removes it. An
+  aborted compaction leaves no failure.
 - Native appends an agent's `pi.system` entries in their own commit before
   the preparation commit, so the value that lists a background compaction
   appends no entry (Pi's appends those system entries).
@@ -472,9 +493,13 @@ knows it too.
   `HarnessSettings` value or getter; the product reads its `compaction`
   (and, for the summarizer's retries, `retry`). Without it the policy is
   Pi's values with `enabled: false`: manual `compact()` works (it ignores
-  `enabled`), no threshold or overflow compaction starts, and default
-  product runs are unchanged. Switching the default to Pi's `enabled: true`
-  belongs to the DE44 default switch.
+  `enabled`), no threshold or overflow compaction starts, and explicit
+  SDK and `pipy durable` runs are unchanged. The ordinary routes (print,
+  JSON, RPC, terminal, the ordinary SDK and every session change) pass the
+  `compaction.*` and `retry.*` settings, read at each use
+  (`ordinary_startup.harness_settings`), with `enabled: true` by default,
+  `backgroundTokens: 0` (only a request that needs the room waits for a
+  summary, so none is paid early) and the optional `contextWindow` ceiling.
 - **`compact(instructions=None)`** admits a manual compaction in one
   commit and returns a `DurableCompaction` once the task is terminal:
   `status`, the `submission_id` of its summary write (placed, or queued for

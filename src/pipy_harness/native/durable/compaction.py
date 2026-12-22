@@ -107,6 +107,14 @@ class CompactionPolicy:
     reserve_tokens: int
     keep_recent_tokens: int
     background_tokens: int
+    # The ordinary ``compaction.contextWindow`` ceiling (not in Pi).
+    context_window: int | None = None
+
+    def window(self, model_window: int) -> int:
+        """The context window the thresholds use: the model's, or the
+        host's lower ceiling."""
+        ceiling = self.context_window
+        return model_window if ceiling is None else min(model_window, ceiling)
 
 
 def compaction_policy(
@@ -135,6 +143,7 @@ def compaction_policy(
         reserve_tokens=field("reserveTokens"),
         keep_recent_tokens=field("keepRecentTokens"),
         background_tokens=field("backgroundTokens"),
+        context_window=override.get("contextWindow") or policy.get("contextWindow"),
     )
 
 
@@ -418,16 +427,19 @@ def serialize_conversation(messages: Sequence[AgentTranscriptMessage]) -> str:
 
 
 def summary_prompt(
-    messages: Sequence[AgentTranscriptMessage], instructions: str | None
+    messages: Sequence[AgentTranscriptMessage],
+    instructions: str | None,
+    imported_summary: str = "",
 ) -> str:
     """The summarizer's user message: the serialized conversation, the
-    prompt, and any instructions (Pi ``summaryPrompt``)."""
+    prompt, and any instructions (Pi ``summaryPrompt``). It starts with an
+    ``imported_summary`` as with a summary Pi's head marker holds."""
 
     focus = "" if instructions is None else f"\n\nAdditional focus: {instructions}"
-    return (
-        f"<conversation>\n{serialize_conversation(messages)}\n</conversation>\n\n"
-        f"{SUMMARIZATION_PROMPT}{focus}"
-    )
+    text = serialize_conversation(messages)
+    if imported_summary:
+        text = f"[User]: {SUMMARY_PREFIX}{imported_summary}{SUMMARY_SUFFIX}\n\n{text}"
+    return f"<conversation>\n{text}\n</conversation>\n\n{SUMMARIZATION_PROMPT}{focus}"
 
 
 def truncate(text: str, max_units: int) -> str:

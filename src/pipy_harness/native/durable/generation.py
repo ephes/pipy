@@ -1058,10 +1058,9 @@ class _Generation:
         endCutOff), and the blocking threshold's inputs (DE29f1).
 
         After the blocking compaction this generation waited for, no other
-        threshold compaction starts. One that did not complete fails the run
-        with ``model_error`` before any request (Pi ``compactionFailure``);
-        one that completed, with or without a summary, lets ``prepare`` go
-        on."""
+        threshold compaction starts. An aborted one fails the run with
+        ``model_error`` before any request; every other ending, also a
+        failed one, lets ``prepare`` go on (``compaction_failure``)."""
         if runtime.cut_off_too_often(record):
             await _end_cut_off(self, record, runtime, frame)
             return True, None
@@ -1856,10 +1855,10 @@ async def _wait_blocking(
     compaction (DE29f1); else ``None``."""
     if inputs is None:
         return None
-    from .generation_compaction import blocks, wait_blocking
+    from .generation_compaction import blocks, paused, wait_blocking
 
     definition, policy = inputs
-    if not blocks(view, planned, spec, policy):
+    if not blocks(view, planned, spec, policy) or await paused(tx):
         return None
     return await wait_blocking(tx, definition, frame.to_tree())
 

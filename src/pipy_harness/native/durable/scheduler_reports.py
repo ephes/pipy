@@ -197,6 +197,40 @@ def interrupted(
     when_stored(tx, lambda: report(scheduler, value, invocation))
 
 
+class AutomaticCompactionFailed(RuntimeError):
+    """An automatic compaction failed, or none starts after repeated
+    failures. Its text is fixed but for the counts (:func:`compaction_notice`),
+    so a report line shows it as it is."""
+
+
+def compaction_notice(failures: int) -> str:
+    """What a user reads after ``failures`` automatic compactions failed in a
+    row."""
+    from .compaction_task import AUTOMATIC_FAILURES
+
+    if failures < AUTOMATIC_FAILURES:
+        return (
+            f"Automatic compaction failed ({failures} of {AUTOMATIC_FAILURES} "
+            "attempts in a row); the session continues with its full history."
+        )
+    return (
+        f"Automatic compaction failed {failures} times in a row and is paused for "
+        "this session, whose history is kept. Run /compact in the terminal (RPC: "
+        "compact) to summarize it; that also turns automatic compaction on again."
+    )
+
+
+def compaction_paused(runtime: TaskRuntime) -> None:
+    """Report that an overflowing request started no compaction because
+    automatic compaction is paused."""
+    from .compaction_task import AUTOMATIC_FAILURES
+
+    invocation = runtime._invocation
+    error = AutomaticCompactionFailed(compaction_notice(AUTOMATIC_FAILURES))
+    value = Report("task_error", error, task=invocation_task(invocation))
+    report(runtime._scheduler, value, invocation)
+
+
 def wrapper_sink(
     scheduler: TaskScheduler, conversation_id: int
 ) -> Callable[[BaseException, str | None], None]:
