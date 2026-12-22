@@ -25,6 +25,7 @@ import asyncio
 import json
 import signal
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from sqlite_child_support import Child
@@ -46,6 +47,7 @@ from pipy_harness import sdk
 START = r"""
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from pipy_harness.extensions import BeforeAgentStartResult
 ROOT = Path(__ROOT__)
 LOG = ROOT / "start.log"
@@ -70,6 +72,7 @@ def activate(api):
 SERVERS = r"""
 import json
 from pathlib import Path
+from types import SimpleNamespace
 ROOT = Path(__ROOT__)
 LOG = ROOT / "servers.log"
 def on_change(event, ctx):
@@ -207,6 +210,7 @@ def test_a_prompt_the_input_hooks_handle_runs_no_agent_start(root, monkeypatch):
 PRINT_PROGRAM = r"""
 import os
 from pathlib import Path
+from types import SimpleNamespace
 sys.path.insert(0,sys.argv[2])
 root=Path(sys.argv[1]);cut=sys.argv[3]
 for name in ('HOME','PIPY_AUTH_DIR','PIPY_CONFIG_HOME','XDG_STATE_HOME'):
@@ -534,6 +538,7 @@ def test_the_admission_tells_the_hooks_the_models_compat(tmp_path):
 LATE = r"""
 import json
 from pathlib import Path
+from types import SimpleNamespace
 ROOT = Path(__ROOT__)
 def on_start(event, ctx):
     API[0].register_mcp_server("late", {"url": "https://example.invalid/mcp"})
@@ -638,3 +643,14 @@ def test_a_model_change_to_mid_conversation_system_messages_refuses(root, monkey
     finally:
         assert rpc.close() == 0
     assert len(wire.calls) == 1 and len(shown(root)) == 1
+
+
+def test_a_released_batch_s_cleanup_anomaly_has_one_prefix(monkeypatch, capsys):
+    from pipy_harness import ordinary_startup
+    from pipy_harness.native.extensions import activation
+
+    skipped = activation._ActivationCleanup(skipped_published=1)
+    monkeypatch.setattr(activation, "_dispose_activation_results", lambda _a: skipped)
+    ordinary_startup.release(SimpleNamespace(activated=()))
+    assert capsys.readouterr().err == f"{skipped.anomaly_diagnostic}\n"
+    assert skipped.anomaly_diagnostic.count("pipy: ") == 1

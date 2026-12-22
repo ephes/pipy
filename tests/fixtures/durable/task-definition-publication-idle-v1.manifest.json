@@ -3,7 +3,7 @@
   "phase": "task-definition-publication-idle-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "restart_policy_live": "2e57c6d17c0526f2205a44062a5a68c77f2af7865fa7a1d1a59a90f3095c35a1"
+    "restart_policy_live": "46e506795124ea3b7408818624740903b4f2d6fca1e9ed28207f6eece4a6f4e9"
   },
   "closure": {
     "CHANGELOG.md": "489332147bac7df4c315fd88bf9bf87b9a5ed221c928b4abc178df046ff9f76e",
@@ -940,7 +940,7 @@
     "src/pipy_harness/native/durable/scheduler_graph.py": "03ce81d9e78fa5a633d305a2b36a26b7373401069900fba41f64ca2d5b54a5a3",
     "src/pipy_harness/ordinary_selection.py": "68bd9657bc674284c5cb0a51e8e2a4d6f47dca36023b7904177a53be4aa5ec97",
     "src/pipy_harness/ordinary_start.py": "4fda6ea8bb12b57bae29e8fc319df29acbb3a849d4dd757433e38b52c92fc143",
-    "src/pipy_harness/ordinary_startup.py": "28ce38b59c94b7eeccfe22434e102da0d1fccafef2568b15ead7410223599c0d"
+    "src/pipy_harness/ordinary_startup.py": "f5d076f3cc8cd91589b0808d0b007158d341fdf71491b27797540cb286fdbb89"
   },
   "reference_sources": {
     "packages/durable/src/harness/agent.ts": "0f725e7f1d6ea98edf7f7f2f891b46e46491d87f7cc98aa0e129c473830da014",

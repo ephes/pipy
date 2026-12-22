@@ -190,6 +190,24 @@ def test_the_terminal_continues_and_switches_like_the_print_run(
     assert opened == ["m", "m2", "m2", "m"]
 
 
+def test_rpc_continues_and_switches_like_the_print_run(tmp_path, monkeypatch, lab):
+    """The RPC route's binding opens the store with the stored model, or the
+    one named on the command line."""
+    assert run(monkeypatch, work(tmp_path), *PRINT, "one")[0] == 0
+    (store,) = stores(tmp_path)
+    lab.use("m2", "m", "m2")
+    opened = []
+    for extra in ((), M2, ()):
+        rpc = Ordinary(tmp_path, "--mode", "rpc", "--no-tools", "-ne", "-c", *extra)
+        try:
+            state = ask(rpc, {"id": "s", "type": "get_state"})["data"]
+            assert state["sessionFile"] == str(store)
+            opened.append(state["model"]["id"])
+        finally:
+            assert rpc.close() == 0
+    assert opened == ["m", "m2", "m2"]
+
+
 def test_rpc_switches_between_sessions_of_different_models(tmp_path, lab):
     argv = ("--mode", "rpc", "--no-tools", "-ne")
     rpc = Ordinary(tmp_path, *argv)

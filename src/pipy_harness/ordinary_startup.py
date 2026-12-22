@@ -160,6 +160,7 @@ def release(pending: ExtensionActivationBatch | None) -> None:
     finalized it (a claimed activation is empty). Idempotent."""
     if pending is None:
         return
+    from pipy_harness.durable_host_agent import diagnostic_line
     from pipy_harness.native.extensions.activation import (
         _dispose_activation_results,
         _report_activation_cleanup,
@@ -167,7 +168,7 @@ def release(pending: ExtensionActivationBatch | None) -> None:
 
     _report_activation_cleanup(
         _dispose_activation_results(pending.activated),
-        lambda line: print(f"pipy: {line}", file=sys.stderr),
+        lambda line: print(diagnostic_line(line), file=sys.stderr),
     )
 
 

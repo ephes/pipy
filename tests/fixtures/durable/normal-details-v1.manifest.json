@@ -3,7 +3,7 @@
   "phase": "normal-details-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "headless": "cf2ed37bd15ebb207cd44bcf41c6b5e2ec56569b7367ba0c287ba5b50c65e790"
+    "headless": "8bb5706aab75e1938f6e703ef58aa42fbcb69a8f20bfdb7d1694e25b4579aef4"
   },
   "closure": {
     "CHANGELOG.md": "489332147bac7df4c315fd88bf9bf87b9a5ed221c928b4abc178df046ff9f76e",
@@ -881,7 +881,7 @@
     "src/pipy_harness/native/durable/scheduler_graph.py": "03ce81d9e78fa5a633d305a2b36a26b7373401069900fba41f64ca2d5b54a5a3",
     "src/pipy_harness/ordinary_selection.py": "68bd9657bc674284c5cb0a51e8e2a4d6f47dca36023b7904177a53be4aa5ec97",
     "src/pipy_harness/ordinary_start.py": "4fda6ea8bb12b57bae29e8fc319df29acbb3a849d4dd757433e38b52c92fc143",
-    "src/pipy_harness/ordinary_startup.py": "28ce38b59c94b7eeccfe22434e102da0d1fccafef2568b15ead7410223599c0d"
+    "src/pipy_harness/ordinary_startup.py": "f5d076f3cc8cd91589b0808d0b007158d341fdf71491b27797540cb286fdbb89"
   },
   "reference_sources": {
     "packages/ai/src/api/openai-codex-responses.ts": "2c9c21a87387e3547ab1095eed73ff3b8cfe43fc26c5964128eb65de9162fdc5",

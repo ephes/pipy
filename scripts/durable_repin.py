@@ -55,6 +55,8 @@ def declared_closures(root: Path = ROOT) -> dict[Path, set[str]]:
         spec = importlib.util.spec_from_file_location("repin_" + path.stem, path)
         assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)
+        # Python 3.11's dataclasses look their module up while it runs.
+        sys.modules[spec.name] = module
         spec.loader.exec_module(module)
         manifest = getattr(module, "MANIFEST", None)
         closure = getattr(module, "CLOSURE", None)
