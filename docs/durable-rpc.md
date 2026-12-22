@@ -470,7 +470,8 @@ joins the provider or tool call in flight and releases the store) and the
 command exits 0. Ctrl+C, SIGTERM and SIGHUP close at once (exit codes 130, 143
 and 129), also while EOF waits: the request or tool call in flight is
 cancelled and no other starts. They cancel running `bash` commands and do not
-wait for an extension command. A run cut by the bound or by a signal is not
+wait for an extension command. Code of a tool or a hook that blocks delays
+the end [only so long](durable-hooks.md#code-that-blocks-or-exits). A run cut by the bound or by a signal is not
 marked aborted: like one cut by SIGKILL, it resumes on the next open. Send
 `abort` first to end it for good.
 

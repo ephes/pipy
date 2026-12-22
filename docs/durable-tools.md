@@ -191,8 +191,17 @@ validates them, runs `beforeTool`, validates its replacement and commits
 the result as the intent's final arguments before the tool runs. A crash
 before that intent commit replays the `call` phase, which repairs and runs
 `beforeTool` again. Recovery from a committed intent reaches the `execute`
-phase, which never repairs again or runs `beforeTool` again. It decides in
-this order:
+phase, which never repairs again or runs `beforeTool` again.
+
+Arguments the store cannot hold, such as an integer without an exact 64-bit
+float value (2^53 + 1), settle the call `invalid_arguments` with or without a
+`beforeTool` hook. The tool does not run and the number is never rounded: it
+may be an ID, and the call would reach another object. For the same reason the
+coercion between text and numbers keeps the digits of an integer beyond 2^53,
+where Pi rounds it: such a number for a string-typed parameter arrives as its
+exact text.
+
+Recovery from an intent decides in this order:
 
 1. A receipt already stored is reused unchanged. If it is an `interrupted`
    one and the task still has live nested calls, they end first (see
@@ -304,7 +313,8 @@ intent settles `interrupted` on resume without reaching the server.
 
 What is bound is what exists at create or open: the servers get an ordinary
 session's startup wait (10 seconds by default), and a server that connects
-later or a tool added later joins at the next open. The extensions'
+later or a tool added later joins at the next open. A `pipy:` line names the
+servers that were still connecting. The extensions'
 commands, hooks, providers, flags from the command line and UI are not part
 of the durable hosts (a tool's `ctx` has no UI; its `ctx.ui.notify`, like
 the activation and MCP diagnostics, is a `pipy:` line on stderr, on the
@@ -356,6 +366,12 @@ applies the ordinary loadout, `presented_registration`) and an SDK
 caller's tool that declares `prepare_loadout` (DE44zj). `mcp_resource_tool(port)` maps an MCP
 resource tool (implementation `mcp-resources.<tool>`; the ordinary routes
 only).
+
+A declaration is stored with the request, so its numbers must be exact 64-bit
+floats. Integer `minimum`, `maximum`, `exclusiveMinimum` and
+`exclusiveMaximum` move to the nearest such value (an `int64` bound by 1);
+the server still checks its own. A tool with another such number in its
+schema, for example in an `enum`, is not offered, and a `pipy:` line names it.
 
 **Output limits.** `ToolRegistration(..., output_limits=OutputLimits(
 max_bytes, max_lines, retain))` (Pi `outputLimits`) bounds what the model
@@ -602,6 +618,16 @@ A value nested deeper than the validator can follow under a recursive
 schema (Python's recursion limit) breaks the contract the same way, with
 `root: nested too deeply`, instead of failing the tool task.
 
+Two values are left out of a call that succeeded, whose text and status stay:
+
+- one the store cannot hold (an integer without an exact 64-bit float value).
+  An MCP result then loses only its `structuredContent`; a script still gets
+  the content blocks. A nested call of another tool with a schema gets the
+  `invalid_structured_output` diagnostic above;
+- more than 50 KB of JSON, in a model-issued call only: the model never reads
+  it, and every later request's checkpoint would repeat it. `bash` returns up
+  to 1 MB there. A nested call gets it whole.
+
 A nested call of a tool without a schema gets its bounded output text as
 the value (Pi `outputValue`: the text, the one image, or the list of its
 items), and a schema tool's error result without a value or an error
@@ -665,6 +691,15 @@ task.
   `tool_unavailable` result. The product's `abort()` (DE43c4) aborts a
   generation waiting on its tools; `test_product_abort.py` covers it, and
   the DE22d2 case drives the closure on a real stored round.
+- **A call that ends without a result.** A task that faults or is orphaned
+  writes none. The round does not wait for it: when it closes, the generation
+  writes the error result (`Tool call ended without a result`, or
+  `tool_unavailable` for an unoffered call), and the run goes on. A store
+  whose round waited for such a call continues at the next open.
+- **Repeated call IDs.** A provider may use one call ID twice in an answer.
+  Before the answer is stored, the later ones become `<id>_2`, `<id>_3` and so
+  on. A store from before this change still reads: calls that share an ID
+  take their results in turn.
 - **Crash.** A committed result is never run again: after a kill in a
   sequential round's second call, the first call's effect stays single and
   the second runs again only under its stored replay rule.
@@ -718,9 +753,10 @@ runnable task at once (`scheduler.ts` `#invocations`); `round_lane.py`.
 - **Authority.** A live earlier call no longer holds a later one
   (reservation, runtime commits, read-only recovery and an operator's
   tool retry alike). An earlier call that has its outcome still needs its
-  valid result: an earlier call that ends without one (a fault, an abort
-  of that call alone) holds a later call at its next commit, which returns
-  it to `pending`. An operator's retry of a call no longer requires the
+  valid result: an earlier call that was aborted alone and ends without one
+  holds a later call at its next commit, which returns it to `pending`. One
+  that faulted or was orphaned holds none
+  ([tool rounds](#tool-rounds-de25a)). An operator's retry of a call no longer requires the
   later calls to be unstarted. A sequential round still creates its next
   call only after the earlier ones settled.
 - **Sequential rounds** (host `tool_execution="sequential"` or an offered

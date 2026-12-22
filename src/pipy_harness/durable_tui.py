@@ -104,9 +104,11 @@ from pipy_harness.durable_tui_models import (
 )
 from pipy_harness.durable_tui_transfer import Transfer
 from pipy_harness.durable_tui_tree import fork_choices, tree_lines
+from pipy_harness.exit_signals import before_forced_end, watch_interrupts
 from pipy_harness.native.automation.durable_args import DurableCLIError, DurableCommand
 from pipy_harness.native.durable.completed_projection import ProjectionClosed
 from pipy_harness.native.durable.completed_values import CompletedSnapshot
+from pipy_harness.native.durable.generation_transport import host_thread
 from pipy_harness.native.durable.inspection_values import InspectionPage
 from pipy_harness.native.durable.product_compaction import DurableCompaction
 from pipy_harness.native.durable.product_values import DurableRunResult
@@ -435,7 +437,7 @@ class DurableTerminalSession:
         hooks = self._binding.hooks
         if hooks is not None:
             # DE44z: the lifetime opened, before the first prompt.
-            await asyncio.to_thread(hooks.events.start)
+            await host_thread(hooks.events.start)
 
     async def _open(self) -> None:
         self._product, self._host = await self._binding.open(self.notice)
@@ -1627,20 +1629,26 @@ def run_terminal(
     session = DurableTerminalSession(binding, ui, worker)
     code = 0
     failed: str | None = None
-    try:
-        ui.start(quiet=True)
-        session.connect()
-        if initial is not None:
-            _dispatch(session, initial)
-        _prompts(ui, session)
-    except KeyboardInterrupt:
-        code = 130
-    except (DurableProductError, DurableCLIError) as error:
-        failed, code = error.code, 1
-    except Exception:  # noqa: BLE001 - private provider/backend payloads stay private
-        failed, code = "unavailable", 1
-    finally:
-        released = _release(session, worker, ui)
+    with (
+        before_forced_end(ui.components.screen.close),
+        watch_interrupts(leaving=False) as interrupts,
+    ):
+        try:
+            ui.start(quiet=True)
+            session.connect()
+            if initial is not None:
+                _dispatch(session, initial)
+            _prompts(ui, session)
+        except KeyboardInterrupt:
+            code = 130
+        except (DurableProductError, DurableCLIError) as error:
+            failed, code = error.code, 1
+        except Exception:  # noqa: BLE001 - private provider/backend payloads stay private
+            failed, code = "unavailable", 1
+        finally:
+            # The terminal is cooked now: Ctrl+C is a signal again.
+            interrupts.leaving(interrupted=code == 130)
+            released = _release(session, worker, ui)
     if released is not None:
         failed, code = failed or released, 1
     if failed is not None:

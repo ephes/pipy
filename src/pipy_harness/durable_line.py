@@ -17,7 +17,9 @@ commands, refusals, resume of an unfinished run and session transitions):
   printed with its result, an answer when it commits;
 * Ctrl+C while a run or ``/compact`` executes aborts it through the
   product (its committed end prints ``Operation aborted``); a second one
-  while that abort is pending disconnects (status 130);
+  while that abort is pending disconnects (status 130), at the latest
+  after ``INTERRUPT_GRACE_SECONDS`` when the code of a tool or a hook
+  blocks;
 * Ctrl+C at the prompt, EOF, ``/quit`` and ``/exit`` end the session
   (status 0), releasing the store.
 
@@ -45,6 +47,7 @@ from pipy_harness.durable_tui import (
     TerminalBinding,
     _dispatch,
 )
+from pipy_harness.exit_signals import Interrupts, watch_interrupts
 from pipy_harness.native.agent.events import (
     AgentEvent,
     AgentRunCompleted,
@@ -63,6 +66,7 @@ from pipy_harness.native.local_shell_record import (
     shell_result_lines,
     shell_status_lines,
 )
+from pipy_harness.native.session_tree_commands import sanitize_label_text
 from pipy_harness.native.tool_renderers import _ToolLoopRenderer
 from pipy_harness.native.ui.durable_transcript import attach_transcript, run_end_line
 from pipy_harness.native.ui.rendering import RenderingAgentEventAdapter
@@ -79,16 +83,17 @@ INTERRUPT_POLL_SECONDS = 0.05
 
 class _StreamLines:
     """Notices and errors on stderr, where the ordinary line mode prints
-    its diagnostics."""
+    its diagnostics; without control characters, as the editor shows them."""
 
     def __init__(self, stream: TextIO) -> None:
         self._stream = stream
 
     def add_notice(self, text: str) -> None:
-        print(text, file=self._stream, flush=True)
+        lines = "\n".join(map(sanitize_label_text, str(text).splitlines()))
+        print(lines, file=self._stream, flush=True)
 
     def add_error(self, text: str) -> None:
-        print(text, file=self._stream, flush=True)
+        self.add_notice(text)
 
 
 class _CommittedLineRenderer(_ToolLoopRenderer):
@@ -229,6 +234,7 @@ class DurableLineSession(DurableTerminalSession):
         error: TextIO,
     ) -> None:
         self._error = error
+        self.interrupts = Interrupts(leaving=False)
         self._line_renderer = _CommittedLineRenderer(
             output_stream=output,
             error_stream=error,
@@ -302,8 +308,10 @@ class DurableLineSession(DurableTerminalSession):
         """Wait for ``future``; Ctrl+C aborts the executing work through the
         product, one abort at a time (a Ctrl+C before the run started can
         be repeated once that abort returned); Ctrl+C while an abort is
-        pending raises (disconnect)."""
+        pending, or a third one, raises (disconnect). The third is for a hook
+        that blocks before the run started, which no abort reaches."""
         del busy
+        pressed = 0
         aborting: concurrent.futures.Future[None] | None = None
         while not future.done():
             waited: list[concurrent.futures.Future[Any]] = [future]
@@ -318,7 +326,9 @@ class DurableLineSession(DurableTerminalSession):
                     return_when=concurrent.futures.FIRST_COMPLETED,
                 )
             except KeyboardInterrupt:
-                if aborting is not None and not aborting.done():
+                pressed += 1
+                if pressed > 2 or (aborting is not None and not aborting.done()):
+                    self.interrupts.force()
                     raise
                 if aborting is not None:
                     self._abort_ended(aborting)
@@ -406,20 +416,22 @@ def run_line(
     session = DurableLineSession(binding, worker, output=sys.stdout, error=sys.stderr)
     code = 0
     failed: str | None = None
-    try:
-        session.connect()
-        if initial is not None:
-            _show_typed(session, initial, sys.stderr)
-            _dispatch(session, initial)
-        _read_lines(reader, session, sys.stdout, sys.stderr)
-    except KeyboardInterrupt:
-        code = 130
-    except (DurableProductError, DurableCLIError) as error:
-        failed, code = error.code, 1
-    except Exception:  # noqa: BLE001 - private provider/backend payloads stay private
-        failed, code = "unavailable", 1
-    finally:
-        released = _release(session, worker, reader)
+    with watch_interrupts(leaving=False) as session.interrupts:
+        try:
+            session.connect()
+            if initial is not None:
+                _show_typed(session, initial, sys.stderr)
+                _dispatch(session, initial)
+            _read_lines(reader, session, sys.stdout, sys.stderr)
+        except KeyboardInterrupt:
+            code = 130
+        except (DurableProductError, DurableCLIError) as error:
+            failed, code = error.code, 1
+        except Exception:  # noqa: BLE001 - private provider/backend payloads stay private
+            failed, code = "unavailable", 1
+        finally:
+            session.interrupts.leaving(interrupted=code == 130)
+            released = _release(session, worker, reader)
     if released is not None:
         failed, code = failed or released, 1
     if failed is not None:

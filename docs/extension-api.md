@@ -907,6 +907,9 @@ Rules:
   when the message is empty), with characters that would steer a terminal
   replaced by spaces and its length bounded. It reaches a caller through
   `ctx.execute_tool` or a codemode script the same way.
+- In a durable session `sys.exit()` in a handler, which `argparse` calls on
+  bad arguments, fails the call like an exception. In an ordinary session it
+  ends pipy.
 - Stateful tools should be able to reconstruct safe local state from prior
   result `details` or extension-owned append-only entries.
 - Tool results are bounded before returning to the model.

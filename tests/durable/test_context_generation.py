@@ -296,10 +296,6 @@ def test_system_entries_become_anchored_request_system_messages(rig, tmp_path):
     "transcript",
     [
         pytest.param(
-            [user("go"), assistant("c", (("x", "read"), ("x", "read")))],
-            id="duplicate-call-id",
-        ),
-        pytest.param(
             [
                 user("go"),
                 assistant("c", (("x", "read"),)),
@@ -325,6 +321,31 @@ def test_malformed_transcripts_fail_before_the_provider(rig, tmp_path, transcrip
     assert state["status"] == "terminal"
     assert state["outcome"]["status"] in ("faulted", "failed")
     assert not any("data" in e for e in observed["entries"])
+
+
+def test_calls_that_share_an_id_take_their_results_in_turn(rig, tmp_path):
+    """A provider repeated a call ID and an older pipy stored it. That made
+    the session unreadable; answers now get unique IDs when they arrive."""
+    wire, observed = run(
+        rig,
+        tmp_path,
+        [
+            user("go"),
+            assistant("c", (("x", "read"), ("x", "read"), ("x", "read"))),
+            result("x", "read", "first"),
+            result("x", "read", "second"),
+            user("next"),
+        ],
+    )
+    assert len(wire.calls) == 1
+    assert [describe(m) for m in saved_request(observed).messages] == [
+        "user:go",
+        "assistant:c",
+        "result:x:first",
+        "result:x:second",
+        f"result:x:{MISSING_RESULT_TEXT}",
+        "user:next",
+    ]
 
 
 def test_the_round_index_keeps_a_result_with_its_call(rig, tmp_path):
@@ -353,6 +374,29 @@ def test_the_round_index_keeps_a_result_with_its_call(rig, tmp_path):
         "user:next",
     ]
     assert len(wire.calls) == 1
+
+
+def test_the_round_index_orders_results_of_calls_that_share_an_id(rig, tmp_path):
+    """The second call of an old store's round may have finished first."""
+    _, observed = run(
+        rig,
+        tmp_path,
+        [
+            user("go"),
+            ("call", assistant("calling", (("x", "read"), ("x", "bash")))),
+            ("late", result("x", "bash", "of bash")),
+            ("early", result("x", "read", "of read")),
+            user("next"),
+        ],
+        rounds={"call": ["early", "late"]},
+    )
+    assert [describe(m) for m in saved_request(observed).messages] == [
+        "user:go",
+        "assistant:calling",
+        "result:x:of read",
+        "result:x:of bash",
+        "user:next",
+    ]
 
 
 def _declared(*names: str) -> AgentSystemMessage:

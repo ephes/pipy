@@ -23,6 +23,8 @@ import signal
 import sqlite3
 from contextlib import closing
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from sqlite_child_support import Child
@@ -41,6 +43,9 @@ from test_ordinary_extension_catalog import (
 from tool_support import CountedWire
 
 from pipy_harness import sdk
+from pipy_harness.exit_signals import TerminationExit
+from pipy_harness.native.durable.generation_transport import contained_hooks
+from pipy_harness.ordinary_hooks import HookContext, OrdinaryHooks
 
 WATCH = r"""
 import json, os
@@ -202,6 +207,130 @@ def test_a_tool_call_hook_blocks_the_call(root, monkeypatch, flags):
     assert len(blocked) == 1
     # A blocked call reaches no ``tool_result`` hook (the ordinary loop).
     assert [r[1] for r in watched(root, "tool_result")] == ["greet"]
+
+
+EXITS = r"""
+import argparse, sys
+from pipy_harness.extensions import ExtensionTool
+def leave(*args):
+    sys.exit("bye")
+async def leave_later(*args):
+    sys.exit("bye")
+def usage(ctx, arguments):
+    argparse.ArgumentParser(prog="greet").parse_args(["--no-such-option"])
+def activate(api):
+    for event in __EVENTS__:
+        api.on(event, __HOOK__)
+    if __TOOL__:
+        api.register_tool(ExtensionTool(name="greet2", description="Greet",
+            input_schema={"type": "object"}, handler=usage))
+"""
+
+
+def _exits(root, events=(), hook="leave", tool=False):
+    (root / "PIPY_CONFIG_HOME" / "extensions" / "exits.py").write_text(
+        EXITS.replace("__EVENTS__", repr(tuple(events)))
+        .replace("__HOOK__", hook)
+        .replace("__TOOL__", repr(tool)),
+        encoding="utf-8",
+    )
+
+
+@pytest.mark.parametrize("hook", ["leave", "leave_later"])
+@pytest.mark.parametrize(
+    "event",
+    [
+        "session_start",
+        "input",
+        "before_agent_start",
+        "agent_start",
+        "before_provider_request",
+        "before_provider_headers",
+        "tool_call",
+        "tool_result",
+        "agent_end",
+        "session_shutdown",
+    ],
+)
+def test_a_hook_that_calls_sys_exit_is_a_failed_hook(root, monkeypatch, event, hook):
+    """Most hooks run on worker threads or the session's loop. asyncio let
+    their ``SystemExit`` end the loop, and ``pipy -p`` hung for ever."""
+    _exits(root, [event], hook)
+    monkeypatch.setenv(ENV, "1")
+    use_wire(root, monkeypatch, ("greet",))
+    code, streams = run(monkeypatch, root, "-p", "--no-mcp", "--no-session", "hello")
+    assert (code, streams.stdout) == (0, "done\n"), streams.stderr
+    # As for any other error of the hook: a ``tool_call`` gate fails closed.
+    assert greeted(root) == ([] if event == "tool_call" else [{"x": 1}])
+
+
+def test_a_termination_signal_is_no_failure_of_the_hook_it_interrupts():
+    """An ``input`` hook runs on the main thread, where the signal's exit is
+    raised: the prompt must not go on after it."""
+
+    def hook(*args):
+        raise TerminationExit(143)
+
+    async def later(*args):
+        raise TerminationExit(143)
+
+    first, second = contained_hooks([hook, later])
+    with pytest.raises(TerminationExit):
+        first()
+    with pytest.raises(TerminationExit):
+        second().send(None)
+    commands = SimpleNamespace(commands={"go": SimpleNamespace(handler=hook)})
+    hooks = OrdinaryHooks(cast(Any, commands), HookContext("/", print))
+    with pytest.raises(TerminationExit):
+        hooks.run_command("/go")
+
+
+REMOVES = """
+import sys
+from pipy_harness.extensions import ProviderRequestTransform
+def removes(event, ctx):
+    return ProviderRequestTransform(available_tools=("read",))
+def leave(event, ctx):
+    sys.exit("bye")
+def activate(api):
+    api.on("before_provider_request", removes)
+    api.on("before_provider_request", leave)
+"""
+
+
+def test_a_hook_that_exits_does_not_undo_the_one_before(root, monkeypatch):
+    path = root / "PIPY_CONFIG_HOME" / "extensions" / "removes.py"
+    path.write_text(REMOVES, encoding="utf-8")
+    monkeypatch.setenv(ENV, "1")
+    use_wire(root, monkeypatch, ())
+    code, streams = run(monkeypatch, root, "-p", "--no-mcp", "--no-session", "hello")
+    assert code == 0, streams.stderr
+    names = [t["function"]["name"] for t in requests(root)[0]["tools"]]
+    assert "read" in names and "greet" not in names
+
+
+def test_a_command_that_calls_sys_exit_is_a_failed_command(root, monkeypatch):
+    """In RPC it runs on a thread, and its prompt was never answered."""
+    path = root / "PIPY_CONFIG_HOME" / "extensions" / "leaves.py"
+    path.write_text(
+        "import sys\n"
+        "def activate(api):\n"
+        "    api.register_command('leave', 'd', lambda ctx, args: sys.exit(2))\n"
+    )
+    monkeypatch.setenv(ENV, "1")
+    use_wire(root, monkeypatch, ())
+    _, streams = run(monkeypatch, root, "-p", "--no-mcp", "--no-session", "/leave")
+    assert "The code ended with SystemExit: 2" in streams.stderr
+
+
+def test_a_tool_that_calls_sys_exit_is_a_failed_call(root, monkeypatch):
+    """``argparse`` ends the process on bad arguments."""
+    _exits(root, tool=True)
+    monkeypatch.setenv(ENV, "1")
+    use_wire(root, monkeypatch, ("greet2",))
+    code, streams = run(monkeypatch, root, "-p", "--no-mcp", "--no-session", "hello")
+    assert (code, streams.stdout) == (0, "done\n"), streams.stderr
+    assert contents(requests(root)[1]) == ["The code ended with SystemExit: 2"]
 
 
 class _EmptyArgumentsWire(CountedWire):

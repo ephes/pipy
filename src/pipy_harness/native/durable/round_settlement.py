@@ -92,7 +92,7 @@ def run_turns(
     return turns + 1
 
 
-def terminates(results: tuple[tuple[int, AgentToolResultMessage], ...]) -> bool:
+def terminates(results: tuple[tuple[int | None, AgentToolResultMessage], ...]) -> bool:
     """Every call of the round asks to terminate (Pi: ``false`` is a no-op)."""
     return bool(results) and all(message.terminate for _, message in results)
 
@@ -125,14 +125,14 @@ async def prepare_settlement(
     round_value: Tree,
     snapshot: AgentProviderRequestSnapshot,
     initial: AgentProviderRequestSnapshot,
-    results: tuple[tuple[int, AgentToolResultMessage], ...],
+    results: tuple[tuple[int | None, AgentToolResultMessage], ...],
 ) -> Settlement | None:
     """The round's ending, or ``None`` when the run goes on (reads only)."""
     from .generation_yield import turn_base
     from .tool_history import PREPARE_DOC
 
     assistant = round_value["assistant"]
-    last = max([assistant, *(id for id, _ in results)])
+    last = max([assistant, *(id for id, _ in results if id is not None)])
     following = (await tx.doc(PREPARE_DOC)).snapshot().thaw()
     turns = run_turns(snapshot, initial, turn_base(following))
     if terminates(results):
@@ -264,7 +264,7 @@ class RoundControls:
 
 
 def round_controls(
-    results: tuple[tuple[int, AgentToolResultMessage], ...],
+    results: tuple[tuple[int | None, AgentToolResultMessage], ...],
 ) -> RoundControls:
     added = tuple(name for _, message in results for name in message.add_tools)
     handoff = next(

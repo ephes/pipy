@@ -51,7 +51,6 @@ hooks run per HTTP request, the compaction's summary request included
 
 from __future__ import annotations
 
-import asyncio
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -98,6 +97,7 @@ class OrdinaryEvents:
         previous: Path | None = None,
         target: Path | None = None,
     ) -> None:
+        from pipy_harness.native.durable.generation_transport import contained_hooks
         from pipy_harness.native.extension_hooks import dispatch_lifecycle_hooks
         from pipy_harness.native.extension_types import LifecycleEvent
 
@@ -106,7 +106,7 @@ class OrdinaryEvents:
             return
         context = self.context
         dispatch_lifecycle_hooks(
-            hooks,
+            contained_hooks(hooks),
             LifecycleEvent(
                 name=name,
                 reason=reason,
@@ -139,6 +139,7 @@ class OrdinaryEvents:
         the last look, oldest first (``mcp_session._apply_registrations``);
         a handler that registers a server causes another event, fired the
         next time."""
+        from pipy_harness.native.durable.generation_transport import contained_hooks
         from pipy_harness.native.extension_hooks import dispatch_lifecycle_hooks
         from pipy_harness.native.extension_types import McpServersChangeEvent
         from pipy_harness.ordinary_messages import route_queued
@@ -151,7 +152,7 @@ class OrdinaryEvents:
             changes = self.runtime.mcp_servers.take_changes()
             for change in changes:
                 dispatch_lifecycle_hooks(
-                    hooks,
+                    contained_hooks(hooks),
                     McpServersChangeEvent(servers=tuple(change)),
                     cwd=context.cwd,
                     has_ui=False,
@@ -245,6 +246,7 @@ class OrdinaryEvents:
         """Whether the ``session_before_switch`` (``new``, ``switch``) or
         ``session_before_fork`` (``fork``, ``clone``) hooks allow a
         transition; a refusal is reported as the ordinary terminal does."""
+        from pipy_harness.native.durable.generation_transport import contained_hooks
         from pipy_harness.native.extension_hooks import dispatch_session_before_hooks
 
         fork = operation in ("fork", "clone")
@@ -258,7 +260,7 @@ class OrdinaryEvents:
         family = "fork" if fork else "switch"
         context = self.context
         decision = dispatch_session_before_hooks(
-            hooks,
+            contained_hooks(hooks),
             operation=family,
             cwd=context.cwd,
             has_ui=False,
@@ -289,6 +291,10 @@ class OrdinaryEvents:
     async def _before_compact(
         self, compaction: Mapping[str, Any], _api: object, _context: object
     ) -> dict[str, Any] | None:
+        from pipy_harness.native.durable.generation_transport import (
+            contained_hooks,
+            host_thread,
+        )
         from pipy_harness.native.extension_hooks import dispatch_session_before_hooks
 
         trigger = "manual" if compaction.get("reason") == "manual" else "auto"
@@ -296,7 +302,7 @@ class OrdinaryEvents:
 
         def ask() -> Any:
             return dispatch_session_before_hooks(
-                self.runtime.session_before_compact_hooks,
+                contained_hooks(self.runtime.session_before_compact_hooks),
                 operation="compact",
                 cwd=context.cwd,
                 has_ui=False,
@@ -306,7 +312,7 @@ class OrdinaryEvents:
                 project_trusted=context.project_trusted,
             )
 
-        decision = await asyncio.to_thread(ask)
+        decision = await host_thread(ask)
         if decision.allow:
             return None
         context.notify(

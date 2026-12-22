@@ -3868,6 +3868,36 @@ entries oldest-first, and a version bump shows the new entries at startup.
   (`server &`) used to hold the call until it ended.
 - `pipy config enable|disable` without `-l` keeps the user's own filters. In a
   project with its own list it used to replace them with the project's.
+- A durable run no longer hangs for ever when a tool call ends without a
+  result. The model reads an error for that call and the run goes on, also in
+  a session that already hangs.
+- Large integers in durable tool calls (many 64-bit IDs have no exact 64-bit
+  float value, which the store requires). As an argument one is refused with
+  an error the model reads; it used to hang the run. It is never rounded, also
+  not when the tool wants the number as text, or text as a number. In a
+  result only the structured content is dropped; the call used to be reported
+  as failed although it had succeeded. An `int64` bound in a tool's schema no
+  longer hides the tool, and a tool that cannot be offered is named.
+- `sys.exit()` in an extension's tool, hook or command fails only that in a
+  durable session. It used to hang or end the session.
+- Tool or hook code that blocks no longer keeps pipy alive: a second Ctrl+C
+  ends a durable session after at most 2 seconds (in the line mode a third one,
+  if a hook blocks before the run started), SIGTERM and SIGHUP after at most
+  10. `pipy durable start` and `resume` still wait. The interrupted call is resolved on the next open, as
+  after a crash.
+- A durable session waits at most 10 seconds for MCP servers at the start, as
+  documented, and names those still connecting. It used to wait a minute.
+- A durable session no longer stores more than 50 KB of structured content of
+  a call the model made. The model never sees it, but every later request
+  repeated it: eight `bash` calls with 300 KB of output took 95 MB, now 25 MB.
+  RPC and JSON output leave out `structuredContent` for such a call; codemode
+  scripts still get it whole.
+- An answer that uses the same tool call ID twice no longer makes a durable
+  session unreadable. Later calls get IDs of their own, and sessions already
+  affected open again.
+- Text from MCP servers and extensions is stripped of control characters
+  before durable sessions print it at the start and in the line mode. A server
+  could change the terminal's title or, in some terminals, the clipboard.
 - A tool result longer than 65,536 characters completes (DE45g-F6). It used
   to end as `Tool failed (invocation_exception).` on the durable path and as
   an error result in the ordinary loop, with its output lost. A result has

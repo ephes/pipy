@@ -357,6 +357,24 @@ DE44ze `before_provider_request` and `before_provider_headers`
 (`pipy durable start`, `tui`, `rpc`) take only tools from extensions, as
 before.
 
+### Code that blocks or exits
+
+`sys.exit()` in a hook, a command or a tool fails it like any other exception;
+a `tool_call` hook then blocks the call. What earlier hooks decided stays, the
+others run, and the session goes on. A `project_trust` hook, which runs before
+the session opens, still ends pipy.
+
+This code mostly runs on worker threads, and Python cannot stop a thread. The
+first Ctrl+C therefore waits for code that blocks, for example a request
+without a timeout. The second Ctrl+C (in the line mode the third one, if a hook
+blocks before the run started) ends pipy with exit code 130 after at most 2
+seconds, and SIGTERM and SIGHUP end it with 143 and 129 after at most 10. The terminal is restored; nothing else is
+cleaned up. The store is in the state a crash leaves, so the next open reports
+a tool call cut this way as interrupted. In the terminal, use Escape to abort
+the run and Ctrl+C to leave. `pipy durable start` and `pipy durable resume`
+still wait for all code they started
+([lifetime](durable-headless.md#output-signals-and-physical-lifetime)).
+
 ## The other events (DE44z)
 
 The ordinary durable routes run the lifecycle observers and the session

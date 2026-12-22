@@ -518,3 +518,12 @@ def test_an_initial_prompt_is_shown_once_without_cursor_control(
     )
     assert code == 0, err
     assert "answer-for A" in out and err.count("prompt A") == 1
+
+
+def test_notices_and_errors_carry_no_control_characters():
+    """A server's or an extension's text may hold terminal sequences."""
+    out = io.StringIO()
+    lines = durable_line._StreamLines(out)
+    lines.add_notice("one\x1b]0;TITLE\x07\ntwo")
+    lines.add_error("\x1b[31mred")
+    assert out.getvalue() == "one ]0;TITLE \ntwo\n [31mred\n"

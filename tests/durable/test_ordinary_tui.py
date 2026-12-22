@@ -27,6 +27,8 @@ import json
 import os
 import signal
 import sqlite3
+import subprocess
+import time
 import types
 from contextlib import closing
 from pathlib import Path
@@ -704,6 +706,8 @@ if os.environ.get("PIPY_TEST_HOLD_TOOL"):
         command()
         raise AssertionError("the held tool was released")
     bash.BashTool.invoke = invoke
+from pipy_harness import exit_signals
+exit_signals.TERMINATION_GRACE_SECONDS = float(os.environ.get("PIPY_TEST_GRACE", 10))
 from pipy_harness.cli import main as cli_main
 say("launch")
 argv = json.loads(os.environ["PIPY_TEST_ARGV"])
@@ -914,3 +918,116 @@ def test_the_picker_draws_on_the_streams_the_startup_check_tests(monkeypatch):
     monkeypatch.setattr(tui_durable, "TerminalUi", Fake)
     assert tui_durable.pick_session([], [], "/", {}) is None
     assert seen == {"input": sys.stdin, "terminal": sys.stderr}
+
+
+def test_a_notice_before_the_terminal_paints_has_no_control_characters(capsys):
+    tui_durable._Notices()("one\x1b]0;TITLE\x07\ntwo\x1b[31m")
+    assert capsys.readouterr().err == "pipy: one ]0;TITLE \ntwo [31m\n"
+
+
+# -- code that nothing can stop ---------------------------------------------------
+
+
+@pytest.mark.parametrize("ending", ["interrupt", "terminate"])
+@pytest.mark.parametrize("mode", ["editor", "plain", "print", "rpc"])
+def test_a_blocked_tool_cannot_keep_the_process_alive(pty_root, mode, ending):
+    """A tool's code ignores its cancellation. The first Ctrl+C waits for
+    it; the second one, and SIGTERM after its grace, end pipy all the same,
+    with the terminal restored. The store then counts the call as
+    interrupted, as after a crash."""
+    root, workspace = pty_root
+    argv = {
+        "editor": [],
+        "plain": ["--input-runtime", "plain"],
+        "print": ["-p", "tool"],
+        "rpc": ["--mode", "rpc"],
+    }[mode]
+    first = child(
+        root,
+        workspace,
+        *argv,
+        base=TOOLS,
+        PIPY_TEST_HOLD_TOOL="1",
+        PIPY_TEST_GRACE="1",
+    )
+    pid = first.process.pid
+    try:
+        assert first.event()["event"] == "launch"
+        if mode == "editor":
+            first.ready_after(b"(new store)")
+            first.type("tool\r")
+        elif mode == "plain":
+            first.wait_for(b"(new store)")
+            first.type("tool\r")
+        elif mode == "rpc":
+            first.type('{"id": "1", "type": "prompt", "message": "tool"}\n')
+        assert first.event()["event"] == "tool-effect"
+        if ending == "terminate":
+            os.kill(pid, signal.SIGTERM)
+            assert first.exited() == 143
+        else:
+            if mode == "editor":
+                # A key during the run; once the editor left, a signal.
+                shown = len(first.captured())
+                first.type("\x03")
+                first.wait_for(RELEASED, after=shown)
+            else:
+                os.kill(pid, signal.SIGINT)
+            with pytest.raises(subprocess.TimeoutExpired):
+                first.process.wait(timeout=3)
+            os.kill(pid, signal.SIGINT)
+            code = first.exited()
+            assert code == 130, first.captured()[-1500:].decode()
+        assert restored(first.final_mode) == restored(first.initial_mode)
+    finally:
+        first.close()
+
+    second = child(root, workspace, "-c", "--input-runtime", "plain", base=TOOLS)
+    try:
+        assert second.event()["event"] == "launch"
+        second.wait_for(b"reopened")
+        second.type("B\r")
+        second.wait_for(b"answer-for B")
+        second.type("\x04")
+        assert second.exited() == 0
+    finally:
+        second.close()
+    # The command ran once; the model was told how the call ended.
+    assert (workspace / "effect.txt").read_text() == "effect\n"
+    sent = json.dumps(provider_bodies(root)[-1]["messages"][1:])
+    aborted = mode == "plain" and ending == "interrupt"  # by the first Ctrl+C
+    told = "Tool bash was aborted" if aborted else "result is uncertain"
+    assert told in sent, sent
+
+
+BLOCKS = """
+import os, time
+def blocks(event, ctx):
+    open(os.environ["PIPY_TEST_BLOCKED"], "w").close()
+    time.sleep(600)
+def activate(api):
+    api.on("before_agent_start", blocks)
+"""
+
+
+def test_a_hook_that_blocks_before_the_run_cannot_hold_the_line_mode(pty_root):
+    """No run exists yet, so each abort returns at once and changes nothing."""
+    root, workspace = pty_root
+    extension, blocked = root / "blocks.py", root / "blocked"
+    extension.write_text(BLOCKS)
+    argv = ("--input-runtime", "plain", "-e", str(extension))
+    pty = child(root, workspace, *argv, PIPY_TEST_BLOCKED=str(blocked))
+    try:
+        assert pty.event()["event"] == "launch"
+        pty.wait_for(b"(new store)")
+        pty.type("A\r")
+        deadline = time.monotonic() + 20
+        while not blocked.exists():
+            assert time.monotonic() < deadline, pty.captured()[-1500:].decode()
+            time.sleep(0.05)
+        for _ in range(3):
+            os.kill(pty.process.pid, signal.SIGINT)
+            time.sleep(0.5)
+        assert pty.exited() == 130, pty.captured()[-1500:].decode()
+    finally:
+        pty.close()

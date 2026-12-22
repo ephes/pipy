@@ -386,7 +386,7 @@ def _bind_tools(
         n: label for n, p in ports.items() if isinstance(label := _label(p), str)
     }
     # The ordinary routes bind the resource tools too (DE44y).
-    mcp_tools = _fresh(_mcp_tools(ports, exposures, select is not None), taken)
+    mcp_tools = _fresh(_mcp_tools(ports, exposures, stream, select is not None), taken)
     search: bool | None = None
     kept: frozenset[str] | None = None
     presented = Presented()
@@ -650,10 +650,12 @@ def _stderr(message: str) -> None:
 
 
 def _line(notify: Callable[[str], None]) -> Callable[[str], None]:
-    """``notify`` given each message as one line."""
+    """``notify`` given each message as one line without control characters
+    (a server's or an extension's text may hold terminal sequences)."""
+    from pipy_harness.native.session_tree_commands import sanitize_label_text
 
     def write(message: str) -> None:
-        notify(" ".join(str(message).split()))
+        notify(" ".join(sanitize_label_text(str(message)).split()))
 
     return write
 
@@ -719,7 +721,7 @@ def _extension_tools(
     *,
     reaching: bool = False,
 ) -> list[tuple[str, list[DurableTool]]]:
-    from pipy_harness.native.durable.tool_adapters import extension_tool
+    from pipy_harness.native.durable.tool_adapters import extension_tool, storable
     from pipy_harness.native.repl.execution_projections import (
         build_projected_extension_tool_port,
     )
@@ -737,7 +739,9 @@ def _extension_tools(
             project_trusted=settings.project_trusted,
         )
         tool = extension_tool(registered, port, reaching=reaching)
-        if tool is not None:
+        if tool is not None and not storable(tool.definition):
+            stream(f"Extension tool {tool.name} is not available: {UNSTORABLE}")
+        elif tool is not None:
             grouped.setdefault(registered.extension, []).append(tool)
         elif hidden is not None:
             hidden.setdefault(port.definition.name, port)
@@ -763,6 +767,7 @@ def _mcp(
     from pipy_harness.native.mcp.log import McpServerLog, mcp_log_path
     from pipy_harness.native.mcp.manager import McpManager, update_config_file
     from pipy_harness.native.mcp.options import McpOptions
+    from pipy_harness.native.mcp.readiness import STARTUP_WAIT_SECONDS
     from pipy_harness.native.repl.mcp_loading import provider_token
     from pipy_harness.native.repl.mcp_session import mcp_command_owner
     from pipy_harness.native.version_check import pipy_version
@@ -800,12 +805,35 @@ def _mcp(
     )
     try:
         manager.start()
-        manager.wait_for_startup(timeout=options.startup_wait_seconds)
+        wait = options.startup_wait_seconds
+        if wait is None:
+            wait = STARTUP_WAIT_SECONDS
+        if not manager.wait_for_startup(timeout=wait) and (
+            names := still_connecting(manager)
+        ):
+            stream(
+                f"MCP servers still connecting after {wait:g} s: {names}. Their "
+                "tools are missing until the session is opened again."
+            )
         manager.deliver_notices(lambda _level, text: stream(text))
     except BaseException:
         manager.close()
         raise
     return manager
+
+
+UNSTORABLE = "its schema has a number a durable session cannot store exactly."
+
+
+def still_connecting(manager: McpManager) -> str:
+    """The names of the servers the startup wait gave up on."""
+    from pipy_harness.native.mcp.manager import describe_state
+
+    return ", ".join(
+        status.entry.name
+        for status in manager.servers()
+        if describe_state(status) in ("starting", "connecting…")
+    )
 
 
 def _published_tools(
@@ -885,14 +913,17 @@ def _present(
 def _mcp_tools(
     ports: Mapping[str, ToolPort],
     entries: Mapping[str, Mapping[str, Any]],
+    notify: Callable[[str], None],
     resources: bool = False,
 ) -> list[DurableTool]:
     """The registry tools of the MCP tools and, with ``resources`` (the
     ordinary routes, DE44y), of the resource tools, in the manager's order
-    (each server's tools, then the resource tools)."""
+    (each server's tools, then the resource tools). ``notify`` names a tool
+    whose declaration cannot be stored: the session does not offer it."""
     from pipy_harness.native.durable.tool_adapters import (
         mcp_resource_tool,
         mcp_tool,
+        storable,
     )
     from pipy_harness.native.mcp.config import get_mcp_tool_exposure
     from pipy_harness.native.mcp.tools import McpToolPort
@@ -911,7 +942,9 @@ def _mcp_tools(
             tool = mcp_tool(port, exposure)
         except ValueError:
             continue
-        if tool is not None:
+        if tool is not None and not storable(tool.definition):
+            notify(f"MCP tool {tool.name} is not available: {UNSTORABLE}")
+        elif tool is not None:
             tools.append(tool)
     return tools
 

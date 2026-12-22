@@ -11,6 +11,7 @@ which ``execute`` recovery compares.
 
 from __future__ import annotations
 
+import json
 import os
 import signal
 import subprocess
@@ -141,6 +142,41 @@ def test_an_mcp_tool_runs_as_a_registry_tool(session, tmp_path):
     assert intent["state"]["outcome"]["status"] == "completed"
 
 
+@pytest.mark.parametrize("nested", [False, True])
+def test_a_result_the_store_cannot_hold_loses_only_its_structured_content(
+    session, tmp_path, monkeypatch, nested
+):
+    """Message and account IDs are often beyond 2^53. The call succeeded: a
+    failure (``invalid_result``) would make the model send it again."""
+    content = [{"type": "text", "text": "sent 1234567890123456789"}]
+
+    def answer(self, name, arguments=None, options=None):
+        record(self.root, "effect")
+        value = {"id": 1234567890123456789}
+        return {"content": content, "structuredContent": value}
+
+    monkeypatch.setattr(Server, "call_tool", answer)
+    tool = mcp_tool(mcp_port(tmp_path, "echo"))
+    tools, calls = [tool], ("srv_echo",)
+    if nested:
+
+        def script(ctx, arguments):
+            found = ctx.execute_tool("srv_echo", {"x": 2}).result
+            return ToolResult(json.dumps(found.structured_content))
+
+        caller = extension_tool(*extension(tmp_path, "caller", "direct", script))
+        tools, calls = [tool, caller], ("caller",)
+    conversation, rows = run(session, tmp_path, tools, calls=calls)
+    assert completed(rows)
+    (result,) = tool_results(session, conversation)
+    assert result.is_error is False
+    if nested:
+        # A script still gets the content blocks.
+        assert json.loads(result.content.value) == {"content": content}
+    else:
+        assert result.content.value == content[0]["text"]
+
+
 def test_mcp_exposures_decide_who_may_call_the_tool(session, tmp_path):
     exposures = ("direct", "codemode", "deferred", "hidden")
     ports = {e: mcp_port(tmp_path, e, exposure=e) for e in exposures}
@@ -187,7 +223,6 @@ class McpProbe(Probe):
 
 
 def _first_request(root):
-    import json
     import sqlite3
     from contextlib import closing
 

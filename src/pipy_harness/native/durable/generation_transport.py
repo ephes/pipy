@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import functools
+import inspect
 import math
 import random
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Protocol, TypeVar
+from typing import TYPE_CHECKING, Any, ParamSpec, Protocol, TypeVar
 
+from pipy_harness.exit_signals import TerminationExit
 from pipy_harness.native.agent.assistant_blocks import PartialAssistantContent
 from pipy_harness.native.agent.content import TextContent, ThinkingContent
 from pipy_harness.native.agent.events import (
@@ -35,6 +38,7 @@ from .scheduler import TaskContext
 if TYPE_CHECKING:
     from .provider_checkpoint import PreparedProviderSettings
 
+P = ParamSpec("P")
 T = TypeVar("T")
 
 
@@ -271,12 +275,76 @@ async def _execute_once(
     return await owned_call(run)
 
 
+EXIT_CHARACTERS = 1000
+
+
+class WorkerExit(RuntimeError):
+    """Code on a worker thread called ``sys.exit()``."""
+
+
+def contained(run: Callable[P, T]) -> Callable[P, T]:
+    """``run`` with a ``SystemExit`` (``argparse`` raises one) or
+    ``KeyboardInterrupt`` as an ordinary error. asyncio lets both end the
+    loop that awaits the worker, and everything on it then hangs."""
+
+    @functools.wraps(run)
+    def call(*args: P.args, **kwargs: P.kwargs) -> T:
+        try:
+            return run(*args, **kwargs)
+        except (SystemExit, KeyboardInterrupt) as error:
+            raise WorkerExit(exit_text(error)) from error
+
+    return call
+
+
+def contained_hooks(
+    hooks: Iterable[Callable[..., Any]],
+) -> list[Callable[..., Any]]:
+    """``hooks`` with a ``sys.exit()`` of each, also of a coroutine function,
+    as that hook's error: their dispatch keeps what the others did and runs
+    the rest. Ctrl+C and a termination signal still end the dispatch."""
+    return [_contained_hook(hook) for hook in hooks]
+
+
+def _contained_hook(hook: Callable[..., Any]) -> Callable[..., Any]:
+
+    async def finish(result: Any) -> Any:
+        try:
+            return await result
+        except TerminationExit:
+            raise
+        except SystemExit as error:
+            raise WorkerExit(exit_text(error)) from error
+
+    @functools.wraps(hook)
+    def call(*args: Any, **kwargs: Any) -> Any:
+        try:
+            result = hook(*args, **kwargs)
+        except TerminationExit:
+            raise
+        except SystemExit as error:
+            raise WorkerExit(exit_text(error)) from error
+        return finish(result) if inspect.isawaitable(result) else result
+
+    return call
+
+
+def exit_text(error: BaseException) -> str:
+    return f"The code ended with {type(error).__name__}: {error}"[:EXIT_CHARACTERS]
+
+
+async def host_thread(run: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
+    """``asyncio.to_thread`` for extension code (:func:`contained`)."""
+    return await asyncio.to_thread(contained(run), *args, **kwargs)
+
+
 async def owned_call(run: Callable[[], T], *, own_thread: bool = False) -> T:
     """A phase cannot leave its real off-host work behind on cancellation.
     ``own_thread``: ``run`` gets a thread of its own instead of one of the
     loop's default executor, which the session's commits share; a tool
     that blocks until it is cancelled must not take the thread the commit
     publishing that cancel needs (DE38b5 review round 2)."""
+    run = contained(run)
     work = asyncio.create_task(
         _on_own_thread(run) if own_thread else asyncio.to_thread(run)
     )

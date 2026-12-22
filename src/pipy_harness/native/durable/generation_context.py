@@ -160,8 +160,6 @@ def _correlations(history: list[AgentMessage]) -> None:
         if type(message) is not AgentAssistantMessage or not message.tool_calls:
             continue
         calls = message.tool_calls
-        if len({call.provider_correlation_id for call in calls}) != len(calls):
-            _fail()
         for call in calls:
             result = history[index] if index < len(history) else None
             index += 1

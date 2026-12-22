@@ -27,6 +27,7 @@ from test_tool_boundaries import MultiRound, isolated, run_idle
 from test_tool_execution import KeyedTool
 
 from pipy_harness.native.agent.request import snapshot_provider_request
+from pipy_harness.native.durable import completed_values
 from pipy_harness.native.durable.agent import AgentChange, configure
 from pipy_harness.native.durable.agent_settings import HarnessSettings
 from pipy_harness.native.durable.canonical_codec import decode_canonical
@@ -472,3 +473,96 @@ def test_a_stored_version_2_tool_task_migrates_and_completes(
         "actual:read",
         "actual:bash",
     ]
+
+
+def _fault(monkeypatch, *names):
+    """Calls of ``names`` end their task without a result: a phase raises."""
+    from pipy_harness.native.durable import tool_execution
+
+    decide = tool_execution.decide_arguments
+
+    async def broken(hooks, executor, call, *rest, **options):
+        if call.tool_name in names:
+            raise RuntimeError("defect")
+        return await decide(hooks, executor, call, *rest, **options)
+
+    monkeypatch.setattr(tool_execution, "decide_arguments", broken)
+
+
+@pytest.mark.parametrize("sequential", [(), ("read",)])
+@pytest.mark.parametrize(
+    "faulted", [("read",), ("bash",), ("edit",), ("read", "bash", "edit")]
+)
+def test_a_round_closes_when_a_call_ends_without_a_result(
+    session, tmp_path, monkeypatch, sequential, faulted
+):
+    """A task that faulted writes no result. The round waited for it for
+    ever, and so did every reopen."""
+    _fault(monkeypatch, *faulted)
+    rig = Rig(tmp_path, (("read", "bash", "edit"), ()), sequential)
+    conversation, parent = rig.run(session)
+    assert parent["state"]["outcome"]["status"] == "completed", parent
+    found = results(session, conversation)
+    assert [m.tool_name for _, m in found] == ["read", "bash", "edit"]
+    assert [m.is_error for _, m in found] == [
+        name in faulted for name in ("read", "bash", "edit")
+    ]
+    # The generation wrote the failed calls' results; the others are the tasks'.
+    for row, message in found:
+        assert (row["byTaskId"] == parent["id"]) == (message.tool_name in faulted)
+    assert [content for _, content in sent(rig.wire, 1)] == [
+        m.content.value for _, m in found
+    ]
+    assert sorted(c[0] for c in rig.calls) == sorted(set(NAMES) - set(faulted))
+    # The committed history of such a round is readable.
+    owned = asyncio.run(
+        session.aread_on_line(
+            lambda: completed_values.capture(session._owner.storage, conversation)
+        )
+    )
+    assert owned is not None
+
+
+def test_an_unoffered_call_that_ends_without_a_result_stays_unavailable(
+    session, tmp_path, monkeypatch
+):
+    from pipy_harness.native.durable import tool_execution
+
+    async def broken(*args):
+        raise RuntimeError("defect")
+
+    monkeypatch.setattr(tool_execution._Tool, "_reject", broken)
+    rig = Rig(tmp_path, (("bash", "read"), ()))
+    conversation, parent = rig.run(session, AgentChange(model_tools=["read"]))
+    assert parent["state"]["outcome"]["status"] == "completed", parent
+    (bash, message), _ = results(session, conversation)
+    assert bash["byTaskId"] == parent["id"]
+    assert message.details == {"code": "tool_unavailable"}
+
+
+def test_a_store_that_waits_for_a_faulted_call_goes_on_when_reopened(
+    tmp_path, monkeypatch
+):
+    """What a pipy before the change left behind: the round's call faulted
+    and its generation waits."""
+    from pipy_harness.native.durable import tool_graph
+
+    isolated(monkeypatch, tmp_path)
+    path = str(tmp_path / "session.sqlite")
+    rig = Rig(tmp_path, (("read", "bash"), ()))
+    session = Session(open_sqlite_storage(path, mode="create"))
+    with monkeypatch.context() as old:
+        _fault(old, "bash")
+        old.setattr(tool_graph, "ended_without_result", lambda slot, rows: False)
+        conversation, task = rig.admit(session)
+        scheduler = run_idle(session, [rig.generation, rig.tool])
+        assert record(scheduler, task)["state"]["status"] == "waiting"
+        session.close(timeout=10)
+    session = Session(open_sqlite_storage(path, mode="open"))
+    try:
+        scheduler = run_idle(session, [rig.generation, rig.tool])
+        assert record(scheduler, task)["state"]["outcome"]["status"] == "completed"
+        found = results(session, conversation)
+        assert [m.is_error for _, m in found] == [False, True]
+    finally:
+        session.close(timeout=10)

@@ -59,6 +59,7 @@ from pipy_harness.native.automation.durable_args import (
     DurableCommand,
 )
 from pipy_harness.native.catalog import THINKING_LEVELS
+from pipy_harness.native.durable.generation_transport import host_thread
 from pipy_harness.native.durable.product_values import DurableProductError
 from pipy_harness.native.durable.report_lines import report_sink
 from pipy_harness.native.durable.tool_execution import ToolRegistration
@@ -331,7 +332,7 @@ def _serve(
         """The lifetime opened: ``session_start`` before the first command
         (DE44z); a failing hook dispatch closes the product."""
         try:
-            await asyncio.to_thread(catalog.start)
+            await host_thread(catalog.start)
         except BaseException:
             await product.close()
             raise

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Literal
 from .durable_product_api import MEMORY_PATH, DurableProductSession, _open_session
 from .native.agent.request import AgentProviderRequestSnapshot
 from .native.durable.canonical_codec import decode_canonical
+from .native.durable.generation_transport import host_thread
 from .native.durable.inbox import INBOX
 from .native.durable.inspection_read import peek_document, tasks
 from .native.durable.product_forks import newest_entry
@@ -138,7 +139,7 @@ async def prepare_transition(
     )
     if events is not None:
         try:
-            await asyncio.to_thread(
+            await host_thread(
                 events.transition, operation, previous.session_path, active.session_path
             )
         except BaseException:
@@ -202,7 +203,7 @@ async def _allowed(
     """The session gate, off the product's loop (extension code may block)."""
     if events is None:
         return True
-    return await asyncio.to_thread(events.allows, operation, target)
+    return await host_thread(events.allows, operation, target)
 
 
 def _refused(

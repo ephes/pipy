@@ -675,6 +675,71 @@ def test_a_blocked_call_with_a_big_integer_settles_through_after_tool(
     assert counts(tmp_path)["calls"] == 0
 
 
+@pytest.mark.parametrize("hooks", [False, True])
+def test_a_big_integer_argument_settles_invalid_and_is_never_rounded(
+    session, tmp_path, hooks
+):
+    """9007199254740993 has no exact binary64 value, so the intent cannot
+    store it. Without a ``beforeTool`` hook the task faulted there and the
+    round waited for ever."""
+    extensions = (tool_hooks(beforeTool=lambda *args: None),) if hooks else ()
+    generation, tool, snapshot = hooked(
+        tmp_path,
+        *extensions,
+        wire=ArgumentsWire(tmp_path, '{"x": 9007199254740993}'),
+    )
+    conversation, _, task = admit(session, generation, snapshot)
+    scheduler = run_idle(session, [generation, tool])
+    (parent,) = [r.to_tree() for r in scheduler.inspect() if r.id == task]
+    assert parent["state"]["outcome"]["status"] == "completed", parent
+    (entry,) = results(session, conversation)
+    assert model(entry).is_error is True
+    assert model(entry).content.value.startswith(
+        "<harness>\n[error (invalid_arguments)] Tool arguments cannot be stored"
+    )
+    assert counts(tmp_path)["calls"] == 0
+
+
+@pytest.mark.parametrize("sent", ["9007199254740993", '"9007199254740993"'])
+@pytest.mark.parametrize("type_", ["string", "integer"])
+def test_a_big_integer_is_not_rounded_by_coercion(session, tmp_path, sent, type_):
+    """A model sends an ID as a number where the schema wants text, or the
+    other way round. JavaScript would round it to another ID."""
+    properties = {"x": {"type": type_}, "prepared": {"type": "boolean"}}
+    schema = {"type": "object", "properties": properties}
+    seen = []
+
+    def before(call, api, context):
+        seen.append(call.arguments["x"])
+
+    generation, tool, snapshot = hooked(
+        tmp_path,
+        tool_hooks(beforeTool=before),
+        wire=ArgumentsWire(tmp_path, f'{{"x": {sent}}}'),
+        schema=schema,
+    )
+    admit(session, generation, snapshot)
+    run_idle(session, [generation, tool])
+    assert seen == ["9007199254740993" if type_ == "string" else 9007199254740993]
+    # Text can be stored; the number is refused.
+    assert counts(tmp_path)["calls"] == (1 if type_ == "string" else 0)
+
+
+def test_a_durable_hook_that_calls_sys_exit_is_a_failed_hook(session, tmp_path):
+    """A hook of a registry extension runs on the scheduler's loop, which a
+    ``SystemExit`` would end: nothing would ever settle."""
+
+    async def leaves(call, api, context):
+        sys.exit(3)
+
+    conversation, parent, _ = run(session, tmp_path, tool_hooks(beforeTool=leaves))
+    assert parent["state"]["outcome"]["status"] == "completed", parent
+    (entry,) = results(session, conversation)
+    assert model(entry).is_error is True
+    assert "SystemExit: 3" in model(entry).content.value
+    assert counts(tmp_path)["calls"] == 0
+
+
 def test_arguments_nested_beyond_the_parser_settle_invalid(session, tmp_path):
     seen = []
 

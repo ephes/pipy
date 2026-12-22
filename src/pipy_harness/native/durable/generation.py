@@ -70,7 +70,11 @@ from pipy_harness.native.client_identity import (
     validate_client_identity,
 )
 from pipy_harness.native.http import JsonHTTPClient
-from pipy_harness.native.models import ProviderRequest, ProviderSystemMessage
+from pipy_harness.native.models import (
+    ProviderRequest,
+    ProviderSystemMessage,
+    ProviderToolCall,
+)
 from pipy_harness.native.oauth_providers import OAuthCredentialCache
 from pipy_harness.native.provider import ProviderPort
 from pipy_harness.native.provider_construction import ConstructionOptions
@@ -180,6 +184,7 @@ from .provider_settings import (
 from .recovery_catalog import HEADER, RecoveryCatalog
 from .restart_policy import cut_off_count
 from .round_settlement import (
+    Settlement,
     apply_controls,
     prepare_settlement,
     round_agent,
@@ -194,7 +199,7 @@ from .tasks import Task, define_task
 from .tool_rounds import (
     RoundMode,
     admit_round,
-    ended_result,
+    closing_result,
     round_mode,
     start_next,
     unstarted_result,
@@ -368,6 +373,46 @@ def _assistant(
     if requested is None:
         return message
     return replace(message, thinking_level=requested)
+
+
+def unique_call_ids(outcome: ProviderTurnOutcome) -> ProviderTurnOutcome:
+    """``outcome`` with a call ID the answer already used made unique
+    (``x``, ``x_2``, ...). A provider may repeat one; each call's task and
+    result are found by it, and the next request sends the new one. Of a
+    Responses ID (``call_id|item_id``) only ``call_id`` pairs the two there."""
+    result = outcome.result
+    if result is None:
+        return outcome
+    ids = [call.provider_correlation_id.partition("|")[0] for call in result.tool_calls]
+    if len(set(ids)) == len(ids):
+        return outcome
+
+    def renamed(blocks: tuple[Any, ...]) -> tuple[Any, ...]:
+        used: set[str] = set()
+        out = []
+        for block in blocks:
+            if type(block) is ProviderToolCall:
+                own = block.provider_correlation_id.partition("|")[0]
+                fresh, count = own, 1
+                while fresh in used or (count > 1 and fresh in ids):
+                    count += 1
+                    suffix = f"_{count}"
+                    room = block.PROVIDER_CORRELATION_ID_MAX_LENGTH - len(suffix)
+                    fresh = own[:room] + suffix
+                used.add(fresh)
+                if fresh != own:
+                    block = replace(block, provider_correlation_id=fresh)
+            out.append(block)
+        return tuple(out)
+
+    return replace(
+        outcome,
+        result=replace(
+            result,
+            tool_calls=renamed(result.tool_calls),
+            content_blocks=renamed(result.content_blocks),
+        ),
+    )
 
 
 def receipt_answer(
@@ -1528,8 +1573,9 @@ class _Generation:
         saved = frame.settings
         assert saved is not None
         snapshot = cast(AgentProviderRequestSnapshot, frame.payload)
+        outcome = unique_call_ids(outcome)
         _outcome_api(outcome, saved)
-        # Own the exact provider result AND the completed fallback assistant
+        # Own the provider result AND the completed fallback assistant
         # before either crosses the Session queue/suspension boundary.
         assistant = _assistant(
             outcome, snapshot, saved.pricing, buffered, saved.thinking
@@ -1718,9 +1764,9 @@ class _Generation:
                 boundary = await prepare_boundary(
                     tx._tx, current["conversationId"], queue_modes(self.queue_modes)
                 )
+            ids = await _result_entries(tx, results, ending)
             index = await tx.doc(ORDER_DOC)
             key = str(round_value["assistant"])
-            ids = [id for id, _ in results]
             existing = index["rounds"].get(key)
             if existing is not None and list(existing) != ids:
                 _fail()
@@ -1770,6 +1816,23 @@ class _Generation:
 
 
 INCOMPLETE_RESPONSE = "Durable provider response did not complete"
+
+
+async def _result_entries(
+    tx: TaskTx,
+    results: tuple[tuple[int | None, AgentToolResultMessage], ...],
+    ending: Settlement | None,
+) -> list[int]:
+    """The closed round's result entries. A call whose task ended without a
+    result gets its error result here (after the table reads), so the round
+    never waits for it."""
+    ids = [
+        (await tx.append_entry(message_entry(message))).id if id is None else id
+        for id, message in results
+    ]
+    if ending is not None:
+        ending.last = max([ending.last, *ids])
+    return ids
 
 
 async def _end_model_error(
@@ -2028,11 +2091,8 @@ async def _close_aborted_round(tx: TaskTx, parent: Tree) -> None:
                 result_value(found, parent, value["assistant"], call, slot)
                 outputs.append(found.id)
                 continue
-            if "result" not in ending and slot.get("unoffered") is True:
-                outputs.append(unstarted_result(call, slot))
-                continue
             if "result" not in ending:
-                outputs.append(ended_result(call, ending))
+                outputs.append(closing_result(call, slot, ending))
                 continue
         entry_id, _message = await result(
             tx._tx, parent, value["assistant"], call, slot, rows

@@ -170,7 +170,8 @@ carry the id of the calling call as `parentToolCallId`, as in Pi.
 - `result` has `content`, the blocks of a `toolResult` message (see below),
   `details` when the result has them (the `nestedCalls` record of a tool
   that ran other tools among them), `structuredContent` when the tool gave
-  machine-readable output, `usage` (Pi's `Usage`) when the tool reported
+  machine-readable output (a durable session leaves out more than 50 KB of
+  it, for example of a long `bash` output), `usage` (Pi's `Usage`) when the tool reported
   the spend of its own execution, and `terminate: true` when the result
   asks the agent to stop after the batch (an extension tool's
   [`terminate`](extension-api.md#ending-the-batch)).

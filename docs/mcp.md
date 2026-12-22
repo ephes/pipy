@@ -1697,6 +1697,9 @@ SIGTERM and SIGHUP end pipy the same way, in every mode and for the `pipy
 mcp` commands: the command is unwound as for any other exit, so the terminal
 is restored and the servers are closed, and pipy exits with status 143
 (SIGTERM) or 129 (SIGHUP). A second signal during that shutdown is ignored.
+A shutdown that takes longer than 10 seconds, because the code of a tool or an
+extension blocks, is cut short: the terminal is restored and pipy exits with
+the same status, but, as after SIGKILL, closes no server.
 A signal that is ignored when pipy starts (`nohup`) stays ignored. In RPC
 mode the run in flight and running `bash` commands are aborted and queued
 messages are not run, where the end of input lets them finish.

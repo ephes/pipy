@@ -133,10 +133,10 @@ def _round_calls(
     assistant: AgentAssistantMessage,
     snapshot: AgentProviderRequestSnapshot,
 ) -> None:
+    # Call IDs may repeat in a store written before answers got unique ones
+    # (``generation.unique_call_ids``): a slot's position names its call.
     calls = assistant.tool_calls
-    if len(calls) != len(round_value["slots"]) or len(
-        {c.provider_correlation_id for c in calls}
-    ) != len(calls):
+    if len(calls) != len(round_value["slots"]):
         refuse()
     if type(round_value["slots"]) is not list or type(round_value["tools"]) is not list:
         refuse()
@@ -472,13 +472,22 @@ async def result(
 
 async def round_results(tx: AsyncTx, parent: Tree, rows: list[Tree]) -> Any:
     """The round of the generation ``parent`` and the results of its started
-    calls in call order; a sequential round's later calls have none yet."""
+    calls in call order; a sequential round's later calls have none yet. A
+    call that ended without a result has the message the generation writes
+    for it, with ``None`` instead of an entry ID."""
+    from .tool_rounds import closing_result
+
     value, assistant, snapshot = await round_context(tx, parent)
     rows = overlay(rows, tx)
-    outputs = []
+    outputs: list[tuple[int | None, AgentToolResultMessage]] = []
     for call, slot in zip(assistant.tool_calls, value["slots"], strict=True):
         if not started(slot):
             break
+        if ended_without_result(slot, rows):
+            child = owned_child(parent, value["assistant"], call, slot, rows)
+            message = closing_result(call, slot, child["state"]["outcome"])
+            outputs.append((None, message))
+            continue
         outputs.append(await result(tx, parent, value["assistant"], call, slot, rows))
     return value, assistant, snapshot, tuple(outputs)
 
@@ -566,13 +575,29 @@ async def _ordered_call(
 def beside(slot: Tree, rows: list[Tree]) -> bool:
     """An earlier call of the round whose task has not settled: it runs
     beside a later one (DE25e), so its missing result does not hold that
-    call. An earlier call with an outcome (``completing`` or ``terminal``)
-    still needs its valid result."""
+    call, nor does one that ended without a result. An earlier call with
+    another outcome (``completing`` or ``terminal``) still needs its valid
+    result."""
     task_id = slot.get("taskId")
     if task_id is None:
         return False
     row = next((r for r in rows if r["id"] == task_id), None)
-    return row is not None and row["state"]["status"] in UNSETTLED
+    return row is not None and (
+        row["state"]["status"] in UNSETTLED or ended_without_result(slot, rows)
+    )
+
+
+def ended_without_result(slot: Tree, rows: list[Tree]) -> bool:
+    """A call whose task the scheduler ended without a result (a phase
+    raised, or its definition is gone). Nothing will write one any more, so
+    the round does not wait for it: the generation writes the call's error
+    result when it closes the round."""
+    task_id = slot.get("taskId")
+    row = next((r for r in rows if r["id"] == task_id), None)
+    if row is None or row["state"]["status"] != "terminal":
+        return False
+    outcome = row["state"]["outcome"]
+    return outcome["status"] in ("faulted", "orphaned") and "result" not in outcome
 
 
 UNSETTLED = ("pending", "running", "waiting", "sleeping")
@@ -754,6 +779,9 @@ async def reconcile(
             for call, slot in zip(assistant.tool_calls, value["slots"], strict=True):
                 if not started(slot):
                     break
+                if ended_without_result(slot, rows):
+                    owned_child(parent, value["assistant"], call, slot, rows)
+                    continue
                 await result(tx, parent, value["assistant"], call, slot, rows, entries)
         except (ValueError, TypeError, KeyError, IndexError):
             continue

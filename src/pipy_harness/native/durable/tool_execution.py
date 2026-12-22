@@ -20,6 +20,7 @@ from pipy_harness.native.tools.base import (
     ToolArgumentError,
     ToolContext,
     ToolDefinition,
+    ToolExecutionResult,
     ToolInfo,
     ToolPort,
     materialize_tool_input_schema,
@@ -41,7 +42,7 @@ from .generation_tasks import (
     migrate_tool,
     unoffered,
 )
-from .generation_transport import owned_call
+from .generation_transport import exit_text, owned_call
 from .hooks import (
     HookRunner,
     ToolHookParent,
@@ -92,6 +93,8 @@ from .tool_structured import (
     StructuredOutputBroken,
     final,
     harness_error_diagnostic,
+    without_unread,
+    without_unstorable,
 )
 from .tool_values import (
     _model_declaration,
@@ -294,11 +297,25 @@ class _PinnedPort:
         except ToolArgumentError:
             # The shared executor preserves this intentional argument refusal.
             raise
+        except SystemExit as error:
+            # An extension tool's ``sys.exit()`` (``argparse`` on bad
+            # arguments): an error the model reads, as for any raise.
+            return ToolExecutionResult(
+                request.tool_request_id,
+                exit_text(error),
+                True,
+                request.provider_correlation_id,
+            )
         except Exception:  # noqa: BLE001 - fixed durable cause, no exception-text guessing
             raise _InvocationFailure(monotonic() - began) from None
 
     def prepare_arguments(self, raw: object) -> object:
-        return raw if self.prepare_function is None else self.prepare_function(raw)
+        try:
+            return raw if self.prepare_function is None else self.prepare_function(raw)
+        except SystemExit as error:
+            raise ToolArgumentError(
+                self.definition.name, exit_text(error), qualified=False
+            ) from None
 
 
 def _resolved(runtime: TaskRuntime, found: object) -> None:
@@ -1160,6 +1177,7 @@ class _Tool:
             reported = cast(Tree, retained.thaw())["diagnostics"]
             try:
                 match_result(outcome.result, call)
+                outcome = without_unstorable(outcome)
                 output = native_tool_output(
                     outcome, datetime.now(timezone.utc), diagnostics=reported
                 )
@@ -1463,6 +1481,8 @@ def _structured(
         runtime.report(
             StructuredOutputBroken(broken), ReportFrom("extension", extension=extension)
         )
+    if not is_nested(record):
+        checked = without_unread(checked)
     if checked is outcome and not harness and registration.limits is None:
         return outcome, output
     return checked, native_tool_output(

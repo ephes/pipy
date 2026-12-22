@@ -407,6 +407,9 @@ class _Notices:
         if self.target is not None:
             self.target(line)
         else:
+            from pipy_harness.native.session_tree_commands import sanitize_label_text
+
+            line = "\n".join(map(sanitize_label_text, line.splitlines()))
             # A reference's line carries the ordinary prefix already (DE44t).
             prefixed = line if line.startswith("pipy: ") else f"pipy: {line}"
             sys.stderr.write(f"{prefixed}\n")

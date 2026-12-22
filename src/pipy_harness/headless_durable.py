@@ -59,6 +59,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from pipy_harness.durable_product_api import HistoryNotProjectable
+from pipy_harness.exit_signals import watch_interrupts
 from pipy_harness.native.agent.messages import AgentAssistantMessage
 from pipy_harness.native.coding.state import CodingSessionResultSnapshot
 from pipy_harness.native.durable.generation_backoff import GenerationRetry
@@ -109,7 +110,8 @@ def run_headless_durable(
         raise ValueError(f"cwd is not a directory: {selection.workspace}")
     _check_input_runtime(args, selection.workspace.resolve())
     prompt = _prompt(args, app_mode)
-    return _run(args, app_mode, selection, prompt)
+    with watch_interrupts(leaving=True):
+        return _run(args, app_mode, selection, prompt)
 
 
 def _select(

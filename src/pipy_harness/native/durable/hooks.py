@@ -39,7 +39,10 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
+from pipy_harness.exit_signals import TerminationExit
+
 from .agent import Agent, agent_hooks
+from .generation_transport import WorkerExit, exit_text
 from .records import OMITTED, EntryRecord
 from .scheduler import UnsupportedTaskExecution
 from .storage import Cursor, Page
@@ -301,10 +304,16 @@ class HookRunner:
                 self._report(error, hooks.extension)
 
     async def call(self, handler: Callable[..., Any], *args: object) -> object:
-        """Call one handler with ``args``, the api and the context."""
-        value = handler(*args, self.api, self._context)
-        while inspect.isawaitable(value):
-            value = await value
+        """Call one handler with ``args``, the api and the context. Its
+        ``sys.exit()`` is an error like any other: it would end the loop."""
+        try:
+            value = handler(*args, self.api, self._context)
+            while inspect.isawaitable(value):
+                value = await value
+        except TerminationExit:
+            raise
+        except SystemExit as error:
+            raise WorkerExit(exit_text(error)) from error
         return value
 
 

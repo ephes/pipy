@@ -388,17 +388,26 @@ def _round_links(
     slots = []
     for call, id in zip(assistant.tool_calls, ids, strict=True):
         child_tree = cast(Tree, by_id[id].to_tree())
-        slot: Tree = {"callId": call.provider_correlation_id}
         offered = seed.authorizes(call.tool_name)
-        if offered or child_tree.get("byTaskId") != parent["id"]:
-            # DE25: an unoffered call's result is its flagged task's.
-            slot["taskId"] = child_tree.get("byTaskId")
-            if not offered:
-                slot["unoffered"] = True
-            if child_result_id(parent, assistant_id, call, slot, rows, by_id) != id:
+        if child_tree.get("byTaskId") == parent["id"]:
+            # The generation wrote it: for a task that ended without a
+            # result, or (before DE25) for an unoffered call.
+            slot = aborted_round_slot(
+                by_id[id], parent, assistant_id, call, offered, rows
+            )
+            if not started(slot):
                 refuse()
-        else:
-            slot["entryId"] = id
+            slots.append(slot)
+            continue
+        # DE25: an unoffered call's result is its flagged task's.
+        slot = {
+            "callId": call.provider_correlation_id,
+            "taskId": child_tree.get("byTaskId"),
+        }
+        if not offered:
+            slot["unoffered"] = True
+        if child_result_id(parent, assistant_id, call, slot, rows, by_id) != id:
+            refuse()
         result_value(by_id[id], parent, assistant_id, call, slot)
         slots.append(slot)
     _round_calls(

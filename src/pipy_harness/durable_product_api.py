@@ -64,7 +64,7 @@ from .native.durable.generation import (
     partial_blocks,
 )
 from .native.durable.generation_tasks import GENERATION_NAME
-from .native.durable.generation_transport import owned_call
+from .native.durable.generation_transport import host_thread, owned_call
 from .native.durable.inbox import (
     DEFAULT_QUEUE_MODES,
     INBOX,
@@ -1243,9 +1243,7 @@ class DurableProductSession:
                 profile._driver.spec
             ).supports_mid_convo_system_messages
         )
-        return await asyncio.to_thread(
-            before_run, template.request.system_prompt, mid_convo
-        )
+        return await host_thread(before_run, template.request.system_prompt, mid_convo)
 
     async def _submit_in_commit(
         self,

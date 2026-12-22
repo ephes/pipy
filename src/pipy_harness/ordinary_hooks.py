@@ -76,11 +76,12 @@ tools (DE44l): the workspace, the extension flags, the project trust, no UI
 
 from __future__ import annotations
 
-import asyncio
 import copy
 from collections.abc import Callable, Mapping, MutableMapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
+
+from pipy_harness.exit_signals import TerminationExit
 
 if TYPE_CHECKING:
     from pipy_harness.native.agent.loop_policy import (
@@ -226,12 +227,16 @@ class OrdinaryHooks:
             NativeProviderRequestHookContext,
             prepare_provider_request,
         )
+        from pipy_harness.native.durable.generation_transport import (
+            contained_hooks,
+            host_thread,
+        )
 
         context = self.context
-        prepared = await asyncio.to_thread(
+        prepared = await host_thread(
             prepare_provider_request,
             policy,
-            self.runtime.before_provider_request_hooks,
+            contained_hooks(self.runtime.before_provider_request_hooks),
             NativeProviderRequestHookContext(
                 cwd=context.cwd,
                 has_ui=False,
@@ -250,11 +255,12 @@ class OrdinaryHooks:
     ) -> Callable[[MutableMapping[str, str | None]], None]:
         """The callback one HTTP request runs (the ordinary
         ``ProviderHeaderRequestSnapshot`` without a session tree)."""
+        from pipy_harness.native.durable.generation_transport import contained_hooks
         from pipy_harness.native.extension_hooks import (
             dispatch_before_provider_headers_hooks,
         )
 
-        hooks = self.runtime.before_provider_headers_hooks
+        hooks = contained_hooks(self.runtime.before_provider_headers_hooks)
         context = self.context
 
         def headers(mapping: MutableMapping[str, str | None]) -> None:
@@ -273,15 +279,19 @@ class OrdinaryHooks:
     async def _before_tool(
         self, call: ToolHookCall, _api: object, _context: object
     ) -> dict[str, Any] | None:
+        from pipy_harness.native.durable.generation_transport import (
+            contained_hooks,
+            host_thread,
+        )
         from pipy_harness.native.extension_hooks import dispatch_tool_call_hooks
 
         if type(call.arguments) is not dict:
             return None
         arguments: dict[str, object] = copy.deepcopy(call.arguments)
         context = self.context
-        block = await asyncio.to_thread(
+        block = await host_thread(
             dispatch_tool_call_hooks,
-            self.runtime.tool_call_hooks,
+            contained_hooks(self.runtime.tool_call_hooks),
             tool_name=call.name,
             tool_input=arguments,
             tool_call_id=call.id,
@@ -307,6 +317,10 @@ class OrdinaryHooks:
     ) -> AgentToolResultTransform | None:
         from pipy_harness.native.agent.content import ProductContent
         from pipy_harness.native.agent.loop_policy import AgentToolResultTransform
+        from pipy_harness.native.durable.generation_transport import (
+            contained_hooks,
+            host_thread,
+        )
         from pipy_harness.native.extension_hooks import dispatch_tool_result_hooks
 
         # The ordinary loop runs ``tool_result`` hooks on a result the tool
@@ -316,9 +330,9 @@ class OrdinaryHooks:
             return None
         context = self.context
         arguments = call.arguments if type(call.arguments) is dict else {}
-        transformed = await asyncio.to_thread(
+        transformed = await host_thread(
             dispatch_tool_result_hooks,
-            self.runtime.tool_result_hooks,
+            contained_hooks(self.runtime.tool_result_hooks),
             tool_name=call.name,
             content=result.content.value,
             is_error=result.is_error,
@@ -359,7 +373,19 @@ class OrdinaryHooks:
 
     def run_command(self, text: str) -> CommandOutcome:
         """Run the extension command ``text`` names (``command`` found it),
-        as the ordinary prompt mode runs it: no run, nothing stored."""
+        as the ordinary prompt mode runs it: no run, nothing stored. Its
+        ``sys.exit()`` is a failure: RPC runs it on a thread and must answer."""
+        try:
+            return self._run_command(text)
+        except TerminationExit:
+            raise
+        except SystemExit as error:
+            from pipy_harness.native.durable.generation_transport import exit_text
+
+            name = self.command(text) or ""
+            return CommandOutcome(name, exit_text(error), "SystemExit")
+
+    def _run_command(self, text: str) -> CommandOutcome:
         from pipy_harness.native.extension_types import ExtensionCodingSessionControl
         from pipy_harness.native.extensions.dispatch import dispatch_extension_command
 
@@ -449,13 +475,14 @@ class OrdinaryHooks:
     def input(self, text: str) -> str | None:
         """The text the ``input`` hooks leave, ``None`` when one handled it
         (Pi ``emitInput``)."""
+        from pipy_harness.native.durable.generation_transport import contained_hooks
         from pipy_harness.native.extension_hooks import dispatch_input_hooks
 
         if not self.runtime.input_hooks:
             return text
         context = self.context
         hooked = dispatch_input_hooks(
-            self.runtime.input_hooks,
+            contained_hooks(self.runtime.input_hooks),
             text,
             cwd=context.cwd,
             has_ui=False,
@@ -469,11 +496,12 @@ class OrdinaryHooks:
     def user_bash(self, command: str, exclude: bool) -> UserBashDispatch:
         """The ``user_bash`` hooks' decision on a terminal shell line
         (DE44zl, the ordinary ``dispatch_user_bash_hooks``)."""
+        from pipy_harness.native.durable.generation_transport import contained_hooks
         from pipy_harness.native.extension_hooks import dispatch_user_bash_hooks
 
         context = self.context
         decision = dispatch_user_bash_hooks(
-            self.runtime.user_bash_hooks,
+            contained_hooks(self.runtime.user_bash_hooks),
             command=command,
             exclude_from_context=exclude,
             cwd=context.cwd,
@@ -524,6 +552,7 @@ class OrdinaryHooks:
         admission) stores the result with the run. ``mid_convo``: the model
         takes mid-conversation system messages (:meth:`refuse_mid_convo`,
         before any hook runs)."""
+        from pipy_harness.native.durable.generation_transport import contained_hooks
         from pipy_harness.native.extension_hooks import (
             dispatch_before_agent_start_hooks,
         )
@@ -550,7 +579,7 @@ class OrdinaryHooks:
 
         context = self.context
         result = dispatch_before_agent_start_hooks(
-            hooks,
+            contained_hooks(hooks),
             cwd=context.cwd,
             has_ui=False,
             notify_sink=context.sink,

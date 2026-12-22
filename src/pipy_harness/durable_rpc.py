@@ -100,6 +100,7 @@ from pipy_harness.durable_rpc_settings import (
     switched,
 )
 from pipy_harness.durable_sync_api import _LoopOwner
+from pipy_harness.exit_signals import watch_interrupts
 from pipy_harness.native.agent.content import ImageContent, ProductContent
 from pipy_harness.native.agent.events import AgentEvent
 from pipy_harness.native.agent.messages import (
@@ -455,7 +456,12 @@ class DurableRpcServer:
 
         Ctrl+C (130) and SIGTERM or SIGHUP (the ``SystemExit`` of
         ``exit_signals``) abort the run in flight instead of draining it,
-        also while EOF already drains."""
+        also while EOF already drains; a second Ctrl+C no longer waits for
+        code that blocks."""
+        with watch_interrupts(leaving=True):
+            return self._run()
+
+    def _run(self) -> int:
         owner = _LoopOwner(name=LOOP_THREAD_NAME)
         self._owner = owner
         code = 0

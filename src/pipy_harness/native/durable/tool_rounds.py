@@ -164,6 +164,14 @@ def unstarted_result(call: Any, slot: Tree) -> AgentToolResultMessage:
     return harness_error(call, text, code)
 
 
+def closing_result(call: Any, slot: Tree, ending: Tree) -> AgentToolResultMessage:
+    """The result the generation writes, as it closes the round, for a
+    started call whose task ended without one."""
+    if slot.get("unoffered") is True:
+        return unstarted_result(call, slot)
+    return ended_result(call, ending)
+
+
 def ended_result(call: Any, ending: Tree) -> AgentToolResultMessage:
     """The result of a started call whose task ended without one. An abort
     of a call that cannot have run is Pi's ``aborted`` (the tool task's

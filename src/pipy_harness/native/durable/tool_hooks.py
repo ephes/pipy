@@ -88,6 +88,13 @@ def _decision(value: object) -> tuple[str | None, Tree | None]:
     raise TypeError("beforeTool returns None, {'block': str} or {'arguments': dict}")
 
 
+# The model reads it and can choose another form of the value.
+UNSTORABLE_ARGUMENTS = (
+    "Tool arguments cannot be stored: every number must have an exact 64-bit "
+    "float value (an integer beyond 2^53 often has none). The tool did not run."
+)
+
+
 async def before_tool(
     hooks: HookRunner, call: AgentToolCall, arguments: Tree
 ) -> tuple[str | None, Tree]:
@@ -138,22 +145,25 @@ async def decide_arguments(
     if type(prepared) is ToolExecutionOutcome:
         return prepared, "invalid_arguments", raw_arguments(call)
     assert type(prepared) is dict
-    if not hooks.has("beforeTool"):
-        return prepared
-    block, replaced = await before_tool(hooks, call, prepared)
-    if block is not None:
-        result = executor.error_result(call, f"Tool call blocked: {block}")
-        return ToolExecutionOutcome(result), "blocked", stored_arguments(replaced)
-    checked = await owned_call(lambda: executor.checked_arguments(call, replaced))
-    if type(checked) is ToolExecutionOutcome:
-        return checked, "invalid_arguments", stored_arguments(replaced)
-    assert type(checked) is dict
+    checked, seen = prepared, raw_arguments(call)
+    if hooks.has("beforeTool"):
+        block, replaced = await before_tool(hooks, call, prepared)
+        seen = stored_arguments(replaced)
+        if block is not None:
+            result = executor.error_result(call, f"Tool call blocked: {block}")
+            return ToolExecutionOutcome(result), "blocked", seen
+        again = await owned_call(lambda: executor.checked_arguments(call, replaced))
+        if type(again) is ToolExecutionOutcome:
+            return again, "invalid_arguments", seen
+        assert type(again) is dict
+        checked = again
     try:
         OwnedJson(checked)  # the intent stores them
     except (TypeError, ValueError, RecursionError):
-        result = executor.error_result(call, "Tool arguments cannot be stored")
+        # Never rounded: the call would reach another object.
+        result = executor.error_result(call, UNSTORABLE_ARGUMENTS)
         unstorable = ToolExecutionOutcome(result, malformed_arguments=True)
-        return unstorable, "invalid_arguments", stored_arguments(replaced)
+        return unstorable, "invalid_arguments", seen
     return checked
 
 

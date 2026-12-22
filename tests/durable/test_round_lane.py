@@ -14,6 +14,7 @@ siblings run beside it.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import queue
 import signal
@@ -22,12 +23,13 @@ import sys
 import threading
 import time
 from dataclasses import replace
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 import pytest
 from de17_clock import Clock
-from generation_support import Wire
+from generation_support import JsonResponse, Wire
 from test_tool_boundaries import isolated, run_idle
 from test_tool_execution import KeyedTool
 from test_tool_rounds import (
@@ -40,9 +42,12 @@ from test_tool_rounds import (
     transcript,
 )
 
+from pipy_harness.native.agent.content import TextContent
 from pipy_harness.native.agent.messages import AgentToolResultMessage
+from pipy_harness.native.agent.provider_turn import ProviderTurnOutcome
 from pipy_harness.native.durable import round_lane
 from pipy_harness.native.durable.completed_projection import observe_completed
+from pipy_harness.native.durable.generation import unique_call_ids
 from pipy_harness.native.durable.registry import Extension, Hook
 from pipy_harness.native.durable.resolution_values import ResolutionError
 from pipy_harness.native.durable.round_lane import ROUND_CONCURRENCY
@@ -54,6 +59,8 @@ from pipy_harness.native.durable.tool_execution import (
     ToolRegistration,
     define_tool_task,
 )
+from pipy_harness.native.models import ProviderResult, ProviderToolCall
+from pipy_harness.status import HarnessStatus
 
 WAIT = 5  # seconds a fixture tool waits for its round before giving up
 
@@ -1122,3 +1129,61 @@ def test_an_early_host_alarm_that_starts_the_round_is_offered_again(tmp_path):
         assert counts(tmp_path)["applications"] == 2
     finally:
         session.close(timeout=10)
+
+
+def test_an_answer_that_repeats_a_call_id_gets_unique_ones(session, tmp_path):
+    """Each call's task and result are found by its ID. The repeated one
+    ended the run and left the session unreadable."""
+    rig = Rig(tmp_path, (("read", "bash", "edit"), ()))
+    post = rig.wire.post_json
+
+    def repeating(url, **kwargs):
+        reply = json.loads(json.dumps(post(url, **kwargs).body))
+        for choice in reply["choices"]:
+            for call in choice["message"].get("tool_calls", ()):
+                call["id"] = "same"
+        return JsonResponse(200, reply)
+
+    rig.wire.post_json = repeating
+    conversation, parent = rig.run(session)
+    assert parent["state"]["outcome"]["status"] == "completed", parent
+    found = {
+        m.provider_correlation_id: m.content.value
+        for _, m in transcript(session, conversation)
+    }
+    assert found == {
+        "same": "actual:read",
+        "same_2": "actual:bash",
+        "same_3": "actual:edit",
+    }
+
+
+@pytest.mark.parametrize(
+    ("given", "unique"),
+    [
+        (("a", "b"), ("a", "b")),
+        (("a", "a", "a"), ("a", "a_2", "a_3")),
+        # An ID the answer uses elsewhere is not taken.
+        (("a", "a", "a_2"), ("a", "a_3", "a_2")),
+        (("a" * 256, "a" * 256), ("a" * 256, "a" * 254 + "_2")),
+        # Responses IDs: the next request pairs a call by the first part.
+        (("a|fc_1", "a|fc_2", "b|fc_3"), ("a|fc_1", "a_2", "b|fc_3")),
+    ],
+)
+def test_unique_call_ids_keep_the_first_and_every_other_id(given, unique):
+    calls = tuple(ProviderToolCall(id, "read", "{}") for id in given)
+    now = datetime.now(timezone.utc)
+    result = ProviderResult(
+        HarnessStatus.SUCCEEDED,
+        "fixture",
+        "m",
+        now,
+        now,
+        tool_calls=calls,
+        content_blocks=(TextContent("text"), *calls),
+    )
+    renamed = unique_call_ids(ProviderTurnOutcome(result)).result
+    assert renamed is not None
+    assert tuple(c.provider_correlation_id for c in renamed.tool_calls) == unique
+    # The ordered content names the same calls.
+    assert renamed.content_blocks == (TextContent("text"), *renamed.tool_calls)

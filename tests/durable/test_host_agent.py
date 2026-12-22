@@ -17,6 +17,7 @@ import os
 import signal
 import sqlite3
 import sys
+import time
 from contextlib import closing
 from pathlib import Path
 
@@ -28,6 +29,7 @@ from tool_support import CountedWire, database
 from pipy_harness import durable_cli
 from pipy_harness.durable_host_agent import open_host_agent
 from pipy_harness.native.automation.durable_args import parse_args
+from pipy_harness.native.mcp import readiness
 from pipy_harness.native.settings import SettingsManager
 from pipy_harness.sdk import DurableProviderProfile, open_durable_product_session
 
@@ -278,6 +280,83 @@ def test_open_host_agent_maps_exposures_and_closes(tmp_path):
         host.close()
         host.close()
     assert server_closed(tmp_path)
+
+
+def _scenario(root: Path, **changes) -> None:
+    path = root / "srv-scenario.json"
+    path.write_text(json.dumps(json.loads(path.read_text()) | changes))
+
+
+def _opened(root: Path) -> tuple[set[str], list[str]]:
+    """The names of the bound tools and what the host was told."""
+    notices: list[str] = []
+    settings = SettingsManager.for_workspace(root, project_trusted=False)
+    host = open_host_agent(root, settings, notify=notices.append)
+    try:
+        assert host.agent is not None
+        snapshot = host.agent.registry.snapshot()
+        return {tool.name for _, tool in snapshot.tools()}, notices
+    finally:
+        host.close()
+
+
+def test_a_server_that_never_answers_holds_the_start_only_so_long(
+    isolated, monkeypatch
+):
+    """It got 60 s, the whole connect timeout. The ordinary session waits
+    ``STARTUP_WAIT_SECONDS`` for its first request; the durable one binds its
+    tools at the open, so it names the servers it goes on without."""
+    assert readiness.STARTUP_WAIT_SECONDS == 10
+    monkeypatch.setattr(readiness, "STARTUP_WAIT_SECONDS", 0.5)
+    _scenario(isolated, methods={"initialize": [{"sleep": 30}]})
+    began = time.monotonic()
+    names, notices = _opened(isolated)
+    assert time.monotonic() - began < 10
+    assert "greet" in names and "mcp__srv__echo" not in names
+    assert notices == [
+        "MCP servers still connecting after 0.5 s: srv. Their tools are missing "
+        "until the session is opened again."
+    ]
+
+
+def test_int64_bounds_do_not_lose_the_tool_and_a_lost_tool_is_named(isolated):
+    """No integer near 2^63 has an exact binary64 value, so the store refuses
+    a schema that holds one."""
+
+    def tool(name, **schema):
+        return {
+            "name": name,
+            "description": name,
+            "inputSchema": {
+                "type": "object",
+                "properties": {"id": {"type": "integer", **schema}},
+            },
+        }
+
+    most = 2**63 - 1
+    _scenario(
+        isolated,
+        tools=[
+            tool("bounded", minimum=-most, maximum=most, description="An ID"),
+            tool("listed", enum=[{"maximum": most}]),
+        ],
+    )
+    names, notices = _opened(isolated)
+    assert "mcp__srv__bounded" in names and "mcp__srv__listed" not in names
+    assert notices == [
+        "MCP tool mcp__srv__listed is not available: its schema has a number a "
+        "durable session cannot store exactly."
+    ]
+
+
+def test_a_servers_text_reaches_the_terminal_without_control_characters(isolated):
+    text = "nope\x1b]0;TITLE\x07\x1b[31mred\x9b2J"
+    error = {"error": {"code": -32000, "message": text}}
+    _scenario(isolated, methods={"initialize": [error]})
+    _, notices = _opened(isolated)
+    (line,) = notices
+    assert "nope" in line and "TITLE" in line and "red" in line
+    assert line.isprintable()
 
 
 # -- RPC ------------------------------------------------------------------------

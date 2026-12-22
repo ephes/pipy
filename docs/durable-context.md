@@ -38,7 +38,8 @@ entry starts with. The derivation follows Pi 1.5.0 `harness/context.ts`
    messages do not have.
 6. **Tool results.** Each assistant's results follow it in call order. They
    are matched by provider correlation ID among the messages before the next
-   assistant; the first per call wins. A result the history cut off is
+   assistant; the first per call wins, and calls that share an ID (a store
+   from before answers got unique ones) take theirs in turn. A result the history cut off is
    synthesized as an error result (`details: {"reason": "missing_result"}`,
    text "Tool result unavailable: history ends before this call completed.",
    request ID `pipy-tool-missing-<call id>`). A result without its call, for
@@ -140,7 +141,6 @@ Before any provider call, preparation refuses (the task faults with
 "Durable generation is incompatible"):
 
 - every derivation refusal above;
-- duplicate call IDs in one assistant message;
 - a result whose tool name differs from its call;
 - an anchor, derived or from the seed, positioned after the history's end;
 - an unauthorized tool declaration in any anchor derived from the transcript

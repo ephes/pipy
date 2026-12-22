@@ -2077,12 +2077,12 @@
     },
     {
       "path": "src/pipy_harness/native/durable/generation.py",
-      "current_sha256": "0a68a4f2c18e2eefc9a13dfc68edf048978e9da14562e902779595b6079c823d",
+      "current_sha256": "0b00c64a344a295d92c778b9c8f9d723d638687d96b9deb09adeb5c2f35db440",
       "disposition": "Existing synthetic unavailable result has explicit mapping details; no change needed.; release1.4 explicit required checkpoint policy declaration, existing details ABI unchanged"
     },
     {
       "path": "src/pipy_harness/native/durable/tool_graph.py",
-      "current_sha256": "b658d5fadaf845aae0976d1a3dd5f534356be6a1495bb152f9f4fe6d9e50ffe2",
+      "current_sha256": "db1adcf690ee3f0bb2bf54398cd53effa6efdd73b6a39c6c4035d43f26e69b66",
       "disposition": "Compare result using its recorded arena version, without changing raw task status/ownership/control validation.; DE43c4 reads the coded details of an aborted round's harness results, details ABI unchanged; DE25e skips unsettled earlier siblings of a concurrent round, details ABI unchanged"
     },
     {

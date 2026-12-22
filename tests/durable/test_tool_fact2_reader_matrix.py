@@ -1,6 +1,7 @@
 """Actual public producer base and pure result-reader semantic mutants."""
 
 import asyncio
+import contextlib
 import copy
 import json
 import logging
@@ -584,7 +585,9 @@ def test_actual_session_reader_migration_on_captured_memory_world(
     )
     session = Session(store)
     value, assistant = actual_fact2["value"], actual_fact2["assistant"]
-    accepted = mutation == "none"
+    accepted = mutation == "none" or (
+        mutation in ENDED and reader in ("tasktx_call", "reconcile")
+    )
 
     async def run():
         async def consume(tx):
@@ -635,10 +638,15 @@ def test_actual_session_reader_migration_on_captured_memory_world(
         session.close()
 
 
-@pytest.mark.parametrize(
-    "mutation", ["failed_without_result", "aborted", "faulted", "orphaned"]
-)
+# How the scheduler ends a task without a result.
+ENDED = ("faulted", "orphaned")
+
+
+@pytest.mark.parametrize("mutation", ["failed_without_result", "aborted", *ENDED])
 def test_generic_terminal_child_has_no_model_result_authority(actual_fact2, mutation):
+    """No reader takes a result from such a call. One the scheduler ended
+    (``ENDED``) no longer holds the round either: later calls go on, and the
+    generation writes its error result when it closes the round."""
     parent, rows, entries = views(actual_fact2, mutation)
     value, assistant = actual_fact2["value"], actual_fact2["assistant"]
     assert (
@@ -659,7 +667,7 @@ def test_generic_terminal_child_has_no_model_result_authority(actual_fact2, muta
     assert (
         inspection_read.terminate_index(parent, value, assistant, rows, entries) is None
     )
-    with pytest.raises(ValueError):
+    with contextlib.nullcontext() if mutation in ENDED else pytest.raises(ValueError):
         resolution_policy._prefix(
             parent, value, assistant, rows, entries, value["slots"][1]["taskId"]
         )

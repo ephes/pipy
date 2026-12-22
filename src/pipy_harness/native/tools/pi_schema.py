@@ -815,7 +815,7 @@ def _try_string(value: object) -> tuple[object] | None:
         return ("true" if value else "false",)
     if _is_finite_number(value):
         assert isinstance(value, (int, float))
-        return (_js_number_string(value),)
+        return (_number_text(value),)
     if value is None:
         return ("null",)
     if isinstance(value, str):
@@ -832,7 +832,7 @@ def _try_number(value: object) -> tuple[object] | None:
         return (0,)
     if not isinstance(value, str):
         return None
-    parsed = 0 if _js_trim(value) == "" else _js_number(value)
+    parsed = 0 if _js_trim(value) == "" else _coerced_number(value)
     if parsed is not None:
         return (parsed,)
     lowercase = value.lower()
@@ -935,11 +935,29 @@ def _coerce_by_types(value: object, types: list[str]) -> object:
     return value
 
 
+def _coerced_number(text: str) -> int | float | None:
+    """:func:`_js_number`, but an integer beyond 2^53 keeps its digits (a
+    deviation from Pi): it is mostly an ID, and a rounded one names another
+    object."""
+    number = _js_number(text)
+    literal = _js_trim(text)
+    if number is not None and re.fullmatch(r"[+-]?[0-9]+", literal):
+        return int(literal)
+    return number
+
+
+def _number_text(value: int | float) -> str:
+    """JavaScript's ``String(value)``, but see :func:`_coerced_number`."""
+    if type(value) is int and abs(value) > _SAFE_INTEGER:
+        return str(value)
+    return _js_number_string(value)
+
+
 def _coerce_to_number(value: object, *, integer: bool) -> object:
     if value is None:
         return 0
     if isinstance(value, str) and _js_trim(value) != "":
-        parsed = _js_number(value)
+        parsed = _coerced_number(value)
         if parsed is not None and (not integer or _is_integer(parsed)):
             return parsed
     if type(value) is bool:
@@ -964,7 +982,7 @@ def _coerce_to_string(value: object) -> object:
         return "true" if value else "false"
     if _js_is_number(value):
         assert isinstance(value, (int, float))
-        return _js_number_string(value)
+        return _number_text(value)
     return value
 
 

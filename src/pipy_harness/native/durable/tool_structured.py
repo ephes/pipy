@@ -24,6 +24,7 @@ The schema check is pi-schema's as ``tools.foreign_schema`` ports it
 from __future__ import annotations
 
 import copy
+import json
 from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
@@ -42,6 +43,7 @@ from pipy_harness.native.tools.pi_schema import (
     pi_tool_arguments,
 )
 
+from .codec import OwnedJson
 from .tool_output_values import bound_text, exceeds_bound
 from .tool_output_window import truncated_tree
 from .tool_progress_values import (
@@ -209,6 +211,50 @@ def output_value(result: Any, limits: Tree | None = None) -> object:
         assert type(only) is dict
         return only["text"] if only["type"] == "text" else only
     return items
+
+
+# The structured content a model-issued call stores, in bytes of JSON.
+# The model never reads it, so more would only repeat a long output in the
+# receipt, the entry and every later request's checkpoint.
+MODEL_STRUCTURED_BYTES = 50 * 1024
+
+
+def without_unstorable(outcome: ToolExecutionOutcome) -> ToolExecutionOutcome:
+    """``outcome`` without structured content the store refuses (an integer
+    with no exact 64-bit float value). The tool succeeded and its text says
+    so: a failure would invite the model to repeat the action. An MCP result
+    loses only its ``structuredContent``; its content blocks stay."""
+    value = outcome.result.structured_content
+    if value is NO_STRUCTURED_CONTENT or _storable(value):
+        return outcome
+    kept: object = NO_STRUCTURED_CONTENT
+    if isinstance(value, Mapping) and "structuredContent" in value:
+        rest = {k: v for k, v in value.items() if k != "structuredContent"}
+        if _storable(rest):
+            kept = rest
+    return replace(outcome, result=replace(outcome.result, structured_content=kept))
+
+
+def _storable(value: object) -> bool:
+    try:
+        OwnedJson(value)
+    except (TypeError, ValueError, RecursionError, OverflowError):
+        return False
+    return True
+
+
+def without_unread(outcome: ToolExecutionOutcome) -> ToolExecutionOutcome:
+    """A model-issued call's ``outcome`` without structured content over
+    ``MODEL_STRUCTURED_BYTES``."""
+    value = outcome.result.structured_content
+    if (
+        value is NO_STRUCTURED_CONTENT
+        or len(json.dumps(value, ensure_ascii=False).encode("utf-8", "surrogatepass"))
+        <= MODEL_STRUCTURED_BYTES
+    ):
+        return outcome
+    result = replace(outcome.result, structured_content=NO_STRUCTURED_CONTENT)
+    return replace(outcome, result=result)
 
 
 def final(

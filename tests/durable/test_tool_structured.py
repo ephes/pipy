@@ -71,6 +71,14 @@ SHAPES = {
     "typed_error": (SCHEMA, NO_STRUCTURED_CONTENT, True, "it broke"),
     "typed_deep": (RECURSIVE, DEEP, False, "typed deep"),
 }
+# What a model-issued call does not store (the model never reads it): an
+# output over 50 KB, and a value with an integer the store cannot hold.
+LONG = {"n": 1, "output": "\u4e2d" * (20 * 1024)}  # three bytes each
+BIG = {"n": 9007199254740993}
+SHAPES |= {
+    "typed_long": (SCHEMA, LONG, False, "typed long"),
+    "typed_big": (SCHEMA, BIG, False, "typed big"),
+}
 
 
 class Shaped:
@@ -104,7 +112,12 @@ class Caller:
             value = result.structured_content
             seen[name] = {
                 "error": result.is_error,
-                "value": "absent" if value is NO_STRUCTURED_CONTENT else value,
+                "value": "absent"
+                if value is NO_STRUCTURED_CONTENT
+                # Too long for the caller's own text.
+                else "whole"
+                if value == LONG
+                else value,
                 "text": result.content,
             }
         return ToolExecutionResult(
@@ -179,6 +192,7 @@ def stored(session, conversation):
         ("typed_missing", False, "returned no structuredOutput"),
         ("typed_error", False, None),
         ("typed_deep", False, "does not match its schema: root: nested too deeply"),
+        ("typed_long", False, None),
     ],
 )
 def test_a_model_issued_call_only_loses_a_value_that_breaks_the_contract(
@@ -203,6 +217,19 @@ def test_a_model_issued_call_only_loses_a_value_that_breaks_the_contract(
         assert text.startswith(f"Tool {name} ") and report in text
 
 
+def test_a_value_the_store_cannot_hold_does_not_fail_the_call(
+    session, tmp_path, monkeypatch
+):
+    """The tool ran and said so: ``invalid_result`` would make the model
+    repeat the action. Only the value is missing."""
+    isolated(monkeypatch, tmp_path)
+    conversation = run(session, tmp_path, "typed_big")
+    ((_, outcome),) = stored(session, conversation)
+    assert outcome.result.structured_content is NO_STRUCTURED_CONTENT
+    (message,) = tool_results(session, conversation)
+    assert message.content.value == "typed big" and message.is_error is False
+
+
 def test_a_nested_call_maps_its_structured_output(session, tmp_path, monkeypatch):
     isolated(monkeypatch, tmp_path)
     reports = []
@@ -218,7 +245,7 @@ def test_a_nested_call_maps_its_structured_output(session, tmp_path, monkeypatch
     assert seen["free_value"]["value"] == "free value"
     assert "(invalid_structured_output)" in seen["free_value"]["text"]
     assert seen["typed"] == {"error": False, "value": {"n": 1}, "text": "typed"}
-    for name in ("typed_wrong", "typed_missing", "typed_deep"):
+    for name in ("typed_wrong", "typed_missing", "typed_deep", "typed_big"):
         assert seen[name]["error"] is True and seen[name]["value"] == "absent"
         assert "(invalid_structured_output)" in seen[name]["text"]
     assert "does not match its schema: n: " in seen["typed_wrong"]["text"]
@@ -227,6 +254,12 @@ def test_a_nested_call_maps_its_structured_output(session, tmp_path, monkeypatch
     assert seen["typed_error"]["error"] is True
     assert seen["typed_error"]["value"] == "absent"
     assert "[error (tool_error)] it broke" in seen["typed_error"]["text"]
+    # A script gets a long value whole.
+    assert seen["typed_long"] == {
+        "error": False,
+        "value": "whole",
+        "text": "typed long",
+    }
     # Nested calls report nothing to the host.
     assert reports == []
 

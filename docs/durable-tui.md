@@ -381,7 +381,9 @@ resumes its unfinished run once and prints it. Ctrl+C while a run or
 `/compact` executes aborts it through the product (`Operation aborted`,
 `Compaction cancelled`);
 a second Ctrl+C while that abort is pending disconnects (exit code 130;
-the next start resumes what was committed). Ctrl+C at the prompt, EOF,
+the next start resumes what was committed). Code of a tool or a hook that
+blocks cannot hold it longer than 2 seconds
+([blocked code](durable-hooks.md#code-that-blocks-or-exits)). Ctrl+C at the prompt, EOF,
 `/quit` and `/exit` end the session with exit code 0.
 
 As the ordinary line mode, it reads no input while a run executes,

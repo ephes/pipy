@@ -377,18 +377,38 @@ def order_tool_results(
         ordered.append(message)
         if type(message) is not AgentAssistantMessage or not message.tool_calls:
             continue
-        results: dict[str, AgentToolResultMessage] = {}
+        results: _Results = {}
         following = index + 1
         while following < len(messages):
             candidate = messages[following]
             if type(candidate) is AgentAssistantMessage:
                 break
             if type(candidate) is AgentToolResultMessage:
-                results.setdefault(candidate.provider_correlation_id, candidate)
+                results.setdefault(candidate.provider_correlation_id, []).append(
+                    candidate
+                )
             following += 1
-        for call in message.tool_calls:
-            found = results.get(call.provider_correlation_id)
-            ordered.append(found if found is not None else missing_result(call))
+        ordered.extend(_results_of(message, results))
+    return ordered
+
+
+# Results by call ID, in the order found.
+_Results = dict[str, list[AgentToolResultMessage]]
+
+
+def _results_of(
+    assistant: AgentAssistantMessage, results: _Results
+) -> list[AgentTranscriptMessage]:
+    """One result per call in call order; calls that share an ID (an old
+    store's, see ``generation.unique_call_ids``) take theirs in turn."""
+    taken: dict[str, int] = {}
+    ordered: list[AgentTranscriptMessage] = []
+    for call in assistant.tool_calls:
+        id = call.provider_correlation_id
+        at = taken.get(id, 0)
+        taken[id] = at + 1
+        found = results.get(id, [])
+        ordered.append(found[at] if at < len(found) else missing_result(call))
     return ordered
 
 
@@ -407,12 +427,18 @@ def _order_rounds(
     """
 
     owner = {result: parent for parent, ids in rounds.items() for result in ids}
-    indexed: dict[int, dict[str, AgentToolResultMessage]] = {}
+    contributed: dict[int, list[AgentToolResultMessage]] = {}
     for message, origin, _ in parts:
         if type(message) is AgentToolResultMessage and origin in owner:
-            indexed.setdefault(owner[origin], {}).setdefault(
-                message.provider_correlation_id, message
-            )
+            contributed.setdefault(origin, []).append(message)
+    # In call order: calls that share an ID take their results in turn.
+    indexed: dict[int, _Results] = {}
+    for parent, ids in rounds.items():
+        for id in ids:
+            for found in contributed.get(id, ()):
+                indexed.setdefault(parent, {}).setdefault(
+                    found.provider_correlation_id, []
+                ).append(found)
     ordered: list[AgentTranscriptMessage] = []
     for index, (message, origin, unedited) in enumerate(parts):
         if type(message) is AgentToolResultMessage:
@@ -428,9 +454,7 @@ def _order_rounds(
             if unedited and origin in rounds
             else window
         )
-        for call in message.tool_calls:
-            found = results.get(call.provider_correlation_id)
-            ordered.append(found if found is not None else missing_result(call))
+        ordered.extend(_results_of(message, results))
     return ordered
 
 
@@ -438,16 +462,16 @@ def _unindexed_window(
     parts: Sequence[tuple[AgentTranscriptMessage, int, bool]],
     start: int,
     owner: Mapping[int, int],
-) -> dict[str, AgentToolResultMessage]:
+) -> _Results:
     """Results before the next assistant that no indexed round owns."""
 
-    results: dict[str, AgentToolResultMessage] = {}
+    results: _Results = {}
     for following in range(start, len(parts)):
         candidate, source, _ = parts[following]
         if type(candidate) is AgentAssistantMessage:
             break
         if type(candidate) is AgentToolResultMessage and source not in owner:
-            results.setdefault(candidate.provider_correlation_id, candidate)
+            results.setdefault(candidate.provider_correlation_id, []).append(candidate)
     return results
 
 

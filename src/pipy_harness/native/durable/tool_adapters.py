@@ -36,11 +36,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from pipy_harness.native.tools.base import ToolDefinition
+from pipy_harness.native.tools.base import (
+    ToolDefinition,
+    materialize_tool_input_schema,
+)
 
+from .codec import OwnedJson
 from .tool_execution import ToolRegistration, _RegistryPort
 from .tool_output_values import OutputLimits
 from .tool_resolution import executable_tool
@@ -71,6 +76,49 @@ def declaration_revision(definition: ToolDefinition) -> str:
         default=_refuse,
     )
     return "sha256:" + hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+_BOUNDS = frozenset(("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"))
+_LITERALS = frozenset(("enum", "const", "default", "examples"))
+
+
+def exact_bounds(schema: Any) -> Any:
+    """``schema`` with integer bounds the store refuses (an ``int64``'s
+    ``maximum`` 9223372036854775807) moved to the nearest 64-bit float
+    value, so the tool is not lost for them; the server still checks its
+    own. Any other such number (an ``enum`` value) would change meaning and
+    stays."""
+    if isinstance(schema, Mapping):
+        return {
+            key: _exact(value)
+            if key in _BOUNDS and type(value) is int
+            else value
+            if key in _LITERALS
+            else exact_bounds(value)
+            for key, value in schema.items()
+        }
+    if isinstance(schema, list | tuple):
+        return [exact_bounds(item) for item in schema]
+    return schema
+
+
+def _exact(value: int) -> int:
+    try:
+        return int(float(value))
+    except OverflowError:
+        return value
+
+
+def storable(definition: ToolDefinition) -> bool:
+    """Whether the store takes the declaration's schemas exactly. No request
+    can offer a tool it does not."""
+    try:
+        for schema in (definition.input_schema, definition.output_schema):
+            if schema is not None:
+                OwnedJson(materialize_tool_input_schema(schema))
+    except (TypeError, ValueError, RecursionError):
+        return False
+    return True
 
 
 def _refuse(value: object) -> Any:
@@ -106,7 +154,12 @@ def _registry_tool(
     if reach is None:
         return None
     callers, deferred = reach
-    definition = port.definition
+    source = port.definition
+    definition = replace(
+        source,
+        input_schema=exact_bounds(source.input_schema),
+        output_schema=exact_bounds(source.output_schema),
+    )
     declared = replace(definition, exposure="direct")
     if reaching:
         # The ordinary routes present the loadout at the binding (DE44zb,
@@ -116,7 +169,7 @@ def _registry_tool(
     registration = ToolRegistration(
         shown,
         implementation,
-        declaration_revision(definition) if revision is None else revision,
+        declaration_revision(source) if revision is None else revision,
         replay,
         output_limits,
     )
