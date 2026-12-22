@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import math
 import os
@@ -118,17 +119,19 @@ OPENAI_CODEX_API_LABEL_ALLOWLIST = frozenset(
 OPENAI_CODEX_RESPONSE_STATUS_ALLOWLIST = frozenset(
     {"cancelled", "completed", "failed", "incomplete"}
 )
-OPENAI_CODEX_TERMINAL_API_LABELS = frozenset(
+OPENAI_CODEX_USAGE_LIMIT_LABELS = frozenset(
     {
-        "authentication_error",
         "billing_hard_limit_reached",
         "insufficient_quota",
-        "invalid_request_error",
-        "permission_error",
         "quota_exceeded",
         "usage_limit_reached",
     }
 )
+OPENAI_CODEX_TERMINAL_API_LABELS = OPENAI_CODEX_USAGE_LIMIT_LABELS | {
+    "authentication_error",
+    "invalid_request_error",
+    "permission_error",
+}
 MAX_RETRY_AFTER_SECONDS = 120.0
 OPENAI_CODEX_NESTED_USAGE_FIELDS: tuple[tuple[str, str], ...] = (
     ("input_tokens_details", "cached_tokens"),
@@ -613,14 +616,13 @@ class UrllibOAuthHTTPClient:
                 f"OpenAI Codex OAuth request failed with HTTP status {exc.code}.",
                 metadata={"http_status": exc.code},
             ) from exc
-        except urllib.error.URLError as exc:
-            reason = (
-                sanitize_text(str(exc.reason))
-                if getattr(exc, "reason", None)
-                else "request failed"
-            )
+        except (OSError, http.client.HTTPException) as exc:
+            # Besides ``URLError``: a timeout or a dropped connection while
+            # the answer is read.
+            reason = sanitize_text(str(getattr(exc, "reason", None) or exc))
             raise OpenAICodexOAuthError(
-                f"OpenAI Codex OAuth request failed: {reason}"
+                f"OpenAI Codex OAuth request failed: {reason or 'request failed'}",
+                metadata={"retryable": transport_exception_retryable(exc) is True},
             ) from exc
 
         body = decode_json_object(
@@ -1561,15 +1563,23 @@ class _PreparedOpenAICodexCompletion:
             self._last_attempt = allowance.attempt
             if self.cancel_token is not None:
                 self.cancel_token.raise_if_cancelled()
+            if allowance.attempt > 1 and isinstance(self.configuration, ProviderResult):
+                # Nothing was prepared: the login could not be refreshed.
+                self.configuration = _prepare_codex_completion(
+                    self.provider, self.request, utc_now()
+                )
             if isinstance(self.configuration, ProviderResult):
                 metadata = dict(self.configuration.metadata or {})
+                retryable = metadata.get("retryable") is True
                 metadata.update(
                     {
                         "attempt": allowance.attempt,
-                        "exhausted": False,
+                        "exhausted": (
+                            retryable and allowance.attempt >= allowance.max_attempts
+                        ),
                         "max_attempts": allowance.max_attempts,
                         "progress": "none",
-                        "retryable": False,
+                        "retryable": retryable,
                         "transport_count": 0,
                     }
                 )
@@ -1691,7 +1701,22 @@ def _codex_api_error_metadata(body: Mapping[str, Any]) -> dict[str, Any]:
         metadata["api_error_type"] = error_type
     if error_code is not None:
         metadata["api_error_code"] = error_code
+    metadata.update(_usage_limit_class(error_type, error_code))
     return metadata
+
+
+def _usage_limit_class(*labels: str | None) -> dict[str, str]:
+    """The class that keeps the managed retry from repeating a request the
+    account's limit refused: its HTTP 429 alone reads as a rate limit."""
+
+    if OPENAI_CODEX_USAGE_LIMIT_LABELS.isdisjoint(labels):
+        return {}
+    from pipy_harness.native.agent.provider_retry import (
+        PROVIDER_ERROR_CLASS,
+        USAGE_LIMIT,
+    )
+
+    return {PROVIDER_ERROR_CLASS: USAGE_LIMIT}
 
 
 def _parse_retry_after_seconds(
@@ -1999,6 +2024,7 @@ def _response_error_event(event: Mapping[str, Any]) -> OpenAICodexResponseParseE
     code = event.get("code") if isinstance(event.get("code"), str) else None
     if code is None and isinstance(nested.get("code"), str):
         code = nested["code"]
+    metadata.update(_usage_limit_class(code))
     message = event.get("message") if isinstance(event.get("message"), str) else None
     if message is None and isinstance(nested.get("message"), str):
         message = nested["message"]
@@ -2020,6 +2046,7 @@ def _response_failed_error(
     safe_code = _safe_codex_api_label(error.get("code"))
     if safe_code is not None:
         metadata["api_error_code"] = safe_code
+    metadata.update(_usage_limit_class(safe_code))
     message = error.get("message")
     text = message if isinstance(message, str) and message else "Codex response failed"
     return OpenAICodexResponseParseError(text, metadata=metadata)

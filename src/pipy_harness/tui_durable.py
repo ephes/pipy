@@ -263,6 +263,7 @@ def _pick(cwd: Path, sessions_root: Path | None) -> SessionCandidate | None:
         native_sessions_root,
     )
     from pipy_harness.native.session_tree_commands import StartupSessionAborted
+    from pipy_harness.native.session_workspace import in_colliding_workspace
 
     bucket = default_native_session_dir(cwd, sessions_root=sessions_root)
     root = native_sessions_root(session_dir=sessions_root)
@@ -270,7 +271,11 @@ def _pick(cwd: Path, sessions_root: Path | None) -> SessionCandidate | None:
         # The project tab reads this workspace's bucket as ``-c`` does; the
         # all tab is the global scan. Discovery tells a missing directory
         # from an unreadable one.
-        here = discover_sessions(bucket)
+        here = [
+            c
+            for c in discover_sessions(bucket)
+            if not in_colliding_workspace(c.cwd, cwd)
+        ]
         everywhere = discover_all_sessions(root, first=bucket)
     except DiscoveryBusy as busy:
         # The refusal ``-c`` gives for the same condition.

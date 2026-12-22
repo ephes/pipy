@@ -467,8 +467,12 @@ held run is reported on stderr; its operator decisions stay
 EOF on stdin waits for the run executing here, as `--mode rpc` drains its
 active turn, at most 120 seconds; then the product session closes (which
 joins the provider or tool call in flight and releases the store) and the
-command exits 0. A run cut by that bound resumes on the next open. Ctrl+C
-closes at once (exit code 130); SIGKILL leaves the store to the next owner.
+command exits 0. Ctrl+C, SIGTERM and SIGHUP close at once (exit codes 130, 143
+and 129), also while EOF waits: the request or tool call in flight is
+cancelled and no other starts. They cancel running `bash` commands and do not
+wait for an extension command. A run cut by the bound or by a signal is not
+marked aborted: like one cut by SIGKILL, it resumes on the next open. Send
+`abort` first to end it for good.
 
 The process test kills the RPC process with a provider call in flight and
 after an unsafe tool's effect, starts a new `pipy durable rpc` on the store

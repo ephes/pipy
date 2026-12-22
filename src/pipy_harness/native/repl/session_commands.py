@@ -48,7 +48,7 @@ from pipy_harness.native.session_tree_commands import (
     entry_preview,
     handle_tree_command,
     list_all_native_sessions,
-    list_native_sessions,
+    list_workspace_sessions,
     rename_native_session,
     resolve_entry_ref,
     sanitize_label_text,
@@ -77,7 +77,8 @@ def run_interactive_session_picker(
         else default_native_session_dir(Path(session_tree.get_header().cwd))
     )
     sessions_root = session_dir.parent
-    project_sessions = list_native_sessions(session_dir)
+    workspace = Path(session_tree.get_header().cwd)
+    project_sessions = list_workspace_sessions(session_dir, workspace)
     all_sessions = list_all_native_sessions(sessions_root)
 
     shown = displayed_session_rows(project_sessions, all_sessions)
@@ -428,7 +429,8 @@ class SessionCommandEffects:
             self._resume_target(argument)
 
     def _list_sessions(self, named_only: bool = False) -> None:
-        sessions = list_native_sessions(self.current_session_dir())
+        workspace = Path(self.ctl.session_tree.get_header().cwd)
+        sessions = list_workspace_sessions(self.current_session_dir(), workspace)
         sessions = (
             [session for session in sessions if session.name]
             if named_only

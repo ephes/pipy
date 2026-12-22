@@ -2111,8 +2111,18 @@ def _cmd_config(args: Any) -> int:
             )
         return 0
     key = _CONFIG_RESOURCE_KEYS[resource_type]
+    # A project array replaces the user-level one, so a user-level change starts
+    # from the user's own entries. A project change starts from the entries in
+    # effect: the project's first array must keep what the user turned off.
+    user_value = manager.raw_scope(SCOPE_GLOBAL).get(key)
     current = (
-        manager.get_extensions_patterns()
+        [
+            entry
+            for entry in (user_value if isinstance(user_value, list) else [])
+            if isinstance(entry, str)
+        ]
+        if scope == SCOPE_GLOBAL
+        else manager.get_extensions_patterns()
         if key == "extensions"
         else (
             manager.get_skills_patterns()
@@ -2422,13 +2432,13 @@ def _run_startup_resume_picker(args: Any) -> Path | None:
     from pipy_harness.native.session_tree_commands import (
         displayed_session_rows,
         list_all_native_sessions,
-        list_native_sessions,
+        list_workspace_sessions,
     )
     from pipy_harness.native.startup_selectors import run_startup_session_picker
 
     project_dir = default_native_session_dir(cwd, sessions_root=sessions_root)
     root = native_sessions_root(session_dir=sessions_root)
-    project_sessions = list_native_sessions(project_dir)
+    project_sessions = list_workspace_sessions(project_dir, cwd)
     all_sessions = list_all_native_sessions(root)
     if not project_sessions and not all_sessions:
         return None

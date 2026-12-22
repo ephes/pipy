@@ -413,7 +413,10 @@ openai-completions) construct from the catalog via `native/provider_construction
   the stored credential and binds a `PerRequestOAuthProvider`. Each
   `complete()` asks the lock-protected `OAuthCredentialCache` for a credential
   valid for five more minutes and rebuilds the adapter with that token and its
-  base URL, regenerating an `authHeader` `Authorization` header. It never reads
+  base URL, regenerating an `authHeader` `Authorization` header. A refresh that
+  gets no answer, a 429 or a server error fails the request as `retryable`; a
+  refused login does not. Preparing or reconstructing a durable checkpoint
+  refreshes nothing. `complete()` never reads
   the `AuthStore`. `get_available()`, the `/model` options and direct
   `/model <ref>` selection filter Copilot rows by the newest known
   `availableModelIds` (reason `not-in-account`). Deviations: the refreshed token is kept in memory, not

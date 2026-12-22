@@ -513,6 +513,8 @@ Recommended root:
 Durable stores (the default since DE44h) share this bucket as
 `<timestamp>_<id>.sqlite`; the ordinary selection lists both kinds
 ([selection](durable-session-selection.md)).
+Two directories can encode to the same bucket name (`foo/bar`, `foo-bar`): a
+session whose recorded directory is the other one counts as another project's.
 
 The native session JSONL is a private product transcript, like Pi's session
 files. It intentionally contains raw user prompts, assistant messages, tool

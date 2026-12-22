@@ -265,7 +265,8 @@ class SessionCollaborators:
         return default_native_session_dir(self.cwd)
 
     def resolve_session_file(self, ref: str) -> tuple[Path, str | None] | None:
-        return resolve_session_target(self.current_session_dir(), ref)
+        workspace = Path(self.ctl.session_tree.get_header().cwd)
+        return resolve_session_target(self.current_session_dir(), ref, workspace)
 
     def session_command_effects(
         self,

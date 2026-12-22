@@ -1594,6 +1594,41 @@ def test_resume_rename_and_delete_with_confirmation(tmp_path: Path) -> None:
     assert all(first_id not in name for name in remaining)
 
 
+def test_typed_resume_leaves_a_colliding_workspaces_sessions_alone(
+    tmp_path: Path,
+) -> None:
+    """``foo/bar`` and ``foo-bar`` share one session directory. The typed
+    commands neither list nor reach the other workspace's sessions."""
+    (tmp_path / "foo-bar").mkdir()
+    cwd = _workspace(tmp_path / "foo-bar")
+    other_cwd = tmp_path / "foo" / "bar" / cwd.name
+    other_cwd.mkdir(parents=True)
+    session_dir = tmp_path / "sessions"
+    active = NativeSessionTree.create(cwd, session_dir=session_dir)
+    other = NativeSessionTree.create(other_cwd.resolve(), session_dir=session_dir)
+    other.append_session_info("theirs")
+    other.append_message(AgentUserMessage(content=ProductContent("seed")))
+    other.close_writer()
+    before = other.path.read_bytes() if other.path is not None else b""
+
+    session = CodingSession(provider=_SeenProvider(), native_session=active)
+    ref = other.session_id
+    commands = [
+        "/resume",
+        "/resume named",
+        f"/resume {ref}",
+        f"/resume rename {ref} mine",
+        f"/resume delete {ref} --yes",
+        "/resume delete 1 --yes",
+        "/exit",
+        "",
+    ]
+    _out, err = _run(session, cwd, "\n".join(commands))
+
+    assert "theirs" not in err and ref[:8] + " " not in err
+    assert other.path is not None and other.path.read_bytes() == before
+
+
 def _resume_fixture(
     tmp_path: Path,
 ) -> tuple[Path, Path, NativeSessionTree, NativeSessionTree]:

@@ -9,6 +9,7 @@ for ``openai``. Nothing touches the network or the real auth store.
 
 from __future__ import annotations
 
+import http.client
 import io
 import json
 import socket
@@ -18,9 +19,10 @@ import urllib.parse
 import urllib.request
 from collections.abc import Iterator, Mapping
 from dataclasses import replace
+from email.message import Message
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 import pytest
 
@@ -334,6 +336,23 @@ def test_manual_callback_without_client_id_is_rejected(
         "OpenAI OAuth registration callback did not contain an issued client ID"
     )
     assert token_server.forms == []
+
+
+@pytest.mark.parametrize(
+    "drop", [ConnectionResetError(), http.client.IncompleteRead(b"")]
+)
+def test_a_refusal_keeps_its_status_when_its_body_is_cut_off(
+    monkeypatch: pytest.MonkeyPatch, drop: Exception
+) -> None:
+    class Body(io.BytesIO):
+        def read(self, _size: int | None = -1) -> bytes:
+            raise drop
+
+    def refuse(*_args: object, **_kwargs: object) -> NoReturn:
+        raise urllib.error.HTTPError("http://login", 503, "", Message(), Body())
+
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    assert _default_transport("POST", "http://login") == (503, "")
 
 
 def _get(url: str) -> tuple[int, str]:

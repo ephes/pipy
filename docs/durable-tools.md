@@ -1416,7 +1416,10 @@ copy closes. Keep both sidecars in place.
 
 A host SIGKILL skips live cleanup. While a descendant holds the guard, a
 writable open reports `store_guard_held`. A normal shell exit can also
-leave a background job running with redirected output. The diagnostic lists
+leave a background job running: the call settles once the shell has exited
+and the output has been silent for 100 ms (Pi `waitForChildProcess`), even
+if the job still holds the output open. Without a redirect the job loses its
+output then. The diagnostic lists
 invocations without a recorded completion first, then up to the five most
 recent completed launches, newest first. It reports the number omitted as
 `and K more`. The 4096-byte limit also applies when incomplete calls alone

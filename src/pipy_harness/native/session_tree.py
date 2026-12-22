@@ -86,6 +86,10 @@ from pipy_harness.native.assistant_blocks_json import (
     tool_result_blocks_from_json,
     tool_result_blocks_to_json,
 )
+from pipy_harness.native.session_workspace import (
+    encode_cwd_dir_name,
+    in_colliding_workspace,
+)
 from pipy_harness.native.session_writer_fence import (
     claim_directory,
     claim_identity,
@@ -104,21 +108,6 @@ _BACKING_FILE_REMOVED = "native session file was removed"
 # ---------------------------------------------------------------------------
 # Storage path helpers
 # ---------------------------------------------------------------------------
-
-
-def encode_cwd_dir_name(cwd: Path) -> str:
-    """Encode ``cwd`` into a safe directory name, matching Pi's shape.
-
-    Pi uses ``--<cwd with separators replaced by '-'>--``. We resolve the path
-    and replace path separators and colons with ``-`` so the encoded name is a
-    single filesystem-safe component.
-    """
-
-    resolved = str(cwd)
-    # Drop a single leading separator, then replace separators / colons.
-    trimmed = resolved.lstrip("/\\")
-    safe = trimmed.replace("/", "-").replace("\\", "-").replace(":", "-")
-    return f"--{safe}--"
 
 
 def default_state_root() -> Path:
@@ -1737,10 +1726,11 @@ class NativeSessionTree:
         state_root: Path | None = None,
         persist: bool = True,
     ) -> NativeSessionTree | None:
+        workspace = cwd.expanduser().resolve()
         directory = session_dir or default_native_session_dir(
-            cwd.expanduser().resolve(), state_root=state_root
+            workspace, state_root=state_root
         )
-        recent = most_recent_session_file(directory)
+        recent = most_recent_session_file(directory, workspace)
         if recent is None:
             return None
         return cls.open(recent, persist=persist)
@@ -2416,16 +2406,29 @@ def build_tree_nodes(entries: Iterable[SessionEntry]) -> list[SessionTreeNode]:
     return roots
 
 
-def most_recent_session_file(session_dir: Path) -> Path | None:
-    directory = Path(session_dir).expanduser()
-    if not directory.is_dir():
-        return None
-    candidates = sorted(
-        (p for p in directory.glob("*.jsonl") if p.is_file()),
-        key=lambda p: p.stat().st_mtime,
-        reverse=True,
+def most_recent_session_file(session_dir: Path, workspace: Path) -> Path | None:
+    """The newest session file of ``workspace`` in its session directory."""
+
+    return next(
+        (
+            path
+            for path in list_session_files(session_dir)
+            if not in_colliding_workspace(_recorded_cwd(path), workspace)
+        ),
+        None,
     )
-    return candidates[0] if candidates else None
+
+
+def _recorded_cwd(path: Path) -> str:
+    """The ``cwd`` of a session file's header; empty when it has none."""
+
+    try:
+        with path.open(encoding="utf-8") as handle:
+            header = json.loads(handle.readline())
+    except (OSError, ValueError):
+        return ""
+    cwd = header.get("cwd") if isinstance(header, dict) else None
+    return cwd if isinstance(cwd, str) else ""
 
 
 def list_session_files(session_dir: Path) -> list[Path]:

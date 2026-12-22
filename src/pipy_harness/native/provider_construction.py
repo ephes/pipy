@@ -1592,16 +1592,19 @@ class PerRequestOAuthProvider:
 
         return self.resolved.transcript.supports_mid_convo_system_messages
 
-    def _fresh_construction(self) -> ResolvedConstruction | str:
+    def _fresh_construction(self) -> ResolvedConstruction | _FailedAuthProvider:
         try:
             fresh = self.credentials.fresh(self.resolved.provider_name, self.credential)
-        except OAuthError:
-            return f"OAuth refresh failed for {self.resolved.provider_name}."
+        except OAuthError as exc:
+            return self._failed(
+                f"OAuth refresh failed for {self.resolved.provider_name}.",
+                retryable=exc.retryable,
+            )
         oauth = _oauth_request_auth(
             self.resolved.provider_name, fresh, None, self.resolved.base_url
         )
         if oauth is None:
-            return f"No OAuth provider for {self.resolved.provider_name}."
+            return self._failed(f"No OAuth provider for {self.resolved.provider_name}.")
         headers = dict(self.resolved.headers)
         if self.auth_header:
             headers["Authorization"] = f"Bearer {oauth.api_key}"
@@ -1612,6 +1615,14 @@ class PerRequestOAuthProvider:
             headers=headers,
         )
 
+    def _failed(self, error: str, *, retryable: bool = False) -> _FailedAuthProvider:
+        return _FailedAuthProvider(
+            provider_name=self.name,
+            model_id=self.model_id,
+            error=error,
+            retryable=retryable,
+        )
+
     def complete(
         self,
         request: ProviderRequest,
@@ -1620,13 +1631,12 @@ class PerRequestOAuthProvider:
         reasoning_sink: StreamChunkSink | None = None,
         cancel_token: CancelToken | None = None,
     ) -> ProviderResult:
-        resolved: ResolvedConstruction | str = self.resolved
+        resolved: ResolvedConstruction | _FailedAuthProvider = self.resolved
         if self.resolved.ok:
             resolved = self._fresh_construction()
-        if isinstance(resolved, str):
-            provider: ProviderPort = _FailedAuthProvider(
-                provider_name=self.name, model_id=self.model_id, error=resolved
-            )
+        provider: ProviderPort
+        if isinstance(resolved, _FailedAuthProvider):
+            provider = resolved
         else:
             provider = build_provider(
                 resolved,
@@ -1657,6 +1667,8 @@ class _FailedAuthProvider:
     model_id: str
     error: str
     supports_tool_calls: bool = True
+    # A login server that could not be reached, not a refused login.
+    retryable: bool = False
 
     @property
     def name(self) -> str:
@@ -1682,6 +1694,7 @@ class _FailedAuthProvider:
             started_at=utc_now(),
             error_type="CatalogAuthError",
             error_message=self.error,
+            metadata={"retryable": True} if self.retryable else None,
         )
 
 

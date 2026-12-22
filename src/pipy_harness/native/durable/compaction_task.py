@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
 from types import MappingProxyType
@@ -50,6 +50,7 @@ from pipy_harness.native.client_identity import (
 )
 from pipy_harness.native.http import JsonHTTPClient
 from pipy_harness.native.models import ProviderRequest
+from pipy_harness.native.oauth_providers import OAuthCredentialCache
 from pipy_harness.native.provider_construction import ConstructionOptions
 
 from .agent_settings import SettingsSource, reported_settings
@@ -359,6 +360,7 @@ class _Compaction:
     identity: ClientIdentity | None
     settings: Any
     queue_modes: QueueModes
+    credentials: OAuthCredentialCache = field(compare=False)
 
     async def _end(
         self,
@@ -498,6 +500,7 @@ class _Compaction:
                 env=self.env,
                 runtime_api_key=self.runtime_api_key,
                 config=self.config,
+                credentials=self.credentials,
                 thinking=self.thinking,
                 options=self.options,
                 pricing=self.pricing,
@@ -574,6 +577,7 @@ class _Compaction:
                 env=self.env,
                 runtime_api_key=self.runtime_api_key,
                 config=self.config,
+                credentials=self.credentials,
                 http_client=self.http_client,
             )
         )
@@ -730,6 +734,7 @@ def define_compaction(
     identity: ClientIdentity | None = None,
     settings: SettingsSource = None,
     queue_modes: QueueModes = DEFAULT_QUEUE_MODES,
+    credentials: OAuthCredentialCache | None = None,
 ) -> Task[Any, Any, Any]:
     """The ``pi.compaction`` definition over the generation's construction.
 
@@ -739,7 +744,7 @@ def define_compaction(
     or a getter) supplies the ``compaction`` policy, read at selection.
     ``queue_modes`` (steering, follow-up) select the users a final boundary
     places when an idle summary drains a non-empty inbox (DE29c); a product
-    passes its own.
+    passes its own. ``credentials`` shares the generation's refreshed login.
     """
     validate_client_identity(identity)
     if spec is None:
@@ -759,6 +764,7 @@ def define_compaction(
         identity,
         reported_settings(settings),
         checked_modes(queue_modes),
+        credentials or OAuthCredentialCache(auth_path=auth_path),
     )
     abort = _safe(driver.abort)
     _DRIVERS[abort] = driver

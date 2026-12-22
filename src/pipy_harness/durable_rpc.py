@@ -163,6 +163,7 @@ from pipy_harness.product_durable import OrdinaryInput
 T = TypeVar("T")
 
 LOOP_THREAD_NAME = "pipy-durable-rpc-loop"
+_BASH_THREAD_NAME = "pipy-durable-rpc-bash"
 UNSUPPORTED = "unsupported"
 # An input while a ``/mcp`` form that changes a server runs (DE44zh review
 # round 2).
@@ -443,11 +444,18 @@ class DurableRpcServer:
         # scheduling that admission is left).
         self._admitting: list[concurrent.futures.Future[None]] = []
         self._answered: set[threading.Thread] = set()
+        # Set when a signal ends the server without waiting for the command
+        # threads: what they queue afterwards is not admitted.
+        self._detached = False
 
     # -- main thread ----------------------------------------------------------
 
     def run(self) -> int:
-        """Serve until EOF; 0 after a clean close, 1 when the store refused."""
+        """Serve until EOF; 0 after a clean close, 1 when the store refused.
+
+        Ctrl+C (130) and SIGTERM or SIGHUP (the ``SystemExit`` of
+        ``exit_signals``) abort the run in flight instead of draining it,
+        also while EOF already drains."""
         owner = _LoopOwner(name=LOOP_THREAD_NAME)
         self._owner = owner
         code = 0
@@ -468,10 +476,17 @@ class DurableRpcServer:
             if live:
                 self._call(self._start_startup_resume)
             self._read_loop()
-        except KeyboardInterrupt:
-            interrupted, code = True, 130
+        except (KeyboardInterrupt, SystemExit) as ended:
+            interrupted, code = True, _ended_code(ended)
         finally:
-            failure = self._shutdown(drain=not interrupted)
+            try:
+                try:
+                    failure = self._shutdown(drain=not interrupted)
+                except (KeyboardInterrupt, SystemExit) as ended:
+                    code = _ended_code(ended)
+                    failure = self._shutdown(drain=False)
+            finally:
+                owner.stop()
         if failure is not None:
             self._diagnostic(failure)
             code = code or 1
@@ -496,23 +511,28 @@ class DurableRpcServer:
         if not drain:
             self._abort_bash()
         # As the ordinary EOF: every accepted ``bash`` records and answers
-        # before the store closes.
+        # before the store closes. EOF also waits for the extension commands
+        # and what they queued; without draining they must not hold the run
+        # in flight, which only the close ends.
         with self._bash_lock:
-            threads = list(self._bash_threads)
+            self._detached = not drain
+            threads = [
+                thread
+                for thread in self._bash_threads
+                if drain or thread.name == _BASH_THREAD_NAME
+            ]
         for thread in threads:
             thread.join()
-        with self._bash_lock:
-            admitting, self._admitting = self._admitting, []
-        # A command's queued inputs are admitted before the store closes.
-        concurrent.futures.wait(admitting)
+        if drain:
+            with self._bash_lock:
+                admitting, self._admitting = self._admitting, []
+            concurrent.futures.wait(admitting)
         try:
             owner.schedule(lambda: self._close(drain=drain)).result()
         except DurableProductError as error:
             failure = error.code
         except Exception:  # noqa: BLE001 - private backend payloads stay private
             failure = "unavailable"
-        finally:
-            owner.stop()
         return failure
 
     def _read_loop(self) -> None:
@@ -770,9 +790,11 @@ class DurableRpcServer:
             # What the command queued runs as the ordinary loop runs it; on
             # the loop, after this thread ends (a transition refuses while
             # a command's thread is alive).
-            assert self._owner is not None
-            admitting = self._owner.schedule(self._admit_held)
             with self._bash_lock:
+                if self._detached:
+                    return  # A signal ended the server; its loop may be gone.
+                assert self._owner is not None
+                admitting = self._owner.schedule(self._admit_held)
                 self._admitting = [f for f in self._admitting if not f.done()]
                 self._admitting.append(admitting)
 
@@ -914,7 +936,7 @@ class DurableRpcServer:
         thread = threading.Thread(
             target=self._run_bash,
             args=(cid, cmd, identity, run),
-            name="pipy-durable-rpc-bash",
+            name=_BASH_THREAD_NAME,
             daemon=True,
         )
         with self._bash_lock:
@@ -1489,6 +1511,12 @@ class DurableRpcServer:
             await product.close()
         if running:
             await asyncio.gather(*running, return_exceptions=True)
+
+
+def _ended_code(ended: KeyboardInterrupt | SystemExit) -> int:
+    if isinstance(ended, KeyboardInterrupt):
+        return 130
+    return ended.code if isinstance(ended.code, int) else 1
 
 
 def last_assistant_text(

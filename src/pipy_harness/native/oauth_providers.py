@@ -24,6 +24,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import html
+import http.client
 import json
 import math
 import os
@@ -80,8 +81,11 @@ def _default_transport(
         with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
             return response.status, response.read().decode("utf-8")
     except urllib.error.HTTPError as exc:
-        return exc.code, exc.read().decode("utf-8", "replace")
-    except (urllib.error.URLError, OSError):
+        try:
+            return exc.code, exc.read().decode("utf-8", "replace")
+        except (OSError, http.client.HTTPException):
+            return exc.code, ""  # The status is known without the body.
+    except (OSError, http.client.HTTPException):
         return 0, ""
 
 
@@ -150,7 +154,7 @@ class AnthropicOAuthProvider:
             data=json.dumps(payload),
         )
         if status != 200:
-            raise OAuthError(f"anthropic token request failed ({status})")
+            raise _request_failed(f"anthropic token request failed ({status})", status)
         response = _json_object(body)
         return {
             "type": "oauth",
@@ -370,7 +374,7 @@ class GitHubCopilotOAuthProvider:
     ) -> object:
         status, body = self._transport(method, url, headers=headers, data=data)
         if not 200 <= status < 300:
-            raise OAuthError(f"copilot request failed ({status})")
+            raise _request_failed(f"copilot request failed ({status})", status)
         try:
             return json.loads(body)
         except ValueError as exc:
@@ -454,7 +458,7 @@ class GitHubCopilotOAuthProvider:
             retry=retry,
         )
         if not 200 <= status < 300:
-            raise OAuthError(f"copilot models request failed ({status})")
+            raise _request_failed(f"copilot models request failed ({status})", status)
         try:
             raw = json.loads(body)
         except ValueError as exc:
@@ -719,7 +723,9 @@ class OpenAICodexOAuthProvider:
             ),
         )
         if status != 200:
-            raise OAuthError(f"openai-codex token request failed ({status})")
+            raise _request_failed(
+                f"openai-codex token request failed ({status})", status
+            )
         response = _json_object(body)
         return {
             "type": "oauth",
@@ -734,7 +740,19 @@ class OpenAICodexOAuthProvider:
 
 
 class OAuthError(Exception):
-    pass
+    """A failed login or refresh; ``retryable`` when no answer decided it."""
+
+    retryable = False
+
+
+def _request_failed(message: str, status: int) -> OAuthError:
+    """The error of a refused request. ``0`` is the transport's status for a
+    network failure; like 429 and a server error it says nothing about the
+    login."""
+
+    error = OAuthError(message)
+    error.retryable = status == 0 or status == 429 or status >= 500
+    return error
 
 
 def generate_pkce() -> tuple[str, str]:
@@ -1049,7 +1067,9 @@ class OpenAIChatGPTOAuthProvider:
         if not 200 <= status < 300:
             # The response body is redacted when it looks secret-bearing.
             detail = sanitize_text(body) or "request failed"
-            raise OAuthError(f"OpenAI OAuth token request failed ({status}): {detail}")
+            raise _request_failed(
+                f"OpenAI OAuth token request failed ({status}): {detail}", status
+            )
         try:
             parsed: object = json.loads(body)
         except ValueError as exc:

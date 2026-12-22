@@ -731,8 +731,8 @@ def test_active_rename_checks_the_displayed_identity(
     # the live tree's identity.
     monkeypatch.setattr(
         session_commands,
-        "list_native_sessions",
-        lambda _d: [live if disagree else other],
+        "list_workspace_sessions",
+        lambda _d, _w: [live if disagree else other],
     )
     monkeypatch.setattr(
         session_commands, "list_all_native_sessions", lambda _r: [other]

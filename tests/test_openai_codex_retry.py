@@ -8,12 +8,14 @@ failures recover before the tool loop sees the exception.
 
 from __future__ import annotations
 
+import base64
 import errno
 import http.client
 import io
 import json
 import threading
 import urllib.error
+import urllib.request
 from collections.abc import Iterator, Mapping, MutableMapping
 from dataclasses import dataclass, field, replace
 from email.message import Message
@@ -31,6 +33,7 @@ from pipy_harness.native.agent import (
     ProductContent,
 )
 from pipy_harness.native.agent.messages import AgentSystemMessage
+from pipy_harness.native.agent.provider_retry import is_managed_retry_eligible
 from pipy_harness.native.agent.system_messages import tool_declaration
 from pipy_harness.native.cancellation import CancelToken, ProviderCancelledError
 from pipy_harness.native.models import ProviderRequest, ProviderSystemMessage
@@ -98,6 +101,12 @@ class _RetryHTTPClient:
         if len(self.calls) <= self.failures:
             return SseResponse(status_code=503, body="")
         return SseResponse(status_code=200, body=self.successful_body)
+
+
+def _account_token(account_id: str) -> str:
+    claims = {"https://api.openai.com/auth": {"chatgpt_account_id": account_id}}
+    payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode()
+    return f"e30.{payload.rstrip('=')}.signature"
 
 
 def _zero_sleep(_seconds: float) -> None:
@@ -408,6 +417,64 @@ def test_prepared_codex_setup_failure_reports_zero_transport_work() -> None:
         "transport_count": 0,
     }
     assert client.calls == 0
+
+
+@pytest.mark.parametrize(
+    "raw_error",
+    [
+        TimeoutError("The read operation timed out"),
+        ConnectionResetError(errno.ECONNRESET, "reset"),
+        http.client.IncompleteRead(b"partial", 20),
+        http.client.RemoteDisconnected("closed"),
+        urllib.error.URLError(ConnectionRefusedError(errno.ECONNREFUSED, "refused")),
+    ],
+    ids=["timeout", "reset", "truncated", "disconnect", "refused"],
+)
+def test_an_unreachable_login_server_is_a_failed_attempt_that_is_retried(
+    monkeypatch: pytest.MonkeyPatch, raw_error: BaseException
+) -> None:
+    """The refresh fails while its answer is read; the next attempt refreshes
+    again and sends the request with the new login."""
+    outcomes: list[BaseException | bytes] = [
+        raw_error,
+        json.dumps(
+            {
+                "access_token": _account_token("acct"),
+                "refresh_token": "next",
+                "expires_in": 3600,
+            }
+        ).encode(),
+    ]
+
+    class TokenResponse(io.BytesIO):
+        def read(self, _size: int | None = -1) -> bytes:
+            outcome = outcomes.pop(0)
+            if isinstance(outcome, BaseException):
+                raise outcome
+            return outcome
+
+    monkeypatch.setattr(
+        urllib.request, "urlopen", lambda *_args, **_kwargs: TokenResponse()
+    )
+    client = _SequenceHTTPClient([_success_response("ok")])
+    provider = OpenAICodexResponsesProvider(
+        model_id="gpt-test",
+        auth_manager=OpenAICodexAuthManager(
+            store=_InMemoryCredentialStore(replace(_credentials(), expires_at=1))
+        ),
+        http_client=client,
+    )
+    prepared = provider.prepare_completion(_request())
+
+    failed = prepared.complete_attempt(ProviderAttemptAllowance(1, 2))
+    assert failed.status is HarnessStatus.FAILED
+    assert failed.error_type == "OpenAICodexOAuthError"
+    assert is_managed_retry_eligible(failed)
+    assert client.calls == 0
+
+    result = prepared.complete_attempt(ProviderAttemptAllowance(2, 2))
+    assert result.status is HarnessStatus.SUCCEEDED
+    assert (result.final_text, client.calls, outcomes) == ("ok", 1, [])
 
 
 def test_codex_stops_after_max_attempts(monkeypatch: pytest.MonkeyPatch):
@@ -1208,6 +1275,9 @@ def test_terminal_quota_429_is_not_retried(api_label: str) -> None:
     assert result.metadata is not None
     assert result.metadata["api_error_code"] == api_label
     assert result.metadata["retryable"] is False
+    # The managed retry above the provider reads the class, not the 429.
+    assert result.metadata["provider_error_class"] == "usage_limit"
+    assert not is_managed_retry_eligible(result)
     assert client.calls == 1
 
 

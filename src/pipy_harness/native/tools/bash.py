@@ -93,6 +93,9 @@ from pipy_harness.native.tools.truncate import (
 _MAX_TIMEOUT_SECONDS = 2_147_483
 _STREAM_THROTTLE_SECONDS = 0.1
 _READ_CHUNK_BYTES = 64 * 1024
+# Pi ``EXIT_STDIO_GRACE_MS``: how long the pipe may stay silent after the shell
+# exited before the command settles although a background job holds it open.
+_EXIT_STDIO_GRACE_SECONDS = 0.1
 # Pi: the output limit of ``structuredContent.output``, which programmatic
 # callers such as codemode scripts receive.
 STRUCTURED_OUTPUT_MAX_BYTES = 1024 * 1024
@@ -379,7 +382,23 @@ def _next_wait(
     return _WaitDecision(min(_STREAM_THROTTLE_SECONDS, remaining))
 
 
+def _shell_exited(proc: subprocess.Popen[bytes]) -> bool:
+    """Whether the shell exited. Where Python has ``os.waitid`` the shell stays
+    unreaped, so its id stays reserved while its group may still be killed.
+    Without it (macOS before Python 3.13) it is reaped here, and what is left
+    of its group is not killed afterwards."""
+
+    if not hasattr(os, "waitid"):
+        return proc.poll() is not None
+    try:
+        found = os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+    except ChildProcessError:
+        return True
+    return found is not None and found.si_pid != 0
+
+
 def _read_output_phase(
+    proc: subprocess.Popen[bytes],
     selector: selectors.BaseSelector,
     fd: int,
     state: _OutputState,
@@ -387,15 +406,34 @@ def _read_output_phase(
     cancel_event: "threading.Event | None",
     deadline: float | None,
 ) -> _StreamOutcome:
+    """Read until the pipe closes, or until the shell exited and the pipe
+    stayed silent for the grace period (Pi ``waitForChildProcess``): a
+    background job that inherited the pipe does not hold the command."""
+
+    idle_since: float | None = None
     while True:
         decision = _next_wait(cancel_event, deadline)
         if decision.interruption is not None:
             return decision.interruption
-        if selector.select(timeout=decision.wait_seconds):
+        if idle_since is None and _shell_exited(proc):
+            idle_since = time.monotonic()
+        wait = decision.wait_seconds
+        if idle_since is not None:
+            grace = idle_since + _EXIT_STDIO_GRACE_SECONDS - time.monotonic()
+            wait = min(wait, max(0.0, grace))
+        if selector.select(timeout=wait):
             data = os.read(fd, _READ_CHUNK_BYTES)
             if not data:
                 return _StreamOutcome(eof=True)
             state.absorb(data)
+            if idle_since is not None:
+                idle_since = time.monotonic()
+        elif (
+            idle_since is not None
+            and time.monotonic() - idle_since >= _EXIT_STDIO_GRACE_SECONDS
+        ):
+            # The command ran to its end, whatever still holds the pipe.
+            return _StreamOutcome(eof=True)
         state.emit(force=False)
 
 
@@ -446,6 +484,7 @@ def _stream_output(
     ``store`` bounds what is kept while the optional live sink receives all
     decoded chunks in order. Timeout and cancellation kill the process group and
     drain bytes already available from the pipe before final decoder flush.
+    A background job that outlives the shell keeps running and loses the pipe.
     ``finish_store``, when given, finishes ``store`` before the last
     emission, so a sink that reads the store sees all of the output.
     Returns ``(timed_out, cancelled)``.
@@ -461,7 +500,12 @@ def _stream_output(
             state = _OutputState(sink=sink, store=store, sanitize=sanitize)
             deadline = None if timeout is None else time.monotonic() + timeout
             outcome = _read_output_phase(
-                selector, fd, state, cancel_event=cancel_event, deadline=deadline
+                proc,
+                selector,
+                fd,
+                state,
+                cancel_event=cancel_event,
+                deadline=deadline,
             )
             if outcome.eof:
                 outcome = _wait_after_stdout_eof(
@@ -475,9 +519,7 @@ def _stream_output(
                 finish_store()
             state.emit(force=True)
     except BaseException:
-        # After the EOF wait the child PID may already have been reused.
-        if proc.returncode is None:
-            _kill_process_group(proc)
+        _kill_process_group(proc)
         raise
     finally:
         proc.wait()
@@ -603,6 +645,8 @@ def _partial_results(
 
 
 def _kill_process_group(proc: subprocess.Popen[bytes]) -> None:
+    if proc.returncode is not None:
+        return  # Reaped: the id may already belong to another process.
     try:
         # Both shell launchers use start_new_session=True. Target only the
         # group created for this command while the child PID is still owned.

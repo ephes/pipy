@@ -1484,6 +1484,39 @@ def test_a_local_prefix_match_beats_a_foreign_exact_one(tmp_path):
     assert (chosen.action, chosen.session_id) == ("open", "prefix-local")
 
 
+@pytest.mark.parametrize("durable", POLICIES, indirect=True)
+@pytest.mark.parametrize("make", [born, legacy], ids=["sqlite", "jsonl"])
+def test_a_workspace_with_the_same_bucket_name_is_another_workspace(
+    tmp_path, durable, make
+):
+    (tmp_path / "foo").mkdir()
+    there = workspace_of(tmp_path, "foo/bar")
+    here = workspace_of(tmp_path, "foo-bar")
+    assert bucket_of(here) == bucket_of(there)
+    if make is born:
+        born(tmp_path, there, "theirs")
+    else:
+        legacy(there, "theirs", 9e9)
+    # Nothing of this workspace yet: -c and non-interactive -r start new.
+    for flag in ("continue_recent", "resume"):
+        assert select(tmp_path, here, durable, **{flag: True}).action == "new"
+    # Its own older session is the latest one.
+    store = born(tmp_path, here, "ours")
+    os.utime(store, (1.0, 1.0))
+    chosen = select(tmp_path, here, durable, continue_recent=True)
+    assert (chosen.action, chosen.session_id) == ("open", "ours")
+    # By name it is a match in another workspace; its id stays taken here.
+    for flags, reason in (
+        ({"session": "theirs"}, "aborted"),
+        ({"session_id": "theirs"}, "exists"),
+    ):
+        with pytest.raises(SessionSelectionRefused) as refused:
+            select(tmp_path, here, durable, **flags)
+        assert refused.value.reason == reason
+    child = select(tmp_path, here, durable, agree, session="theirs")
+    assert (child.action, child.workspace) == ("fork", here)
+
+
 def test_a_local_bucket_alias_keeps_its_sessions_local(tmp_path):
     workspace = workspace_of(tmp_path)
     foreign = legacy(workspace_of(tmp_path, "aaa-first"), "shared-dir", 1.0)

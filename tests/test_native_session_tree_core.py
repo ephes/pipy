@@ -23,8 +23,8 @@ from pipy_harness.native.session_tree import (
     MessageEntry,
     NativeSessionTree,
     default_native_session_dir,
-    encode_cwd_dir_name,
 )
+from pipy_harness.native.session_workspace import encode_cwd_dir_name
 
 
 def _new_tree(tmp_path: Path) -> NativeSessionTree:

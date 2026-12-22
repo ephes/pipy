@@ -2542,7 +2542,9 @@ and the live `scripts/tmux_answer_verify.sh`.
     sources in a `packages` array in user/project `settings.json` (preserving
     object-form `{source, ...}` entries), and `pipy config <enable|disable>
     <skill|prompt|theme|extension> <name>` writes `+pattern`/`-pattern` resource
-    filters (never deleting discovered resources). Local paths must exist;
+    filters (never deleting discovered resources). A user-level change starts
+    from the user's own list; a project change starts from the list in effect,
+    because a project list replaces the user's. Local paths must exist;
     supported git URLs clone into the managed package cache and are refreshed by
     `pipy update --extensions`, `pipy update <source>`, or `pipy update
     --extension <source>`. `git+`/`npm:`/PyPI/credentialed or ambiguous remote

@@ -49,6 +49,7 @@ from .session_tree import (
     native_sessions_root,
     validate_session_id,
 )
+from .session_workspace import in_colliding_workspace
 from .session_writer_fence import WriterFenceUnavailable
 
 Mode = Literal["new", "continue", "resume", "session", "session-id", "fork", "none"]
@@ -376,8 +377,13 @@ class _Context:
             generation=candidate.generation,
         )
 
+    def is_local(self, candidate: SessionCandidate) -> bool:
+        """Whether a session of this bucket is this workspace's own: two
+        paths can share one bucket name (``foo/bar`` and ``foo-bar``)."""
+        return not in_colliding_workspace(candidate.cwd, self.workspace)
+
     def latest(self) -> Selection:
-        found = discover_sessions(self.bucket)
+        found = [c for c in discover_sessions(self.bucket) if self.is_local(c)]
         if not found:
             return self.new(None)
         latest = found[0]
@@ -398,6 +404,10 @@ class _Context:
         if len(rows) > 1:
             raise _ambiguous(sid)
         if rows:
+            if not self.is_local(rows[0]):
+                raise SessionSelectionRefused(
+                    "exists", f"a session of another workspace already uses id {sid!r}"
+                )
             return self.open(rows[0])
         self.require_unrouted(sid)
         return self.new(sid)
@@ -423,13 +433,14 @@ class _Context:
             raise SessionSelectionRefused("not_found", "no session reference given")
         if _looks_like_path(ref):
             return self.by_path(ref), False
-        local = _match(discover_sessions(self.bucket), ref)
+        own = [c for c in discover_sessions(self.bucket) if self.is_local(c)]
+        local = _match(own, ref)
         if local is not None:
             return local, False
         # One global scan decides the rest. It lists this bucket first, so
         # a session that arrived here since is local there too.
         everywhere = discover_all_sessions(self.root, self.bucket)
-        here = _match([c for c in everywhere if c.here], ref)
+        here = _match([c for c in everywhere if c.here and self.is_local(c)], ref)
         if here is not None:
             return here, False
         found = _match(everywhere, ref)

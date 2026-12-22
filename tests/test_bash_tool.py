@@ -10,7 +10,9 @@ also pin the move to genuine shell parity.
 
 from __future__ import annotations
 
+import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -19,6 +21,9 @@ import time
 from pathlib import Path
 from typing import Any
 
+import pytest
+
+import pipy_harness.native.tools.bash as bash_module
 from pipy_harness.native.agent.content import (
     NO_STRUCTURED_CONTENT,
     ToolOutput,
@@ -407,6 +412,68 @@ def test_cancellation_observed_when_stdout_closed_early(tmp_path: Path) -> None:
     assert result.is_error is True
     assert result.output_text == "started\n\n\nCommand aborted"
     assert elapsed < 5
+
+
+def _kill_job(pid_file: Path) -> bool:
+    """End the test's background job; whether it was still running."""
+    try:
+        os.kill(int(pid_file.read_text()), signal.SIGKILL)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+@pytest.mark.parametrize("shortcut", [False, True])
+def test_a_background_job_that_keeps_the_pipe_does_not_hold_the_command(
+    tmp_path: Path, shortcut: bool
+) -> None:
+    command = "sleep 30 & echo $! > job.pid; echo started"
+    start = time.monotonic()
+    if shortcut:
+        local = run_local_command(command, workspace_root=tmp_path)
+        output, failed = local.output, local.exit_code != 0
+    else:
+        result = BashTool().invoke(_request({"command": command}), _ctx(tmp_path))
+        output, failed = result.output_text, result.is_error
+    elapsed = time.monotonic() - start
+
+    assert _kill_job(tmp_path / "job.pid")  # Ending the command left it running.
+    assert (output, failed) == ("started\n", False)
+    assert elapsed < 10
+
+
+def test_each_output_after_the_shell_exited_extends_the_wait(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(bash_module, "_EXIT_STDIO_GRACE_SECONDS", 1.0)
+    command = "(for i in 1 2 3 4; do sleep 0.4; echo $i; done) & echo 0"
+    result = BashTool().invoke(_request({"command": command}), _ctx(tmp_path))
+
+    assert result.is_error is False
+    assert result.output_text == "0\n1\n2\n3\n4\n"
+
+
+@pytest.mark.skipif(
+    not hasattr(os, "waitid"),
+    reason="without os.waitid the exited shell's group is not killed",
+)
+def test_the_timeout_stops_a_background_job_that_keeps_writing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A loaded machine may pause the writer longer than the real grace period.
+    monkeypatch.setattr(bash_module, "_EXIT_STDIO_GRACE_SECONDS", 5.0)
+    command = "(while :; do echo x; sleep 0.01; done) & echo $! > job.pid"
+    start = time.monotonic()
+    result = BashTool().invoke(
+        _request({"command": command, "timeout": 1}), _ctx(tmp_path)
+    )
+    elapsed = time.monotonic() - start
+
+    time.sleep(0.2)  # The kill is asynchronous.
+    assert not _kill_job(tmp_path / "job.pid")
+    assert result.is_error is True
+    assert result.output_text.endswith("Command timed out after 1 seconds")
+    assert elapsed < 10
 
 
 def test_high_volume_output_is_bounded_not_accumulated(tmp_path: Path) -> None:

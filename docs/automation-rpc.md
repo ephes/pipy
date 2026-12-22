@@ -1127,7 +1127,8 @@ that raises, a tool that fails) are reported as before, on stderr.
 - The end of input lets the run in flight and the queued messages finish
   first. SIGTERM and SIGHUP do not: the run and the running direct-bash
   commands are aborted and queued steering and follow-up messages are
-  dropped, as Pi disposes its runtime at once.
+  dropped, as Pi disposes its runtime at once. In a durable session the run is
+  cut instead, and the next open [resumes it](durable-rpc.md#reconnect-eof-and-kills).
 
 ## Commands in a prompt
 

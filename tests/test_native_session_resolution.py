@@ -7,6 +7,7 @@ search, and the typed resolution result the CLI uses to decide open-vs-fork.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -32,7 +33,7 @@ def _make(cwd: Path, sessions_root: Path) -> NativeSessionTree:
 
 
 def _encoded(cwd: Path) -> str:
-    from pipy_harness.native.session_tree import encode_cwd_dir_name
+    from pipy_harness.native.session_workspace import encode_cwd_dir_name
 
     return encode_cwd_dir_name(cwd.expanduser().resolve())
 
@@ -149,6 +150,38 @@ def test_startup_session_id_opens_existing_then_creates(tmp_path: Path) -> None:
     )
     assert created is not None
     assert created.session_id == "fixed-id-123"
+
+
+def test_startup_skips_a_workspace_with_the_same_directory_name(
+    tmp_path: Path,
+) -> None:
+    sessions_root = tmp_path / "root"
+    there = tmp_path / "foo" / "bar"
+    there.mkdir(parents=True)
+    here = tmp_path / "foo-bar"
+    here.mkdir()
+    theirs = _make(there, sessions_root)
+    assert theirs.path is not None
+    assert theirs.path.parent.name == _encoded(here)
+
+    ref = resolve_session_ref(here, theirs.session_id, sessions_root=sessions_root)
+    assert (ref.kind, ref.cwd) == ("global", str(there.resolve()))
+    with pytest.raises(ValueError, match="another workspace"):
+        resolve_startup_session(
+            here,
+            mode="session-id",
+            target=theirs.session_id,
+            sessions_root=sessions_root,
+        )
+    started = resolve_startup_session(
+        here, mode="continue", sessions_root=sessions_root
+    )
+    assert started is not None and started.session_id != theirs.session_id
+    assert started.path is not None
+    started.append_message(AgentUserMessage(content=ProductContent("mine")))
+    os.utime(started.path, (1.0, 1.0))
+    again = resolve_startup_session(here, mode="continue", sessions_root=sessions_root)
+    assert again is not None and again.session_id == started.session_id
 
 
 def test_startup_name_is_applied(tmp_path: Path) -> None:

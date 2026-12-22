@@ -323,6 +323,7 @@ class DurableProviderProfile:
             identity=driver.identity,
             settings=settings,
             queue_modes=queue_modes,
+            credentials=driver.credentials,
         )
 
     def _blocking_images(self, blocked: Callable[[], bool]) -> DurableProviderProfile:

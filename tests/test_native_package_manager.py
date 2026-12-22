@@ -479,6 +479,51 @@ def test_cli_config_local_refuses_untrusted_but_global_write_remains_usable(
     assert json.loads((config / "settings.json").read_text())["skills"] == ["-review"]
 
 
+@pytest.mark.parametrize("kind", ["skill", "prompt", "theme", "extension"])
+def test_cli_config_changes_only_the_named_scopes_entries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    """A user-level change keeps the user's entries and takes none from the
+    project; a project's first own array keeps what the user turned off."""
+    from pipy_harness.cli import main
+
+    config = tmp_path / "cfg"
+    monkeypatch.setenv("PIPY_CONFIG_HOME", str(config))
+    key = f"{kind}s"
+    user_file = config / "settings.json"
+    user_file.parent.mkdir(parents=True)
+    user_file.write_text(json.dumps({key: ["-deploy", "-legacy-*"]}))
+    own, bare = tmp_path / "own", tmp_path / "bare"
+    for workspace, body in ((own, {key: ["-projonly"]}), (bare, {})):
+        (workspace / ".pipy").mkdir(parents=True)
+        (workspace / ".pipy" / "settings.json").write_text(json.dumps(body))
+
+    def config_cli(action: str, workspace: Path, *flags: str) -> None:
+        argv = ["config", action, kind, "review", *flags, "--approve"]
+        assert main([*argv, "--cwd", str(workspace)]) == 0
+
+    def entries(path: Path) -> list[str]:
+        value = json.loads(path.read_text())[key]
+        assert isinstance(value, list)
+        return value
+
+    config_cli("disable", own)
+    assert entries(user_file) == ["-deploy", "-legacy-*", "-review"]
+    config_cli("enable", own)
+    assert entries(user_file) == ["-deploy", "-legacy-*", "+review"]
+    assert entries(own / ".pipy" / "settings.json") == ["-projonly"]
+
+    config_cli("disable", own, "-l")
+    assert entries(own / ".pipy" / "settings.json") == ["-projonly", "-review"]
+    config_cli("disable", bare, "-l")
+    assert entries(bare / ".pipy" / "settings.json") == [
+        "-deploy",
+        "-legacy-*",
+        "-review",
+    ]
+    assert entries(user_file) == ["-deploy", "-legacy-*", "+review"]
+
+
 def test_cli_install_rejects_git_source(tmp_path, monkeypatch) -> None:
     from pipy_harness.cli import main
 

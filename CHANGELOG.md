@@ -3852,6 +3852,22 @@ entries oldest-first, and a version bump shows the new entries at startup.
   exists but cannot be read, for example after a typo. They report the
   position of the error instead; before, a login saved only its own entry and
   lost every other one.
+- `-c`, `-r`, `--session`, `--session-id` and `/resume` no longer take the
+  session of another directory whose path encodes to the same name, such as
+  `foo/bar` and `foo-bar`. It counts as a session of another project.
+- SIGTERM and SIGHUP end the default (durable) RPC mode at once with exit 143
+  or 129. It used to finish the run in flight first, tool calls included. A run
+  cut by a signal resumes on the next open, as after Ctrl+C.
+- A login server that cannot be reached during a token refresh is a failed
+  attempt that is retried. A timeout or a dropped connection used to end the
+  durable run at once, or escape the ordinary Codex provider as a bare
+  exception. A Codex answer that the account's usage limit is reached is no
+  longer retried.
+- `bash` and `!` return once the shell has exited and its output has been
+  silent for 100 ms, as in Pi. A background job that kept the output open
+  (`server &`) used to hold the call until it ended.
+- `pipy config enable|disable` without `-l` keeps the user's own filters. In a
+  project with its own list it used to replace them with the project's.
 - A tool result longer than 65,536 characters completes (DE45g-F6). It used
   to end as `Tool failed (invocation_exception).` on the durable path and as
   an error result in the ordinary loop, with its output lost. A result has

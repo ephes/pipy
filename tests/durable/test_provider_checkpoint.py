@@ -347,6 +347,64 @@ def test_existing_oauth_refresh_authority_reconstructs_rotated_key(
     assert "fake-" not in json.dumps(saved.to_tree())
 
 
+def test_an_unreachable_login_server_fails_the_request_not_the_checkpoint(
+    tmp_path, monkeypatch
+):
+    """Preparing and reconstructing refresh nothing. The request does, its
+    failure is retried, and the next request sends one refreshed login."""
+    from pipy_harness.native import provider_construction
+    from pipy_harness.native.agent.provider_retry import is_managed_retry_eligible
+    from pipy_harness.native.oauth_providers import OAuthCredentialCache, OAuthError
+
+    path = tmp_path / "auth.json"
+    AuthStore(path).set(
+        "openai",
+        {"type": "oauth", "access": "fake-old", "refresh": "fake-r", "expires": 1},
+    )
+
+    class OAuth:
+        refreshes = 0
+
+        def refresh_token(self, value):
+            self.refreshes += 1
+            if self.refreshes == 1:
+                error = OAuthError("unreachable")
+                error.retryable = True
+                raise error
+            return {**value, "access": "fake-new", "expires": 10**15}
+
+        def get_api_key(self, value):
+            return value["access"]
+
+    authority = OAuth()
+    monkeypatch.setattr(
+        provider_construction, "get_oauth_provider", lambda name: authority
+    )
+    cache = OAuthCredentialCache(providers=lambda name: authority, auth_path=path)
+    spec = NativeModelSpec("openai", "gpt-test", "Test", "openai-completions")
+    wire = Wire()
+
+    def attempt():
+        saved = prepare(tmp_path, spec, credentials=cache)
+        provider = reconstruct_provider(
+            saved, spec, auth_path=path, env={}, credentials=cache, http_client=wire
+        )
+        before = authority.refreshes
+        result = provider.complete(request(spec).request)
+        return before, result
+
+    before, failed = attempt()
+    assert before == 0
+    assert is_managed_retry_eligible(failed)
+    assert wire.calls == []
+    for expected in (1, 2):
+        before, result = attempt()
+        assert before == expected
+        assert result.final_text == "done"
+    assert authority.refreshes == 2
+    assert [call[1]["Authorization"] for call in wire.calls] == ["Bearer fake-new"] * 2
+
+
 def test_codex_static_headers_sse_live_auth_overwrites_and_saved_options(tmp_path):
     from test_native_openai_codex_provider import (
         FakeSseHTTPClient,

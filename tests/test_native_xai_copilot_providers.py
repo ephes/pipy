@@ -27,6 +27,7 @@ from pipy_harness.native.agent import (
     AgentUserMessage,
     ProductContent,
 )
+from pipy_harness.native.agent.provider_retry import is_managed_retry_eligible
 from pipy_harness.native.auth_store import AuthStore, env_api_key
 from pipy_harness.native.catalog import build_builtin_catalog
 from pipy_harness.native.catalog_state import ProviderCatalogState
@@ -829,6 +830,33 @@ def test_refresh_failure_fails_the_request_safely(tmp_path: Path) -> None:
     assert http.requests == []
     assert result.error_message == "OAuth refresh failed for github-copilot."
     assert "gh-token" not in json.dumps(result.metadata, default=str)
+
+
+@pytest.mark.parametrize(
+    ("status", "retried"), [(0, True), (429, True), (503, True), (401, False)]
+)
+@pytest.mark.parametrize("failing", ["copilot_internal/v2/token", "/models"])
+def test_a_refresh_is_retried_unless_the_login_was_refused(
+    tmp_path: Path, failing: str, status: int, retried: bool
+) -> None:
+    """Status 0 is the transport's word for an unreachable login server."""
+    store = AuthStore(path=tmp_path / "auth.json")
+    store.set(COPILOT, _copilot_credential(expires=0))
+    state = _catalog_state(tmp_path, store)
+    transport = _refresh_transport(COPILOT_TOKEN)
+    transport.routes[failing] = [(status, "")]
+    state.oauth_credentials = OAuthCredentialCache(
+        providers=lambda _id: GitHubCopilotOAuthProvider(transport=transport)
+    )
+    provider = ModelRuntime(catalog=state).construct(
+        NativeModelSelection(COPILOT, "gpt-5.4"),
+        thinking_level=None,
+        options=ConstructionOptions(),
+    )
+    result = provider.complete(_request(tmp_path))
+    assert result.status is HarnessStatus.FAILED
+    assert result.error_message == "OAuth refresh failed for github-copilot."
+    assert is_managed_retry_eligible(result) is retried
 
 
 # ---- REPL /login and /logout ------------------------------------------------------------

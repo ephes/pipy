@@ -44,6 +44,10 @@ from pipy_harness.native.session_tree import (
     list_session_files,
     native_sessions_root,
 )
+from pipy_harness.native.session_workspace import (
+    encode_cwd_dir_name,
+    in_colliding_workspace,
+)
 from pipy_harness.native.session_writer_fence import (
     LegacyWriterBusy,
     guard_replacement,
@@ -701,8 +705,8 @@ def resolve_session_ref(
             return SessionRefResult(kind="path", arg=ref, path=candidate)
         return SessionRefResult(kind="not_found", arg=ref)
     root = native_sessions_root(state_root=state_root, session_dir=sessions_root)
-    local_dir = root / _encode_cwd(resolved_cwd)
-    local = _match_by_id(list_native_sessions(local_dir), ref)
+    local_dir = root / encode_cwd_dir_name(resolved_cwd)
+    local = _match_by_id(list_workspace_sessions(local_dir, resolved_cwd), ref)
     if local is not None:
         return SessionRefResult(
             kind="local", arg=ref, path=local.path, session_id=local.session_id
@@ -719,16 +723,11 @@ def resolve_session_ref(
     return SessionRefResult(kind="not_found", arg=ref)
 
 
-def _encode_cwd(cwd: Path) -> str:
-    from pipy_harness.native.session_tree import encode_cwd_dir_name
-
-    return encode_cwd_dir_name(cwd)
-
-
 def resolve_session_target(
-    session_dir: Path, ref: str
+    session_dir: Path, ref: str, workspace: Path
 ) -> tuple[Path, str | None] | None:
-    """Resolve a path, id-prefix, or 1-based index to a native session file."""
+    """Resolve a path, or the id-prefix or 1-based index of one of
+    ``workspace``'s sessions, to a native session file."""
 
     ref = ref.strip()
     if not ref:
@@ -736,7 +735,7 @@ def resolve_session_target(
     candidate = Path(ref).expanduser()
     if candidate.is_file():
         return candidate, None
-    sessions = list_native_sessions(session_dir)
+    sessions = list_workspace_sessions(session_dir, workspace)
     # A small in-range number is a 1-based index; otherwise treat the digits as
     # an id prefix (session ids are uuids that can be all digits).
     if ref.isdigit():
@@ -881,6 +880,10 @@ def _resolve_session_id_startup_tree(
         None,
     )
     if existing_entry is not None:
+        if in_colliding_workspace(existing_entry.cwd, resolved_cwd):
+            raise ValueError(
+                f"a session of another workspace already uses id {target!r}"
+            )
         tree = NativeSessionTree.open(existing_entry.path)
         tree.require_identity(target)
         return tree
@@ -1020,6 +1023,19 @@ def list_native_sessions(session_dir: Path) -> list[SessionListEntry]:
         if entry is not None:
             entries.append(entry)
     return entries
+
+
+def list_workspace_sessions(
+    session_dir: Path, workspace: Path
+) -> list[SessionListEntry]:
+    """``list_native_sessions`` without another workspace's sessions, which
+    share the directory when both paths encode to one name."""
+
+    return [
+        entry
+        for entry in list_native_sessions(session_dir)
+        if not in_colliding_workspace(entry.cwd, workspace)
+    ]
 
 
 def list_all_native_sessions(sessions_root: Path) -> list[SessionListEntry]:

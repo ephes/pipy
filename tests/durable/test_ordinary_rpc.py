@@ -19,6 +19,8 @@ import signal
 import subprocess
 import sys
 import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -1094,3 +1096,118 @@ def test_rpc_a_failed_close_diagnostic_does_not_hide_the_transition(
         assert child["success"] and child["data"]["sessionId"] != parent["sessionId"]
     finally:
         assert rpc.close() == 0
+
+
+class SlowProvider(BaseHTTPRequestHandler):
+    """Holds each model request until the test releases it, then asks for a
+    ``write``."""
+
+    requests = 0
+    entered: threading.Event
+    release: threading.Event
+
+    def log_message(self, format, *args):
+        pass
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers["Content-Length"]))
+        type(self).requests += 1
+        self.entered.set()
+        self.release.wait(30)
+        function = {
+            "name": "write",
+            "arguments": json.dumps({"path": "late.txt", "content": "x"}),
+        }
+        call = {"id": "c1", "type": "function", "function": function}
+        choice = {
+            "index": 0,
+            "finish_reason": "tool_calls",
+            "message": {"role": "assistant", "content": None, "tool_calls": [call]},
+        }
+        body = json.dumps({"id": "x", "model": "m", "choices": [choice]}).encode()
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except OSError:
+            pass  # the client is gone
+
+
+@pytest.mark.parametrize(
+    ("sent", "during"),
+    [
+        (signal.SIGTERM, "run"),
+        (signal.SIGTERM, "eof"),
+        (signal.SIGTERM, "command"),
+        (signal.SIGHUP, "run"),
+    ],
+    ids=["term", "term-draining", "term-command", "hup"],
+)
+def test_a_termination_signal_ends_the_run(tmp_path, sent, during):
+    """As the ordinary server: the run in flight is cut, not finished, also
+    while EOF drains it or an extension command runs beside it."""
+    state = {"entered": threading.Event(), "release": threading.Event()}
+    handler = type("Handler", (SlowProvider,), state)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    config = Path(os.environ["PIPY_CONFIG_HOME"])
+    config.mkdir()
+    lab = {
+        "baseUrl": f"http://127.0.0.1:{server.server_port}/v1",
+        "api": "openai-completions",
+        "apiKey": "synthetic",
+        "models": [{"id": "m", "name": "m"}],
+    }
+    (config / "models.json").write_text(json.dumps({"providers": {"lab": lab}}))
+    (config / "extensions").mkdir()
+    (config / "extensions" / "hang.py").write_text(
+        "import pathlib, threading, time\n"
+        "ended = threading.Event()\n"
+        "def hang(ctx, args):\n"
+        f"    pathlib.Path({str(tmp_path / 'hanging')!r}).touch()\n"
+        "    ended.wait(60)\n"
+        "def shut(event, ctx):\n"
+        "    ended.set()\n"
+        "    time.sleep(0.5)  # The command answers while the server ends.\n"
+        "def activate(api):\n"
+        "    api.on('session_shutdown', shut)\n"
+        "    api.register_command('hang', 'Hang', hang)\n"
+    )
+    argv = ["--mode", "rpc", "--native-provider", "lab", "--native-model", "m"]
+    child = subprocess.Popen(
+        [sys.executable, "-m", "pipy_harness.cli", *argv, "--cwd", str(work(tmp_path))],
+        env={**os.environ, ENV: "1"},
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+    try:
+        assert child.stdin is not None and child.stderr is not None
+        child.stdin.write(b'{"id": "1", "type": "prompt", "message": "go"}\n')
+        child.stdin.flush()
+        assert handler.entered.wait(30)
+        if during == "command":
+            child.stdin.write(b'{"id": "2", "type": "prompt", "message": "/hang"}\n')
+            child.stdin.flush()
+            deadline = time.monotonic() + 30
+            while not (tmp_path / "hanging").exists():
+                assert time.monotonic() < deadline
+                time.sleep(0.02)
+        if during == "eof":
+            child.stdin.close()
+            with pytest.raises(subprocess.TimeoutExpired):
+                child.wait(1)  # EOF alone lets the run finish.
+        child.send_signal(sent)
+        assert child.wait(10) == 128 + sent
+        assert child.stderr.read() == b""
+    finally:
+        child.kill()
+        child.wait()
+        child.stderr.close()
+        state["release"].set()
+        server.shutdown()
+        server.server_close()
+    assert handler.requests == 1
+    assert not (work(tmp_path) / "late.txt").exists()

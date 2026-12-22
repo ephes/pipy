@@ -256,7 +256,10 @@ def _resolve(
         else None
     )
     if oauth is not None:
-        oauth = credentials.fresh(spec.provider_name, oauth)
+        # The bound provider refreshes before each request. A refresh here
+        # would end the generation when the login server cannot be reached;
+        # there it is a failed attempt that is retried.
+        oauth = credentials.current(spec.provider_name, oauth)
     resolved = resolve_construction(
         spec,
         store=lookup,

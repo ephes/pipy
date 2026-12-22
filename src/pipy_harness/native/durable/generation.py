@@ -12,7 +12,7 @@ import asyncio
 import math
 import threading
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
 from typing import Any, cast
@@ -71,6 +71,7 @@ from pipy_harness.native.client_identity import (
 )
 from pipy_harness.native.http import JsonHTTPClient
 from pipy_harness.native.models import ProviderRequest, ProviderSystemMessage
+from pipy_harness.native.oauth_providers import OAuthCredentialCache
 from pipy_harness.native.provider import ProviderPort
 from pipy_harness.native.provider_construction import ConstructionOptions
 from pipy_harness.native.providers.mistral_wire import MISTRAL_CONVERSATIONS_API
@@ -746,6 +747,9 @@ class _Generation:
     # at prepare and when a failed attempt is charged; ``None``: the host's.
     thinking_source: Callable[[], str | None] | None = None
     retry_source: Callable[[], bool | None] | None = None
+    # One refreshed login for every request of the product (its compactions
+    # included), as the ordinary catalog keeps one.
+    credentials: OAuthCredentialCache | None = field(default=None, compare=False)
 
     async def _images_blocked(
         self,
@@ -960,6 +964,7 @@ class _Generation:
                 env=self.env,
                 runtime_api_key=self.runtime_api_key,
                 config=self.config,
+                credentials=self.credentials,
                 thinking=self._thinking(),
                 options=self.options,
                 pricing=self.pricing,
@@ -1233,6 +1238,7 @@ class _Generation:
                 env=self.env,
                 runtime_api_key=self.runtime_api_key,
                 config=self.config,
+                credentials=self.credentials,
                 http_client=self.http_client,
             )
         )
@@ -2099,6 +2105,7 @@ def _capture_generation(
         partial_interval_ms=float(partial_interval_ms),
         agent=agent,
         block_images=block_images,
+        credentials=OAuthCredentialCache(auth_path=auth_path),
     )
     return driver
 
