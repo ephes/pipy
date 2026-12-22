@@ -15,6 +15,7 @@ import asyncio
 import json
 import sys
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 import test_legacy_seed as legacy
@@ -539,7 +540,7 @@ class _Feed:
 
 
 class _Product:
-    _agent = None
+    _config = SimpleNamespace(agent=None)
 
     def __init__(self, error=None, child=5, observed=None):
         self.error, self.child, self.observed = error, child, observed
@@ -671,8 +672,6 @@ def test_a_failed_redraw_after_the_fork_turns_read_only(tmp_path, worker):
 def test_outer_session_move_with_failed_redraw_is_read_only(
     tmp_path, worker, monkeypatch, command
 ):
-    from types import SimpleNamespace
-
     from pipy_harness import ordinary_session_transition
 
     source = _Product(observed=RuntimeError("private"))
@@ -703,7 +702,6 @@ def test_outer_session_moves_bind_the_lifetime_tools(
     """Each transition hands the binding's tools to the child builder and
     the replacement's open (DE44i with DE44a2)."""
     from dataclasses import replace
-    from types import SimpleNamespace
 
     from pipy_harness import ordinary_session_transition
 
@@ -732,15 +730,13 @@ def test_outer_session_moves_bind_the_lifetime_tools(
 def test_a_replacements_reports_name_their_extension(tmp_path, worker, monkeypatch):
     """The replacement's report line resolves names in the agent's registry,
     as the one the session was opened with does (DE39f)."""
-    from types import SimpleNamespace
-
     from test_report_lines import _error, _registry
 
     from pipy_harness import ordinary_session_transition
     from pipy_harness.native.durable.reports import Report
 
     source = _Product()
-    source._agent = SimpleNamespace(registry=_registry())
+    source._config = SimpleNamespace(agent=SimpleNamespace(registry=_registry()))
     session, terminal = terminal_session(tmp_path, worker, source, _Feed())
     session._workspace = tmp_path
     session._outer_sessions = True
@@ -758,8 +754,6 @@ def test_a_failed_source_close_keeps_the_replacement(tmp_path, worker, monkeypat
     """The terminal is on the replacement once it is installed: a failed
     close of the source is one notice after the redraw (DE44a2 rebase
     reviews 1 and 2)."""
-    from types import SimpleNamespace
-
     from pipy_harness import ordinary_session_transition
 
     class Failing(_Product):
@@ -798,6 +792,7 @@ RECORDING = r"""
 sys.path.insert(0, sys.argv[2])
 import copy
 from pathlib import Path
+from types import SimpleNamespace
 from generation_support import SPEC, JsonResponse, Wire
 from pipy_harness.sdk import DurableProviderProfile
 root = Path(sys.argv[1])

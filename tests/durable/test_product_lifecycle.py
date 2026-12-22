@@ -9,6 +9,7 @@ from test_product_session import profile
 from test_tool_lifecycle import independent_opener
 
 from pipy_harness import durable_product_api as product_api
+from pipy_harness import durable_product_store
 from pipy_harness.native.durable import sqlite
 from pipy_harness.native.durable.inspection_values import InspectionError
 from pipy_harness.native.durable.memory import MemoryStorage
@@ -36,7 +37,7 @@ def test_cancelled_acquisition_keeps_real_lease_until_owned_work_exits(
 ):
     path = tmp_path / "product.sqlite"
     entered, release, closed = (threading.Event() for _ in range(3))
-    original = product_api.open_sqlite_storage
+    original = durable_product_store.open_sqlite_storage
 
     def opening(*args, **kwargs):
         backend = original(*args, **kwargs)
@@ -57,7 +58,7 @@ def test_cancelled_acquisition_keeps_real_lease_until_owned_work_exits(
             entered.set()
             assert release.wait(15)
 
-    monkeypatch.setattr(product_api, "open_sqlite_storage", opening)
+    monkeypatch.setattr(durable_product_store, "open_sqlite_storage", opening)
     if cut == "header_commit":
         monkeypatch.setattr(sqlite, "_before_commit", header_cut)
 
@@ -371,7 +372,7 @@ def test_cancelled_acquisition_wrappers_reaped_loop_closed_real_opener_still_own
     path = tmp_path / "product.sqlite"
     entered, release, exited = (threading.Event() for _ in range(3))
     workers = []
-    actual = product_api.open_sqlite_storage
+    actual = durable_product_store.open_sqlite_storage
 
     def held(*args, **kwargs):
         backend = actual(*args, **kwargs)
@@ -387,7 +388,7 @@ def test_cancelled_acquisition_wrappers_reaped_loop_closed_real_opener_still_own
         assert release.wait(15)
         return backend
 
-    monkeypatch.setattr(product_api, "open_sqlite_storage", held)
+    monkeypatch.setattr(durable_product_store, "open_sqlite_storage", held)
     loop = asyncio.new_event_loop()
 
     async def acquire_then_cancel():

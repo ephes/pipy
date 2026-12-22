@@ -892,7 +892,7 @@ def create_session_store(
     and inherited stops, DE44a2); ``agent`` adds the ordinary route's
     extension and MCP tools to the bound catalog (DE44l).
     """
-    from pipy_harness.durable_product_api import create_bound_store
+    from pipy_harness.durable_product_store import create_bound_store
 
     from .durable.ownership import SIDECARS
     from .durable.tool_stops import write_ordinary

@@ -16,6 +16,7 @@ from task_migration_support import ObservedStorage
 from test_product_session import profile
 
 from pipy_harness import durable_product_api as api
+from pipy_harness import durable_product_store
 from pipy_harness.native.durable.inspection_read import entries, tasks
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.sdk import DurableProductError
@@ -25,7 +26,7 @@ from pipy_harness.sdk import DurableProductError
 def stores(monkeypatch, request):
     """Replace only storage creation. Each reopen gets a fresh Session and owner."""
     handles = {}
-    open_sqlite = api.open_sqlite_storage
+    open_sqlite = durable_product_store.open_sqlite_storage
 
     def open_store(path, *, mode, **kwargs):
         if request.param == "sqlite":
@@ -39,7 +40,7 @@ def stores(monkeypatch, request):
         handles[path] = ObservedStorage(inner)
         return handles[path]
 
-    monkeypatch.setattr(api, "open_sqlite_storage", open_store)
+    monkeypatch.setattr(durable_product_store, "open_sqlite_storage", open_store)
     return handles
 
 

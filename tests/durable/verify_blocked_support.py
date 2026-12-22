@@ -18,7 +18,7 @@ from test_historical_evidence_matrix import install_control
 from test_product_session import profile, tools
 from tool_support import CountedWire, Keyed, reporting_infrastructure_failure
 
-from pipy_harness import durable_product_api as api
+from pipy_harness import durable_product_store
 from pipy_harness.native.agent.tools import ToolExecutionOutcome, ToolExecutor
 from pipy_harness.native.durable.documents import resolve
 from pipy_harness.native.durable.historical_evidence import VERIFICATION
@@ -41,7 +41,7 @@ NONCE = "e" * 32
 
 def install_backend(monkeypatch, backend):
     handles = {}
-    open_sqlite = api.open_sqlite_storage
+    open_sqlite = durable_product_store.open_sqlite_storage
 
     def open_store(path, *, mode, **kwargs):
         if backend == "sqlite":
@@ -55,7 +55,7 @@ def install_backend(monkeypatch, backend):
         handles[path] = ObservedStorage(inner)
         return handles[path]
 
-    monkeypatch.setattr(api, "open_sqlite_storage", open_store)
+    monkeypatch.setattr(durable_product_store, "open_sqlite_storage", open_store)
     handles["backend"] = backend
     return handles
 
@@ -264,7 +264,7 @@ def tool_messages(root):
 def stored_marker(path):
     """The header's verification marker, read cold from a SQLite file."""
     session = Session(
-        api.open_sqlite_storage(
+        durable_product_store.open_sqlite_storage(
             str(path), mode="open", schema_policy="validate_current"
         )
     )

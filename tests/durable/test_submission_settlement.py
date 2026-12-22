@@ -104,7 +104,7 @@ def test_model_error_ends_the_run_and_new_input_progresses(tmp_path, stores):  #
 
 
 async def fail_with_queue(p, wire, policy):
-    p._after_failed_run = policy
+    p._config.after_failed_run = policy
     first = await p.submit("first")
 
     async def enqueue():
@@ -195,7 +195,7 @@ def test_cut_either_side_of_the_failure_commit(tmp_path, stores, cut):  # noqa: 
         wire = Failing()
         path = tmp_path / "session.sqlite"
         p = await create(path, wire)
-        p._after_failed_run = "continue"
+        p._config.after_failed_run = "continue"
         first = await p.submit("first")
         storage = stores[str(path)]
         fired = []
@@ -242,7 +242,7 @@ def test_cut_either_side_of_the_failure_commit(tmp_path, stores, cut):  # noqa: 
         async with await api.open_durable_product_session(
             path, workspace=tmp_path, profile=profile(tmp_path, replay), tools={}
         ) as reopened:
-            reopened._after_failed_run = "continue"
+            reopened._config.after_failed_run = "continue"
             result = await reopened.resume()
             seen = await state(reopened)
         assert result.inspection.outcome == "completed"
@@ -364,7 +364,7 @@ def test_restart_limit_ends_the_run_and_withdraws_queued_inputs(tmp_path):
         async with await api.open_durable_product_session(
             path, workspace=tmp_path, profile=profile(tmp_path, wire), tools={}
         ) as p:
-            p._after_failed_run = "withdraw"
+            p._config.after_failed_run = "withdraw"
             result = await p.resume()
             seen = await state(p)
             reason = await p._run_unanswered(result.task_id)
@@ -423,7 +423,7 @@ def test_interrupted_ending_continues_with_queued_input(tmp_path, stores):  # no
         async with await api.open_durable_product_session(
             path, workspace=tmp_path, profile=no_retry(replay), tools={}
         ) as p:
-            p._after_failed_run = "continue"
+            p._config.after_failed_run = "continue"
             result = await p.resume()
             seen = await state(p)
         text = "The host stopped while the model was answering, on attempt 1"
@@ -678,7 +678,7 @@ def test_later_deferred_boundary_drops_an_earlier_failure(tmp_path, monkeypatch)
     async def exercise():
         wire = Failing()
         async with await create(tmp_path / "session.sqlite", wire) as p:
-            p._after_failed_run = "continue"
+            p._config.after_failed_run = "continue"
             first = await p.submit("first")
             with monkeypatch.context() as patch:
                 patch.setattr(

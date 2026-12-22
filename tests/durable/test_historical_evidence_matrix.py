@@ -571,7 +571,7 @@ def test_an_unvalidated_decision_audit_refuses(tmp_path):
 )
 def test_classifier_refuses_a_claimed_slot_and_unbound_progress(tmp_path, broken):
     """Pure classification over captured facts with one contradiction added."""
-    from pipy_harness.durable_product_api import _paths
+    from pipy_harness.durable_product_store import store_paths
     from pipy_harness.native.durable.adjudication_policy import capture
     from pipy_harness.native.durable.historical_evidence import classify
     from pipy_harness.native.durable.product_binding import header
@@ -596,7 +596,7 @@ def test_classifier_refuses_a_claimed_slot_and_unbound_progress(tmp_path, broken
             ).task_id
 
     task_id = asyncio.run(asyncio.wait_for(scenario(), 20))
-    path, workspace = _paths(tmp_path / "product.sqlite", tmp_path)
+    path, workspace = store_paths(tmp_path / "product.sqlite", tmp_path)
     before = graph(tmp_path)
     session = Session(open_sqlite_storage(str(path), mode="open"))
     try:

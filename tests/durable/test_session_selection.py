@@ -433,7 +433,7 @@ def test_an_open_checks_the_selected_identity_under_the_lease(tmp_path):
     for suffix in ("", "-wal", "-shm", ".lock", "-wal-shm", "-active"):
         Path(f"{store}{suffix}").unlink(missing_ok=True)
 
-    from pipy_harness.durable_product_api import create_bound_store
+    from pipy_harness.durable_product_store import create_bound_store
 
     create_bound_store(
         store,

@@ -694,15 +694,18 @@ def test_a_compaction_refuses_to_drain_kept_inputs_past_a_change(kept, pending):
 
     steps: list[str] = []
 
-    class Session:
-        def _catalog_pending(self) -> bool:
+    class Configuration:
+        def catalog_pending(self) -> bool:
             return pending
+
+        async def take_catalog(self):
+            steps.append("taken")
+
+    class Session:
+        _config = Configuration()
 
         async def queued(self):
             return ((1, "followUp", "kept"),) if kept else ()
-
-        async def _take_catalog(self):
-            steps.append("taken")
 
         async def _admit_compaction(self, instructions, *, busy):
             steps.append("admitted")

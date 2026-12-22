@@ -619,7 +619,7 @@ def test_record_shell_is_busy_during_a_resume_and_a_live_compaction(tmp_path):
             await asyncio.to_thread(
                 admit,
                 p._session,
-                p._profile._compaction_definition(SETTINGS),
+                p._config.profile._compaction_definition(SETTINGS),
                 p._conversation_id,
             )
             with pytest.raises(sdk.DurableProductError, match="busy"):
@@ -685,14 +685,14 @@ def test_record_shell_is_busy_while_a_compaction_rebinds(tmp_path):
         async with await create(path, both()) as p:
             await turns(p, "1", "2", "3")
             entered, release = asyncio.Event(), asyncio.Event()
-            original = p._rebind_before_compaction
+            original = p._config.rebind_before_compaction
 
             async def paused():
                 entered.set()
                 await release.wait()
                 await original()
 
-            p._rebind_before_compaction = paused
+            p._config.rebind_before_compaction = paused
             compacting = asyncio.create_task(p.compact())
             try:
                 await asyncio.wait_for(entered.wait(), 10)

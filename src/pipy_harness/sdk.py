@@ -25,12 +25,12 @@ __lazy_modules__ = (
 )
 
 from pipy_harness.durable_product_api import (
-    DurableHostTransaction,
     DurableProductSession,
     DurableSubmission,
     create_durable_product_session,
     open_durable_product_session,
 )
+from pipy_harness.durable_product_host import DurableHostTransaction
 from pipy_harness.durable_sync_api import (
     DurableSyncSession,
     create_durable_sync_session,

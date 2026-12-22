@@ -91,9 +91,9 @@ if TYPE_CHECKING:
 from pipy_harness.durable_host_agent import HostAgent
 from pipy_harness.durable_product_api import (
     create_reporting_product_session,
-    open_refusal,
     open_reporting_product_session,
 )
+from pipy_harness.durable_product_store import open_refusal
 from pipy_harness.durable_sync_api import _LoopOwner
 from pipy_harness.durable_tui_builtins import Builtins
 from pipy_harness.durable_tui_input import watch_busy_input
@@ -686,7 +686,7 @@ class DurableTerminalSession:
         source = self._product
         assert source is not None and self._feed is not None
         await _settle_view(self._feed)
-        agent = source._agent
+        agent = source._config.agent
         new, result = await prepare_transition(
             source,
             operation,

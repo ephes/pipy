@@ -47,7 +47,7 @@ from pipy_harness.native.ui.components.custom_editor import (
 from pipy_harness.sdk import DurableProductError, DurableProductSession
 
 if TYPE_CHECKING:
-    from pipy_harness.durable_product_api import ModelSwitch
+    from pipy_harness.durable_product_store import ModelSwitch
     from pipy_harness.durable_tui import DurableTerminalSession
     from pipy_harness.native.catalog import NativeModelSpec
     from pipy_harness.native.session_selection import Selection
@@ -356,7 +356,7 @@ class Configuration:
         product = self._session._product
         if product is not None:
             configured = await product.configuration()
-            profile = product._profile
+            profile = product._config.profile
             return configured.thinking, (
                 None if profile is None else profile._driver.spec
             )

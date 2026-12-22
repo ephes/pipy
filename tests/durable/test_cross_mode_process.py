@@ -111,11 +111,11 @@ TUI = PRELUDE + FIXTURE + LAUNCH
 RPC = (
     FIXTURE
     + r"""
-from pipy_harness import durable_cli, durable_product_api
+from pipy_harness import durable_cli, durable_product_store
 from pipy_harness.durable_rpc import run_durable_rpc
 from pipy_harness.native.automation.durable_args import parse_args
 durable_cli.build_profile = lambda _: profile
-durable_product_api.builtin_registrations = lambda: registry
+durable_product_store.builtin_registrations = lambda: registry
 class Tee:
     # Each RPC output line as a child event.
     def __init__(self): self.pending = b''

@@ -57,7 +57,7 @@ async def prepared(path: Path, setup: str) -> dict[str, Any]:
         if setup == "busy":
             busy = await p.submit("busy")
             return {"cid": p._conversation_id, "busy": busy.submission_id}
-        p._after_failed_run = "keep"
+        p._config.after_failed_run = "keep"
         await p.submit_continue()
         follow = await queue(p, "followUp", "follow-up")
         note = await queue(p, "write", {"kind": "note", "model": [user("w1")]})

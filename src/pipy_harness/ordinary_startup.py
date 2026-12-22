@@ -29,11 +29,10 @@ from typing import TYPE_CHECKING, Any
 
 from pipy_harness.durable_product_api import (
     DurableProductSession,
-    ModelSwitch,
-    ToolCatalogNotBound,
     create_memory_product_session,
     open_reporting_product_session,
 )
+from pipy_harness.durable_product_store import ModelSwitch, ToolCatalogNotBound
 from pipy_harness.native.automation.durable_args import DurableCLIError
 from pipy_harness.native.durable.generation_backoff import GenerationRetry
 from pipy_harness.native.durable.product_values import DurableProviderProfile

@@ -321,7 +321,7 @@ class Transfer:
         product = session._product
         # The start over the session's current model (a ``/model`` switch
         # included), as the ordinary reload composes over the live one.
-        reloaded = reload(None if product is None else product._profile)
+        reloaded = reload(None if product is None else product._config.profile)
         for line in reloaded.lines:
             self._notice(line)
         start = reloaded.start
@@ -366,7 +366,7 @@ async def native_tree(
     else the committed projection ``snapshot`` with the imported branch;
     with the system prompt the store's next run sends (a start pending on
     an unseeded import included)."""
-    from pipy_harness.durable_product_api import _unseeded
+    from pipy_harness.durable_product_store import unseeded
     from pipy_harness.durable_rpc_tree import imported_ids
     from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
     from pipy_harness.native.durable.canonical_codec import decode_canonical
@@ -378,7 +378,7 @@ async def native_tree(
         value = product._header()
         ids = imported_ids(storage, value, product._conversation_id, len(imported))
         # A start waits for the seed only while the import is unseeded.
-        pending = product._seeding_start if _unseeded(value) else None
+        pending = product._config.seeding_start if unseeded(value) else None
         template = decode_canonical(value["template"])
         assert isinstance(template, AgentProviderRequestSnapshot)
         prompt = (

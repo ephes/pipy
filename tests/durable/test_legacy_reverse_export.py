@@ -596,7 +596,7 @@ def test_unanswered_open_call_tail_is_refused(tmp_path):
 def test_host_document_refuses(tmp_path):
     """A host commit's ``host.<name>`` document (DE43e) has no native form;
     rollback refuses rather than leave it behind in a store nothing opens."""
-    from pipy_harness.durable_product_api import _host_document
+    from pipy_harness.durable_product_host import _host_document
     from pipy_harness.native.durable.product_binding import header
     from pipy_harness.native.durable.sqlite import open_sqlite_storage
     from pipy_harness.native.legacy_export import HOST_STATE

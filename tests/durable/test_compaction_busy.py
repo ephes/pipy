@@ -395,7 +395,7 @@ def test_an_idle_summary_places_items_a_failed_run_kept_and_starts_their_run(
     async def exercise() -> None:
         wire = Script()
         async with await product.open(wire) as p:
-            p._after_failed_run = "keep"
+            p._config.after_failed_run = "keep"
             await product.turns("1", "2", "3")
             # A continue with nothing to answer fails; what was queued while
             # it waited stays queued (keep).
@@ -452,7 +452,7 @@ def test_submit_queues_on_the_run_an_idle_compaction_drives(
     async def exercise() -> None:
         wire = Script()
         async with await product.open(wire) as p:
-            p._after_failed_run = "keep"
+            p._config.after_failed_run = "keep"
             await product.turns("1", "2", "3")
             await p.submit_continue()
             follow = await queue(p, "followUp", "follow-up")
@@ -908,7 +908,7 @@ def test_a_compaction_joining_a_drive_owns_the_runs_its_summary_starts(
     async def exercise() -> None:
         wire = Script()
         async with await product.open(wire) as p:
-            p._after_failed_run = "keep"
+            p._config.after_failed_run = "keep"
             await product.turns("1", "2", "3")
             await p.submit_continue()
             await p.follow_up("kept")
@@ -992,7 +992,7 @@ def test_a_drive_executes_a_run_a_late_summary_starts_before_its_pause(
     async def exercise() -> None:
         wire = Script()
         async with await product.open(wire) as p:
-            p._after_failed_run = "keep"
+            p._config.after_failed_run = "keep"
             await product.turns("1", "2", "3")
             await p.submit_continue()
             await p.follow_up("kept")
@@ -1084,7 +1084,7 @@ def test_a_resume_executes_a_run_a_late_summary_starts_before_its_pause(
     async def exercise() -> None:
         wire = Script()
         async with await product.open(wire) as p:
-            p._after_failed_run = "keep"
+            p._config.after_failed_run = "keep"
             await product.turns("1", "2", "3")
             await p.submit_continue()
             await p.follow_up("kept")
@@ -1133,7 +1133,7 @@ def test_a_resume_returns_the_newest_run_a_late_summary_started(
     async def exercise() -> None:
         wire = Script()
         async with await product.open(wire) as p:
-            p._after_failed_run = "keep"
+            p._config.after_failed_run = "keep"
             await product.turns("1", "2", "3")
             await p.submit_continue()
             await p.follow_up("kept")
@@ -1205,7 +1205,7 @@ def test_a_drive_following_a_late_run_leaves_a_later_compaction_to_its_call(
     async def exercise() -> None:
         wire = Script()
         async with await product.open(wire) as p:
-            p._after_failed_run = "keep"
+            p._config.after_failed_run = "keep"
             await product.turns("1", "2", "3")
             await p.submit_continue()
             await p.follow_up("kept")

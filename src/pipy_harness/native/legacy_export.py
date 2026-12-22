@@ -32,7 +32,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
-from pipy_harness.durable_product_api import HOST_PREFIX
+from pipy_harness.durable_product_host import HOST_PREFIX
 from pipy_harness.native.agent.content import NO_STRUCTURED_CONTENT
 from pipy_harness.native.agent.messages import (
     AgentAssistantMessage,

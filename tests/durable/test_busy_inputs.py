@@ -420,7 +420,7 @@ def test_idle_steer_policy_does_not_jump_kept_follow_ups(tmp_path):
     async def run():
         wire = Failing()
         async with await create(tmp_path / "product.sqlite", wire) as product:
-            product._after_failed_run = "keep"
+            product._config.after_failed_run = "keep"
             await product.submit("first")
 
             async def enqueue():

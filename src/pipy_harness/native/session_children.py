@@ -222,7 +222,7 @@ def read_branch(
     startup ``--fork``): as the ordinary routes open the parent without
     extension or MCP tools, with the history agent when its history
     carries system messages."""
-    from pipy_harness.durable_product_api import _system_rows
+    from pipy_harness.durable_product_store import system_rows
 
     from .durable.catalog_rebinding import earlier_declarations
 
@@ -233,7 +233,7 @@ def read_branch(
     ):
         raise DurableProductError("busy")
     records = _visible(storage, cid, at)
-    history_agent = _system_rows(storage, value)
+    history_agent = system_rows(storage, value)
     if agent is None:
         agent = history_agent
     if "legacy_import" in value and value.get("legacy_seed") is None:

@@ -5,10 +5,10 @@ on the Session line. ``classify_memory`` copies its current records into a
 fresh ``MemoryStorage`` first. Neither path writes to the original store.
 """
 
-from pipy_harness.durable_product_api import (
-    _paths,
-    _tool_definition,
-    _tool_tree,
+from pipy_harness.durable_product_store import (
+    store_paths,
+    tool_definition,
+    tool_tree,
 )
 from pipy_harness.native.durable.adjudication_policy import capture
 from pipy_harness.native.durable.historical_evidence import classify
@@ -26,14 +26,12 @@ from pipy_harness.native.durable.tool_execution import (
 
 
 def _classify_on(session, path, workspace, task_id, registry):
-    path, workspace = _paths(path, workspace)
+    path, workspace = store_paths(path, workspace)
     # ``registry=None`` classifies under the header's own saved catalog.
     current = (
         None
         if registry is None
-        else _tool_tree(
-            _captured_tool_definition(_tool_definition(registry, workspace))
-        )
+        else tool_tree(_captured_tool_definition(tool_definition(registry, workspace)))
     )
 
     def read():

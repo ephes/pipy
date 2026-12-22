@@ -49,6 +49,7 @@ from task_migration_support import ObservedStorage
 from test_product_session import profile
 
 from pipy_harness import durable_product_api as api
+from pipy_harness import durable_product_store
 from pipy_harness.native.durable import inbox
 from pipy_harness.native.durable.inspection_read import entries, peek_document, tasks
 from pipy_harness.native.durable.jsonl import open_jsonl_storage
@@ -111,7 +112,7 @@ def use_backend(backend: str) -> dict[str, ObservedStorage]:
         handles[path] = ObservedStorage(inner)
         return handles[path]
 
-    setattr(api, "open_sqlite_storage", open_store)  # noqa: B010 - the store seam
+    setattr(durable_product_store, "open_sqlite_storage", open_store)  # noqa: B010 - the store seam
     return handles
 
 

@@ -441,7 +441,7 @@ def test_settings_are_adopted_before_their_commit_releases_the_line(tmp_path):
 
             def stored(publication):
                 if _changed(publication, SETTINGS.kind):
-                    seen.append(product._configured.get("autoRetry"))
+                    seen.append(product._config.stored.get("autoRetry"))
 
             product._session._follow_commits(stored)
             await product.configure(auto_retry=False)
@@ -527,7 +527,7 @@ def test_a_refused_model_change_leaves_the_bound_profile(tmp_path):
             # The second change passed its own idle check before the first
             # committed; under the control it finds the run live.
             with pytest.raises(DurableProductError, match="busy"):
-                await product._owned(lambda: product._rebind_model(low, {}))
+                await product._owned(lambda: product._config._rebind_model(low, {}))
             configured = await product.configuration()
             assert (configured.model, configured.thinking) == ("gpt-other", "high")
             await product.resume()
@@ -550,7 +550,7 @@ def test_a_queued_change_to_the_bound_model_only_stores_its_fields(tmp_path):
             await product.configure(profile=high)
             header = await product._read(product._header)
             await product._owned(
-                lambda: product._rebind_model(low, {"followUpMode": "all"})
+                lambda: product._config._rebind_model(low, {"followUpMode": "all"})
             )
             assert await product._read(product._header) == header
             configured = await product.configuration()
@@ -575,7 +575,7 @@ def test_a_change_classified_before_a_rebind_commits_takes_the_rebind(tmp_path):
                 profile=make_profile(tmp_path, wire, OTHER),
                 follow_up_mode="one-at-a-time",
             )
-            outcome = await product._store_settings(
+            outcome = await product._config._store_settings(
                 {"followUpMode": "all"}, first._selection
             )
             assert outcome == "rebind"
@@ -665,7 +665,7 @@ def test_a_cancelled_caller_does_not_withdraw_a_started_model_change(tmp_path):
     async def run():
         wire = Script()
         async with await create(tmp_path, wire) as product:
-            decide = product._store_settings
+            decide = product._config._store_settings
             caller = []
 
             async def deciding(fields, selection, *start):
@@ -674,7 +674,7 @@ def test_a_cancelled_caller_does_not_withdraw_a_started_model_change(tmp_path):
                     caller[0].cancel()
                 return outcome
 
-            product._store_settings = deciding
+            product._config._store_settings = deciding
             caller.append(
                 asyncio.create_task(
                     product.configure(

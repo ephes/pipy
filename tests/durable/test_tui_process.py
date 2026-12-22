@@ -99,9 +99,9 @@ class Marked(CountedWire):
 
 LAUNCH = r"""
 from pipy_harness.cli import main as cli_main
-from pipy_harness import durable_cli, durable_product_api
+from pipy_harness import durable_cli, durable_product_store
 durable_cli.build_profile = lambda _: profile
-durable_product_api.builtin_registrations = lambda: registry
+durable_product_store.builtin_registrations = lambda: registry
 if os.environ.get("PIPY_TEST_BREAK_PAINT"):
     from pipy_harness.native.ui.components import tool_loop_renderer as _r
     _draw = _r.TuiToolLoopRenderer.render_user_message

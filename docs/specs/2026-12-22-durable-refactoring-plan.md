@@ -68,3 +68,4 @@ Updated with each step.
 | --- | --- |
 | 0 | done |
 | 1 | done |
+| 2 | done: `durable_product_store.py`, `durable_product_configuration.py`; host commits and preflight checks moved out with them |

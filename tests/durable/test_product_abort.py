@@ -315,7 +315,7 @@ def test_an_executing_resume_cleans_up_what_a_cold_preflight_refuses(
     """The open scheduler of an executing resume retires the marked work
     (live nested calls included), so the abort makes no cold-resume
     ownership check then (review round 2)."""
-    from pipy_harness import durable_product_api as api
+    from pipy_harness import durable_product_preflight
 
     async def run():
         wire = Wire()
@@ -326,11 +326,11 @@ def test_an_executing_resume_cleans_up_what_a_cold_preflight_refuses(
             try:
                 assert await asyncio.to_thread(wire.entered.wait, 10)
 
-                def foreign(self, root):
+                def foreign(store, config, root):
                     raise DurableProductError("foreign_live_task")
 
                 monkeypatch.setattr(
-                    api.DurableProductSession, "_preflight_ownership", foreign
+                    durable_product_preflight, "check_ownership", foreign
                 )
                 aborting = asyncio.create_task(product.abort())
                 await marked(product)
@@ -349,6 +349,7 @@ def test_a_resume_before_its_preflight_does_not_skip_the_checks(tmp_path, monkey
     not passed its preflight yet: the abort makes the checks itself and
     refuses before writing what that resume would refuse (review round 3)."""
     from pipy_harness import durable_product_api as api
+    from pipy_harness import durable_product_preflight
 
     entered, release = threading.Event(), threading.Event()
     driving = api.DurableProductSession._run_to_rest
@@ -358,7 +359,7 @@ def test_a_resume_before_its_preflight_does_not_skip_the_checks(tmp_path, monkey
         await asyncio.to_thread(release.wait, 10)
         return await driving(self, *args, **kwargs)
 
-    def foreign(self, root):
+    def foreign(store, config, root):
         raise DurableProductError("foreign_live_task")
 
     async def run():
@@ -369,9 +370,7 @@ def test_a_resume_before_its_preflight_does_not_skip_the_checks(tmp_path, monkey
             assert product._scheduler is not None
             await product.submit("second")
             monkeypatch.setattr(api.DurableProductSession, "_run_to_rest", held)
-            monkeypatch.setattr(
-                api.DurableProductSession, "_preflight_ownership", foreign
-            )
+            monkeypatch.setattr(durable_product_preflight, "check_ownership", foreign)
             running = asyncio.create_task(product.resume())
             try:
                 assert await asyncio.to_thread(entered.wait, 10)

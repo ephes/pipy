@@ -82,17 +82,17 @@ import signal
 from pathlib import Path
 from contextlib import redirect_stdout
 from pipy_harness.cli import main
-from pipy_harness import durable_product_api
+from pipy_harness import durable_product_store
 event_stream=sys.stdout
 def say(event,**fields):
     event_stream.write(json.dumps({'event':event,'pid':os.getpid(),**fields})+'\n');event_stream.flush()
-root=Path(sys.argv[1]);original=durable_product_api.open_sqlite_storage
+root=Path(sys.argv[1]);original=durable_product_store.open_sqlite_storage
 def open_store(*a,**kw):
     backend=original(*a,**kw)
     say('acquisition')
     assert command()=='release-acquisition'
     return backend
-durable_product_api.open_sqlite_storage=open_store
+durable_product_store.open_sqlite_storage=open_store
 with (root/'acquisition-output.txt').open('w') as output,redirect_stdout(output):
     code=main(['durable','start','--store',str(root/'acquisition.sqlite'),'--workspace',str(root),
        '--provider','fake','--model','fake-native-bootstrap','--no-tools','--prompt','input'])
@@ -105,7 +105,7 @@ import signal
 from pathlib import Path
 from contextlib import redirect_stdout
 from pipy_harness.cli import main
-from pipy_harness import durable_product_api
+from pipy_harness import durable_product_store
 from pipy_harness import durable_cli
 from pipy_harness.native.catalog import NativeModelSpec
 from pipy_harness.native.http import JsonResponse
@@ -128,7 +128,7 @@ class Held:
             assert command()=='release-finalizer'
             say('worker-exiting')
 port=Held()
-durable_product_api.builtin_registrations=lambda:{'held':ToolRegistration(port,'fixture.held','1')}
+durable_product_store.builtin_registrations=lambda:{'held':ToolRegistration(port,'fixture.held','1')}
 class Wire:
     def post_json(self,*a,**kw):
         return JsonResponse(200,{'choices':[{'message':{'content':'','tool_calls':[

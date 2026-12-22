@@ -29,6 +29,7 @@ from test_initial_submission_identity import contents, create, stores  # noqa: F
 from test_product_session import profile
 
 from pipy_harness import durable_product_api as api
+from pipy_harness.durable_product_host import _host_document
 from pipy_harness.native.durable.inspection_read import peek_document
 from pipy_harness.native.durable.records import SubmissionId
 from pipy_harness.sdk import (
@@ -51,7 +52,7 @@ def row(product, sid):
 def host_doc(product, name):
     saved = peek_document(
         product._session._owner.storage,
-        api._host_document(name),
+        _host_document(name),
         product._conversation_id,
     )
     return None if saved is None else saved["value"]

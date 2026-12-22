@@ -73,9 +73,13 @@ writer, Memory for `--no-session`), driven by the durable adapters
 over `durable_rpc.py`, `product_durable.py` for the SDK) with committed
 projections feeding the same sinks. The routes share how a start is selected
 (`ordinary_selection.py`), what it composes (`ordinary_start.py`) and, on a
-command line, how it is resolved and opened (`ordinary_startup.py`); `0` creates them with the composition
-above (the rollback). An existing session follows its own binding under every
-value: a store opens durably, a JSONL tree with the legacy executor.
+command line, how it is resolved and opened (`ordinary_startup.py`). Behind
+them `durable_product_api.py` runs one open session: its store is created or
+opened and checked by `durable_product_store.py`, and its model, settings and
+tool catalog belong to `durable_product_configuration.py`. `0` creates new
+sessions with the composition above (the rollback). An existing session
+follows its own binding under every value: a store opens durably, a JSONL
+tree with the legacy executor.
 [Durable sessions by default](sessions.md#durable-sessions-by-default) ·
 [selection](durable-session-selection.md) · [durable plan](durable-plan.md)
 

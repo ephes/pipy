@@ -89,7 +89,7 @@ def run(recipe, output):
                 port, "fixture.value", "1", "safe", OutputLimits(pi=True)
             )
         }
-        base.durable_product_api.builtin_registrations = lambda: registry
+        base.durable_product_store.builtin_registrations = lambda: registry
         original_create = base.durable_cli.create_durable_product_session
 
         async def create(*args, **kwargs):

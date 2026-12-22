@@ -7,12 +7,8 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from .durable_product_api import (
-    MEMORY_PATH,
-    DurableProductSession,
-    SessionModelRefused,
-    _open_session,
-)
+from .durable_product_api import DurableProductSession, _open_session
+from .durable_product_store import MEMORY_PATH, SessionModelRefused
 from .native.agent.request import AgentProviderRequestSnapshot
 from .native.durable.canonical_codec import decode_canonical
 from .native.durable.generation_transport import host_thread
@@ -133,7 +129,7 @@ async def prepare_transition(
         return product, ProductSessionTransitionResult(
             operation, "completed", previous, previous, None
         )
-    profile = product._profile
+    profile = product._config.profile
     if profile is None:
         raise DurableProductError("profile_required")
     if operation == "switch":
@@ -195,7 +191,7 @@ async def _child(
 ) -> tuple[Path, str] | Refusal:
     """Publish a new, fork or clone child; its path and session ID, or the
     reason the transition is refused before anything is written."""
-    assert previous.session_path is not None and product._profile is not None
+    assert previous.session_path is not None and product._config.profile is not None
     # A migrated store holds its imported branch before its first entry
     # (DE44q): a clone copies it.
     if (
@@ -217,7 +213,7 @@ async def _child(
     if not await _allowed(events, operation, gate):
         return "extension_refusal"
     child = child_selection(previous.session_path.parent, product._workspace)
-    profile = product._profile
+    profile = product._config.profile
     await asyncio.to_thread(
         lambda: publish(
             child,
@@ -225,7 +221,7 @@ async def _child(
             tools=tools,
             template=template,
             branch=branch,
-            agent=product._agents[0],
+            agent=product._config.agents[0],
         )
     )
     assert child.path is not None and child.session_id
@@ -266,10 +262,10 @@ async def _replacement(
         workspace=product._workspace,
         profile=profile,
         tools=tools,
-        agent=product._agents[0],
+        agent=product._config.agents[0],
         on_report=on_report,
         require_bound_tools=True,
-        history_agent=product._agents[1],
+        history_agent=product._config.agents[1],
         require_projection=True,
         expected_binding=(sid, None),
     )
@@ -301,7 +297,7 @@ async def _child_context(
                 product._session._owner.storage,
                 value,
                 at,
-                agent=product._agent is not None,
+                agent=product._config.agent is not None,
             )
         )
         return branch, decode_canonical(value["template"])

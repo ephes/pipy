@@ -411,7 +411,7 @@ def test_a_migrated_store_before_its_first_prompt_drops_the_entry_by_name(
     from pipy_harness.native.durable.custom_messages import CustomEntryRecord
 
     monkeypatch.setenv(ENV, "1")
-    monkeypatch.setattr(durable_product_api, "_unseeded", lambda _value: True)
+    monkeypatch.setattr(durable_product_api, "unseeded", lambda _value: True)
     wire = CountedWire(entries, ())
     notices: list[str] = []
     with sdk.create_product_session(

@@ -196,7 +196,7 @@ def test_a_stored_template_whose_anchors_fail_refuses_admission(tmp_path, monkey
     skipping it at create) opens, but refuses input and continue before any
     write instead of admitting a generation that faults before the provider."""
 
-    import pipy_harness.durable_product_api as api
+    from pipy_harness import durable_product_store
 
     port = RichTool(None)
     registry = {"rich": ToolRegistration(port, "fixture.rich", "1")}
@@ -218,7 +218,9 @@ def test_a_stored_template_whose_anchors_fail_refuses_admission(tmp_path, monkey
 
     async def create():
         with monkeypatch.context() as patch:
-            patch.setattr(api, "check_seed_anchors", lambda request: None)
+            patch.setattr(
+                durable_product_store, "check_seed_anchors", lambda request: None
+            )
             product = await create_durable_product_session(
                 path,
                 workspace=tmp_path,

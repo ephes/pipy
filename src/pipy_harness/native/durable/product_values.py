@@ -120,6 +120,12 @@ class UnsupportedDurableCapability(DurableProductError):
         super().__init__("incompatible")
 
 
+def refuse_options(unsupported: dict[str, object]) -> None:
+    """Refuse options a method takes only to name them."""
+    if unsupported:
+        raise UnsupportedDurableCapability
+
+
 def product_task_id(value: object) -> int:
     try:
         return safe_integer(value)

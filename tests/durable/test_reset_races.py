@@ -59,7 +59,7 @@ def kinds(seen: dict[str, Any]) -> list[str]:
 
 async def kept_follow_up(p: Any, wire: Failing) -> tuple[Any, int]:
     """A run that fails (``keep``) while a follow-up queues behind it."""
-    p._after_failed_run = "keep"
+    p._config.after_failed_run = "keep"
     first = await p.submit("first")
 
     async def enqueue() -> int:
@@ -139,7 +139,7 @@ def test_an_idle_reset_behind_a_kept_write_places_both_and_starts_no_run(
     async def exercise() -> None:
         wire = Failing()
         async with await create(path, wire) as p:
-            p._after_failed_run = "keep"
+            p._config.after_failed_run = "keep"
             await p.submit("first")
 
             async def enqueue() -> int:
@@ -184,7 +184,7 @@ def test_continue_places_a_reset_a_failed_run_kept_and_finds_nothing_to_answer(
     async def exercise() -> None:
         wire = Failing()
         async with await create(path, wire) as p:
-            p._after_failed_run = "keep"
+            p._config.after_failed_run = "keep"
             first = await p.submit("first")
 
             async def enqueue() -> Any:
@@ -522,7 +522,7 @@ from pipy_harness.native.durable.sqlite_schema import TABLES
 async def run():
     wire = Failing()
     product = await create(Path(sys.argv[2]), wire)
-    product._after_failed_run = "keep"
+    product._config.after_failed_run = "keep"
     await product.submit("first")
     async def enqueue():
         return await queue(product, "followUp", "f1")

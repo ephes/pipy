@@ -332,7 +332,7 @@ def test_the_projection_check_reads_the_repaired_view_before_the_marker(
     """The JSON open checks the projection after the open-time repairs
     (validation, then the pre-DE19c retry relink) and before the writer's
     activity marker, all under the writer lease."""
-    from pipy_harness import durable_product_api as api
+    from pipy_harness import durable_product_store as store
 
     path = workspace / "product.sqlite"
     sdk.create_durable_sync_session(
@@ -340,13 +340,13 @@ def test_the_projection_check_reads_the_repaired_view_before_the_marker(
     ).close()
     order = []
     for name in ("link_legacy_retries", "mark_writer", "_projectable"):
-        real = getattr(api, name)
+        real = getattr(store, name)
 
         def record(*args, _real=real, _name=name, **kwargs):
             order.append(_name)
             return _real(*args, **kwargs)
 
-        monkeypatch.setattr(api, name, record)
+        monkeypatch.setattr(store, name, record)
     sdk.open_durable_sync_session(
         path,
         workspace=workspace,

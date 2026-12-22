@@ -58,7 +58,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from pipy_harness import ordinary_startup
-from pipy_harness.durable_product_api import HistoryNotProjectable
+from pipy_harness.durable_product_store import HistoryNotProjectable
 from pipy_harness.exit_signals import watch_interrupts
 from pipy_harness.native.agent.messages import AgentAssistantMessage
 from pipy_harness.native.coding.state import CodingSessionResultSnapshot

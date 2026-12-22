@@ -29,7 +29,7 @@ def test_nothing_to_answer_applies_after_failed_run(tmp_path, stores, policy):  
         wire = Script()
         path = tmp_path / "session.sqlite"
         async with await create(path, wire) as p:
-            p._after_failed_run = policy
+            p._config.after_failed_run = policy
             answered = await p.submit("first")
             await p.resume()
             cont = await p.submit_continue()
@@ -167,7 +167,7 @@ def test_cut_either_side_of_the_nothing_to_answer_commit(tmp_path, stores, cut):
         wire = Script()
         path = tmp_path / "session.sqlite"
         p = await create(path, wire)
-        p._after_failed_run = "continue"
+        p._config.after_failed_run = "continue"
         await p.submit("first")
         await p.resume()
         cont = await p.submit_continue()
@@ -205,7 +205,7 @@ def test_cut_either_side_of_the_nothing_to_answer_commit(tmp_path, stores, cut):
         async with await api.open_durable_product_session(
             path, workspace=tmp_path, profile=profile(tmp_path, replay), tools={}
         ) as reopened:
-            reopened._after_failed_run = "continue"
+            reopened._config.after_failed_run = "continue"
             result = await reopened.resume()
             seen = await state(reopened)
         assert result.inspection.outcome == "completed"

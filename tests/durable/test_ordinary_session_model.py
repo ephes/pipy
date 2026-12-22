@@ -170,7 +170,7 @@ def test_the_terminal_continues_and_switches_like_the_print_run(
     def drive(binding, **_kwargs):
         async def model():
             product, _ = await binding.open(lambda _line: None)
-            opened.append(product._profile._selection[1])
+            opened.append(product._config.profile._selection[1])
             await product.close()
 
         asyncio.run(model())

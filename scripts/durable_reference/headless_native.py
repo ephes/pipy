@@ -23,7 +23,7 @@ import durable_product_comparison as parent  # noqa: E402
 from pipy_harness import (  # noqa: E402
     cli,
     durable_cli,  # noqa: E402
-    durable_product_api,
+    durable_product_store,
 )
 from pipy_harness.native.auth_store import AuthStore  # noqa: E402
 from pipy_harness.native.durable import sqlite  # noqa: E402
@@ -127,7 +127,7 @@ def common_case(recipe: dict, output: Path) -> dict:
         )
         for port in ports
     }
-    durable_product_api.builtin_registrations = lambda: registry
+    durable_product_store.builtin_registrations = lambda: registry
     original_create = durable_cli.create_durable_product_session
     original_open = durable_cli.open_durable_product_session
 

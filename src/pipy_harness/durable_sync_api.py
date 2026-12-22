@@ -32,13 +32,13 @@ from types import TracebackType
 from typing import Any, TypeVar
 
 from pipy_harness.durable_product_api import (
-    DurableHostTransaction,
     DurableProductSession,
-    ModelSwitch,
     create_durable_product_session,
     create_memory_product_session,
     open_durable_product_session,
 )
+from pipy_harness.durable_product_host import DurableHostTransaction
+from pipy_harness.durable_product_store import ModelSwitch
 from pipy_harness.native.agent.messages import (
     AgentTranscriptMessage,
     AgentUserMessage,

@@ -171,7 +171,7 @@ def test_final_boundary_trace_in_all_queue_modes(tmp_path, stores, steering, fol
         wire = Script()
         path = tmp_path / "session.sqlite"
         async with await create(path, wire) as p:
-            p._queue_modes = (steering, follow_up)
+            p._config.queue_modes = (steering, follow_up)
             first = await p.submit("first")
             queued, result = await run_held(p, wire, lambda: interleaved(p))
             assert result.status == "terminal"
@@ -237,7 +237,7 @@ def test_post_tools_steers_join_the_run(tmp_path, steering):
             profile=profile(tmp_path, wire),
             tools=registry,
         ) as p:
-            p._queue_modes = (steering, "one-at-a-time")
+            p._config.queue_modes = (steering, "one-at-a-time")
             first = await p.submit("first")
 
             async def enqueue():
@@ -992,7 +992,7 @@ def test_deep_application_input_data_and_idle_multi_input_projection(tmp_path):
         async with await create(tmp_path / "idle.sqlite", wire) as p:
             await p.submit("first")
             await p.resume()
-            p._queue_modes = ("one-at-a-time", "all")
+            p._config.queue_modes = ("one-at-a-time", "all")
             a, b = await inject(
                 p,
                 {"mode": "followUp", "content": "a"},

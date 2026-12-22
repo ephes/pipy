@@ -86,11 +86,11 @@ import contextlib,io,json,os,sys
 from pathlib import Path
 from interrupted_cut_support import authority,install_wire,registry
 from adjudication_sdk_support import native_origins
-from pipy_harness import durable_cli,durable_product_api
+from pipy_harness import durable_cli,durable_product_store
 from pipy_harness.cli import main
 root=Path(sys.argv[1]); label=sys.argv[2]; argv=json.loads(sys.argv[3])
 authority(root); install_wire(root)
-durable_product_api.builtin_registrations=lambda:registry(root)
+durable_product_store.builtin_registrations=lambda:registry(root)
 code=None
 try:
     code=main(argv)

@@ -17,7 +17,7 @@ import threading
 from contextlib import closing
 from pathlib import Path
 
-from pipy_harness import durable_cli, durable_product_api
+from pipy_harness import durable_cli
 from pipy_harness.native.auth_store import AuthStore
 from pipy_harness.native.automation.durable_args import parse_args
 from pipy_harness.native.automation.durable_output import run_output
@@ -549,7 +549,6 @@ def child_main(root, action, replay, current, cut, emit, restart_limit=None):
     authority(root, material=action not in ("terminal", "cli-terminal"))
     database(root)
     install_wire(root)
-    durable_product_api.builtin_registrations = lambda: registry(root, replay, current)
     install_cuts(root, cut)
 
     async def sdk():
@@ -589,7 +588,13 @@ def child_main(root, action, replay, current, cut, emit, restart_limit=None):
             await product.close()
 
     if action in ("cli", "cli-terminal"):
+        # The SDK actions pass their tools; the archived ones have no such module.
+        from pipy_harness import durable_product_store
         from pipy_harness.cli import main
+
+        durable_product_store.builtin_registrations = lambda: registry(
+            root, replay, current
+        )
 
         argv = [
             "durable",

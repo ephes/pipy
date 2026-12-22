@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from pipy_harness.durable_product_api import create_bound_store
+from pipy_harness.durable_product_store import create_bound_store
 from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
 from pipy_harness.native.durable.canonical_codec import decode_canonical
 from pipy_harness.native.durable.generation_agent import AgentSource

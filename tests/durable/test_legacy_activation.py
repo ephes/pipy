@@ -49,7 +49,7 @@ def product_open(path, workspace):
             # The imported history seeds a context (DE41), so input would be
             # admitted; this refusal comes before the first write, so the
             # store stays unchanged since activation.
-            assert product._imported_refusal is None
+            assert product._store.imported_refusal is None
             with pytest.raises(DurableProductError, match="idle"):
                 await product.submit("after activation", when_idle="reject")
         finally:

@@ -21,12 +21,12 @@ CLI_PROGRAM = (
 from contextlib import redirect_stdout
 from pipy_harness.cli import main as cli_main
 from pipy_harness import durable_cli
-from pipy_harness import durable_product_api
+from pipy_harness import durable_product_store
 event_stream=sys.stdout
 def say(event,**fields):
     event_stream.write(json.dumps({'event':event,'pid':os.getpid(),**fields})+'\n');event_stream.flush()
 durable_cli.build_profile=lambda _:profile
-durable_product_api.builtin_registrations=lambda:registry
+durable_product_store.builtin_registrations=lambda:registry
 armed=True
 with (root/'killed-cli-output.txt').open('w') as output,redirect_stdout(output):
     code=cli_main(['durable','start','--store',str(root/'product.sqlite'),'--workspace',str(root),
@@ -42,9 +42,9 @@ from contextlib import redirect_stdout
 import io
 from pipy_harness.cli import main as cli_main
 from pipy_harness import durable_cli
-from pipy_harness import durable_product_api
+from pipy_harness import durable_product_store
 durable_cli.build_profile=lambda _:profile
-durable_product_api.builtin_registrations=lambda:registry
+durable_product_store.builtin_registrations=lambda:registry
 base=['durable'];common=['--store',str(root/'product.sqlite'),'--workspace',str(root)]
 family=['--provider','openai','--model','gpt-test']
 def call(action,extra=(),profiled=True):

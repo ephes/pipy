@@ -1008,7 +1008,7 @@ def test_the_sdk_settings_block_images(
     else:
         session = sdk.create_product_session(**arguments)
     with session:
-        getter = session._sync._product._profile._driver.block_images  # type: ignore[attr-defined]
+        getter = session._sync._product._config.profile._driver.block_images  # type: ignore[attr-defined]
         assert getter() is blocked
 
 
@@ -1545,7 +1545,7 @@ def test_a_model_change_takes_the_pending_start(tmp_path):
             )
             # Committed with the model change, nothing left pending.
             assert await _committed(product) == ("Model B.", budget + 2)
-            assert product._seeding_start is None
+            assert product._config.seeding_start is None
             await product.submit("after")
             await product.resume()
 
@@ -1582,7 +1582,7 @@ def test_a_model_change_keeps_a_pending_prompt_it_does_not_name(tmp_path):
             await product.configure(system_prompt="Pending A.")
             await product.configure(profile=make_profile(tmp_path, wire, other))
             assert (await _committed(product))[0] == "Pending A."
-            assert product._seeding_start is None
+            assert product._config.seeding_start is None
             await product.submit("after")
             await product.resume()
 
@@ -1613,7 +1613,7 @@ def test_a_refused_model_change_keeps_the_pending_start(tmp_path, monkeypatch):
     import test_legacy_seed as legacy
     from test_product_configure import make_profile
 
-    from pipy_harness import durable_product_api
+    from pipy_harness import durable_product_configuration
     from pipy_harness.native.agent.content import ProductContent
     from pipy_harness.native.agent.messages import AgentAssistantMessage
 
@@ -1636,7 +1636,7 @@ def test_a_refused_model_change_keeps_the_pending_start(tmp_path, monkeypatch):
             before = await _committed(product)
             await product.configure(system_prompt="Pending A.", tool_budget=budget + 1)
             with monkeypatch.context() as patch:
-                patch.setattr(durable_product_api, "_template", refused)
+                patch.setattr(durable_product_configuration, "bound_template", refused)
                 with pytest.raises(sdk.DurableProductError, match="incompatible"):
                     await product.configure(profile=make_profile(tmp_path, wire, other))
             assert await _committed(product) == before
@@ -1686,7 +1686,9 @@ def test_a_published_model_change_leaves_no_stale_pending_start(tmp_path):
                 if getattr(change, "__name__", "") == "rebind":
                     # A queued settings-only change, before the caller
                     # resumes.
-                    await product._store_settings({"follow_up_mode": "all"}, None)
+                    await product._config._store_settings(
+                        {"follow_up_mode": "all"}, None
+                    )
                 return result
 
             product._paused_commit = then_settings  # type: ignore[method-assign]
@@ -1696,7 +1698,7 @@ def test_a_published_model_change_leaves_no_stale_pending_start(tmp_path):
                 system_prompt="Model B.",
                 tool_budget=budget + 2,
             )
-            assert product._seeding_start is None
+            assert product._config.seeding_start is None
             await product.submit("after")
             await product.resume()
             assert await _committed(product) == ("Model B.", budget + 2)

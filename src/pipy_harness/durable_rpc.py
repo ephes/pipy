@@ -83,12 +83,12 @@ from typing import Any, BinaryIO, TextIO, TypeVar
 
 from pipy_harness.durable_host_agent import HostAgent
 from pipy_harness.durable_product_api import (
-    DurableHostTransaction,
     DurableProductSession,
     create_durable_product_session,
     open_durable_product_session,
-    open_refusal,
 )
+from pipy_harness.durable_product_host import DurableHostTransaction
+from pipy_harness.durable_product_store import open_refusal
 from pipy_harness.durable_rpc_settings import (
     SETTINGS_COMMANDS,
     CatalogModels,
@@ -1501,7 +1501,7 @@ class DurableRpcServer:
                         "isScoped": bool(getattr(models, "scoped", False)),
                     }
         elif ctype == "cycle_thinking_level":
-            profile = product._profile
+            profile = product._config.profile
             level = next_level(
                 None if profile is None else profile._driver.spec, before.thinking
             )

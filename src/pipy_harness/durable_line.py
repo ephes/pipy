@@ -37,7 +37,7 @@ import sys
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, TextIO, TypeVar
 
-from pipy_harness.durable_product_api import open_refusal
+from pipy_harness.durable_product_store import open_refusal
 from pipy_harness.durable_sync_api import _LoopOwner
 from pipy_harness.durable_tui import (
     HOTKEY_UNAVAILABLE,

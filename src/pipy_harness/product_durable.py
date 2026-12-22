@@ -56,7 +56,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, Never
 
-from pipy_harness.durable_product_api import ModelSwitch, ToolCatalogNotBound
+from pipy_harness.durable_product_store import ModelSwitch, ToolCatalogNotBound
 from pipy_harness.durable_sync_api import (
     DurableSyncSession,
     create_memory_sync_session,
@@ -427,7 +427,7 @@ class DurableBackedProductSession(ProductSession):
     def _session_tree(self) -> NativeSessionTree:
         """The committed session for a command's ``ctx.session_manager`` and
         ``ctx.conversation``."""
-        from pipy_harness.durable_product_api import MEMORY_PATH
+        from pipy_harness.durable_product_store import MEMORY_PATH
         from pipy_harness.durable_tui_transfer import native_tree
 
         sync, completed = self._sync, self._sync.completed()

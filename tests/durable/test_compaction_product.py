@@ -317,7 +317,7 @@ def test_reopen_drives_a_pending_compaction_beside_a_new_input(
             task = await asyncio.to_thread(
                 admit,
                 p._session,
-                p._profile._compaction_definition(SETTINGS),
+                p._config.profile._compaction_definition(SETTINGS),
                 p._conversation_id,
             )
         assert wire.summarizer.calls == []
@@ -423,7 +423,7 @@ def test_an_idle_compact_executes_the_runs_its_summary_drain_starts(
             tools=tools(tmp_path),
             settings=SETTINGS,
         ) as p:
-            p._after_failed_run = "keep"
+            p._config.after_failed_run = "keep"
             await turns(p, "1", "2", "3")
             # A continue with nothing to answer fails; what was queued while
             # it waited stays queued (keep).
@@ -508,7 +508,7 @@ def test_a_resume_without_a_profile_returns_the_terminal_run_beside_a_compaction
             await asyncio.to_thread(
                 admit,
                 p._session,
-                p._profile._compaction_definition(SETTINGS),
+                p._config.profile._compaction_definition(SETTINGS),
                 p._conversation_id,
             )
         async with await api.open_durable_product_session(

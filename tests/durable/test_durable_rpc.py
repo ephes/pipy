@@ -690,11 +690,11 @@ def test_prompt_messages_and_state_match_the_ordinary_rpc(client, tmp_path):
 RPC_PROGRAM = (
     PROGRAM.split("async def main():", 1)[0]
     + r"""
-from pipy_harness import durable_cli, durable_product_api
+from pipy_harness import durable_cli, durable_product_store
 from pipy_harness.durable_rpc import run_durable_rpc
 from pipy_harness.native.automation.durable_args import parse_args
 durable_cli.build_profile=lambda _:profile
-durable_product_api.builtin_registrations=lambda:registry
+durable_product_store.builtin_registrations=lambda:registry
 r,w=os.pipe()
 os.write(w,(json.dumps({'id':'A','type':'prompt','message':'input'})+'\n').encode())
 command_args=parse_args(['rpc','--store',str(root/'product.sqlite'),'--workspace',str(root),
@@ -713,7 +713,7 @@ from generation_support import SPEC
 from tool_support import CountedWire,Keyed,counts
 from pipy_harness.sdk import DurableProviderProfile
 from pipy_harness.native.durable.tool_execution import ToolRegistration
-from pipy_harness import durable_cli, durable_product_api
+from pipy_harness import durable_cli, durable_product_store
 from pipy_harness.durable_rpc import run_durable_rpc
 from pipy_harness.native.automation.durable_args import parse_args
 root=Path(sys.argv[1])
@@ -722,7 +722,7 @@ registry={p.definition.name:ToolRegistration(p,'fixture.'+p.definition.name,'1')
 wire=CountedWire(root)
 profile=DurableProviderProfile(SPEC,auth_path=root/'auth.json',env={},runtime_api_key='fixture-key',http_client=wire)
 durable_cli.build_profile=lambda _:profile
-durable_product_api.builtin_registrations=lambda:registry
+durable_product_store.builtin_registrations=lambda:registry
 def serve(label,lines):
     r,w=os.pipe()
     for line in lines: os.write(w,(json.dumps(line)+'\n').encode())
@@ -957,10 +957,10 @@ def test_a_busy_input_alone_beside_an_idle_compact_answers_idle_at_once(
 @pytest.mark.parametrize("second", ["prompt", "compact"])
 def test_commands_are_served_before_the_compact_drives(client, second, monkeypatch):
     """The input follows ``compact`` before that one's summary starts."""
-    from pipy_harness.durable_product_api import DurableProductSession
+    from pipy_harness.durable_product_configuration import ProductConfiguration
 
     admitted, drive = threading.Event(), threading.Event()
-    rebind = DurableProductSession._rebind_before_compaction
+    rebind = ProductConfiguration.rebind_before_compaction
 
     async def held(self):
         admitted.set()
@@ -969,7 +969,7 @@ def test_commands_are_served_before_the_compact_drives(client, second, monkeypat
 
     wire = TextWire()
     rpc = compacting(client, wire, compact=False)
-    monkeypatch.setattr(DurableProductSession, "_rebind_before_compaction", held)
+    monkeypatch.setattr(ProductConfiguration, "rebind_before_compaction", held)
     calls = len(wire.calls)
     rpc.send({"id": "c", "type": "compact"})
     rpc.send({"id": "a", "type": second, "message": "WAITING"})

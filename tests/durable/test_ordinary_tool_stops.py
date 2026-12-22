@@ -712,7 +712,7 @@ def test_a_run_behind_kept_items_takes_the_new_catalog(tmp_path, workspace):
         async with await opened(registry(tmp_path)) as product:
             await product.submit("first")
         async with await opened({}) as product:
-            product._after_failed_run = "keep"
+            product._config.after_failed_run = "keep"
             await queue(product, "followUp", "f1")
             await product.resume()
             await product.submit("next")
@@ -732,7 +732,7 @@ def test_a_run_behind_kept_items_takes_the_new_catalog(tmp_path, workspace):
 def test_a_live_compaction_does_not_hold_the_rebind(monkeypatch):
     """DE44p: a compaction offers no tools and a new run may start beside
     it, so only a live run (generation or tool task) defers the rebind."""
-    from pipy_harness import durable_product_api as api
+    from pipy_harness import durable_product_store as store
     from pipy_harness.native.durable import catalog_rebinding
 
     rows = [
@@ -740,16 +740,16 @@ def test_a_live_compaction_does_not_hold_the_rebind(monkeypatch):
         {"id": 3, "kind": "pi.compaction", "state": {"status": "running"}},
     ]
     rebound: list[int] = []
-    monkeypatch.setattr(api, "tasks", lambda storage: rows)
+    monkeypatch.setattr(store, "tasks", lambda storage: rows)
     monkeypatch.setattr(
         catalog_rebinding,
         "rebind_catalog",
         lambda header, value, current, newest: rebound.append(newest),
     )
-    assert api._rebind_idle({}, None, {}, {}) is True
+    assert store.rebind_idle({}, None, {}, {}) is True
     assert rebound == [3]
     rows.append({"id": 4, "kind": "pi.tool", "state": {"status": "running"}})
-    assert api._rebind_idle({}, None, {}, {}) is False
+    assert store.rebind_idle({}, None, {}, {}) is False
     assert rebound == [3]
 
 
@@ -795,7 +795,7 @@ def test_a_summary_starting_kept_items_takes_the_new_catalog(tmp_path, workspace
                 await product.resume()
             await product.submit("first")
         async with await opened(other) as product:
-            product._after_failed_run = "keep"
+            product._config.after_failed_run = "keep"
             await queue(product, "followUp", "f1")
             await product.resume()
             await product.compact()
