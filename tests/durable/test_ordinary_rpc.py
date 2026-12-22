@@ -36,6 +36,7 @@ from pipy_harness import (
     ordinary_startup,
     rpc_durable,
 )
+from pipy_harness.durable_rpc import DurableRpcServer
 from pipy_harness.native.durable import sqlite
 from pipy_harness.native.session_discovery import create_session_store
 from pipy_harness.native.session_policy import DurableDefaultInvalid
@@ -958,6 +959,44 @@ def test_rpc_clone_and_switch_rebind_the_view(tmp_path, monkeypatch, tools):
         ]
         fresh = ask(rpc, {"id": "s5", "type": "get_state"})["data"]
         assert fresh["sessionName"] == "fresh" and fresh["messageCount"] == 0
+    finally:
+        assert rpc.close() == 0
+
+
+@pytest.mark.parametrize(
+    ("command", "argv"),
+    [
+        ({"type": "bash", "command": "printf done"}, BASE),
+        (
+            {"type": "prompt", "message": "/mcp"},
+            [flag for flag in BASE if flag not in ("-ne", "--no-tools")],
+        ),
+    ],
+    ids=["bash", "mcp"],
+)
+def test_a_session_change_after_a_side_thread_s_response_is_not_busy(
+    command, argv, tmp_path, monkeypatch
+):
+    """The client has the response before the thread that wrote it ends; a
+    session change sent then waits for the thread instead of refusing."""
+    monkeypatch.setenv(ENV, "1")
+    use_wire(TextWire(), tmp_path)
+    respond = DurableRpcServer._respond
+
+    def lingering(self, *args):
+        respond(self, *args)
+        if threading.current_thread().name.startswith("pipy-durable-rpc-"):
+            time.sleep(0.5)
+
+    monkeypatch.setattr(DurableRpcServer, "_respond", lingering)
+    rpc = Ordinary(tmp_path, *argv)
+    try:
+        answered = ask(rpc, {"id": "a", **command})
+        assert answered["success"], answered
+        if command["type"] == "prompt":
+            assert answered["data"] == {"disposition": "handled"}
+        moved = ask(rpc, {"id": "n", "type": "new_session"})
+        assert moved["success"], moved
     finally:
         assert rpc.close() == 0
 

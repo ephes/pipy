@@ -715,15 +715,20 @@ class DurableRpcServer:
         self._call(lambda: self._in_order(cid, command, admit))
 
     def _threads_busy(self) -> bool:
-        """Whether a ``bash`` or command thread is still running; one whose
-        command ran is joined (it only answers and schedules the admission
-        of what the command queued, DE44zg), so a transition the client
+        """Whether a ``bash``, extension command or ``/mcp`` thread still
+        works; one that only answers (and schedules the admission of what
+        the command queued, DE44zg) is joined, so a transition the client
         sends after the answer meets no ``busy``."""
         with self._bash_lock:
             answered = [t for t in self._bash_threads if t in self._answered]
         for thread in answered:
             thread.join()
         return any(thread.is_alive() for thread in self._bash_threads)
+
+    def _answering(self) -> None:
+        """On a side thread, before its answer: its work is done."""
+        with self._bash_lock:
+            self._answered.add(threading.current_thread())
 
     async def _admit_held(self) -> None:
         """Admit the inputs the extensions queued (DE44zg,
@@ -796,8 +801,7 @@ class DurableRpcServer:
 
         def run() -> None:
             outcome = commands.run_command(message)
-            with self._bash_lock:
-                self._answered.add(threading.current_thread())
+            self._answering()
             if outcome.error is not None:
                 self._writer.write_line(
                     {
@@ -892,16 +896,20 @@ class DurableRpcServer:
         def notify(kind: str, text: str) -> None:
             self._ui.notify(str(text), kind)
 
+        failed: str | None = None
         try:
             run(message, (notify, ui))
         except Exception as error:  # noqa: BLE001 - becomes the prompt's error
-            self._respond_error(cid, "prompt", f"{type(error).__name__}: {error}")
-            return
+            failed = f"{type(error).__name__}: {error}"
         finally:
             if changing:
                 with self._bash_lock:
                     self._mcp_changing -= 1
-        self._respond(cid, "prompt", {"disposition": "handled"})
+        self._answering()
+        if failed is None:
+            self._respond(cid, "prompt", {"disposition": "handled"})
+        else:
+            self._respond_error(cid, "prompt", failed)
 
     def _expanded(self, cid: Any, command: str, message: str) -> OrdinaryInput | None:
         """The input ``message`` admits (DE44m, DE44t), or ``None`` once a
@@ -971,6 +979,19 @@ class DurableRpcServer:
         thread.start()
 
     def _run_bash(self, cid: Any, cmd: str, identity: object, run: _BashRun) -> None:
+        """On its thread: the command, its record, then the response."""
+        data, refused = self._recorded_bash(cid, cmd, identity, run)
+        self._answering()
+        if refused is None:
+            self._respond(cid, "bash", data)
+        else:
+            self._respond_error(cid, "bash", refused)
+
+    def _recorded_bash(
+        self, cid: Any, cmd: str, identity: object, run: _BashRun
+    ) -> tuple[dict[str, Any], str | None]:
+        """The response's data of the command run and recorded here, and the
+        error it is answered with instead."""
         relay = _BashUpdateRelay()
 
         def emit_updates() -> None:
@@ -1005,16 +1026,16 @@ class DurableRpcServer:
         with self._bash_lock:
             aborted = run.abort_requested
             self._bash_runs.pop(identity, None)
+        data: dict[str, Any]
         if aborted:
-            data: dict[str, Any] = {
+            data = {
                 "output": "" if result is None else result.stdout + result.stderr,
                 "exitCode": None,
                 "cancelled": True,
                 "truncated": False if result is None else result.truncated,
             }
         elif error is not None or result is None:
-            self._respond_error(cid, "bash", f"{type(error).__name__}: {error}")
-            return
+            return {}, f"{type(error).__name__}: {error}"
         else:
             data = {
                 "output": result.stdout + result.stderr,
@@ -1026,12 +1047,10 @@ class DurableRpcServer:
         try:
             self._call(lambda: self._record_bash(record))
         except DurableProductError as refused:
-            self._respond_error(cid, "bash", refused.code)
-            return
+            return {}, refused.code
         except Exception:  # noqa: BLE001 - private backend payloads stay private
-            self._respond_error(cid, "bash", "unavailable")
-            return
-        self._respond(cid, "bash", data)
+            return {}, "unavailable"
+        return data, None
 
     async def _record_bash(self, record: dict[str, Any]) -> None:
         product = self._product

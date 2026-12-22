@@ -3964,6 +3964,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   pickers).
 - An extension's report after `/fork`, `/clone`, `/new` or `/resume` in the
   durable terminal names its extension again.
+- A session change (`new_session`, `clone`, `fork`, `switch_session`) sent
+  right after the response to `bash` or `/mcp` over durable RPC no longer
+  fails with `busy`.
 - A reference's or an extension's diagnostic on the durable print, JSON and
   SDK routes starts with one `pipy: `, not two.
 - A tool result longer than 65,536 characters completes (DE45g-F6). It used

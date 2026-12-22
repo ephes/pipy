@@ -3,10 +3,10 @@
   "phase": "task-definition-publication-idle-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "restart_policy_live": "d081746adb4626f118a6c6d9b7b8a34c495c4df6857c0cb22dd60de932e43aa5"
+    "restart_policy_live": "c426d965cfbd8fd7a30b44cdd1f47582551bda2d27a7e04ac7ec74a76c03e45f"
   },
   "closure": {
-    "CHANGELOG.md": "a847980a7693bff32ad40c1283499be5a65ac505f11a572778fa0c16ba284c18",
+    "CHANGELOG.md": "e6f53e3a607891796112a649c1ace5b2af47cddab5b8e6dcd8aa752870bd489c",
     "docs/architecture.md": "d60e045d0c1f7e30b6fcd42f8a765e07f8239bcfd33411b3db5b4eb3720f241d",
     "docs/backlog.md": "704686704b7e447e75c1557fcf250daf73104a6868e08636dc34a11e075659ab",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -782,7 +782,7 @@
     "src/pipy_harness/native/durable/tool_structured.py": "3c0a0ac895ee6396333628eb8f6c8df62b0fa0a4c116e52516ec66cc4c5ff551",
     "src/pipy_harness/native/durable/tool_resolution.py": "a9d6b1cfe05e24ba3923b1a470c2c35c2a65d045702bb34546301c055434951c",
     "src/pipy_harness/native/durable/scheduler_nested.py": "a18c3583e1bf55ef56aad5523cb03b0f41de19e47efdf02d2df729b27fa16a60",
-    "src/pipy_harness/durable_rpc.py": "5ba6e9d7b94f8b98d38946111781c5a45a6a81d270efaa55903512b624397383",
+    "src/pipy_harness/durable_rpc.py": "a2bdf14d3b7bd5f44d4bf89cb4777d826b23c3b9a6b96aba25e5e913c64418d6",
     "src/pipy_harness/durable_viewer.py": "da589255cd4875da5d0424f3966e7020403b875e1361d1c5d0e174e7da34b458",
     "src/pipy_harness/native/legacy_seed.py": "79166b6bb2c0350c955c1cbd2ad82366734e62240b940bfcee220afb5bd77b14",
     "src/pipy_harness/native/durable/tool_rounds.py": "6ead4c3a9cf80ac58176d3a46f5da7bcbc866a89e9196aeda9418ba27acfdfe6",
