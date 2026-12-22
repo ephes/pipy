@@ -354,18 +354,6 @@ async def phase_agent(source: AgentSource | None, runtime: TaskRuntime) -> Any:
     return agent
 
 
-async def selects_hook(
-    source: AgentSource | None, runtime: TaskRuntime, task_name: str, name: str
-) -> bool:
-    """Whether the conversation's agent selects hook ``name`` of ``task_name``
-    (Pi ``asksAfterRun``). Reads the agent like :func:`phase_hooks` but
-    refuses nothing: the phase that runs the hook checks it."""
-    if source is None:
-        return False
-    agent, _ = await _resolve(source, runtime)
-    return agent_selects(agent, task_name, name)
-
-
 def agent_selects(agent: Any, task_name: str, name: str) -> bool:
     """Whether a resolved agent selects hook ``name`` of ``task_name``."""
     return any(

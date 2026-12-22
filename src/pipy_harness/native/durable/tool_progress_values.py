@@ -322,17 +322,6 @@ def diagnostics(value: object, *, harness: bool = False) -> tuple[Diagnostic, ..
     return tuple(result)
 
 
-def detail_tree(value: object) -> dict[str, Any]:
-    return (
-        {"present": False}
-        if value is NO_TOOL_DETAILS
-        else {
-            "present": True,
-            "value": _copy_bounded(value, _Capture(SNAPSHOT_BYTES, SNAPSHOT_NODES)),
-        }
-    )
-
-
 def detail_value(value: object) -> object:
     if type(value) is not dict or type(value.get("present")) is not bool:
         raise ProgressRefused("invalid_progress")

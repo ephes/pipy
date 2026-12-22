@@ -423,7 +423,14 @@ async def _start(tx: AsyncTx, cid: int, draft: InputDraft) -> Admission:
     from .inbox import DEFAULT_QUEUE_MODES as MODES
     from .inbox import INBOX, apply_boundary, input_entry, prepare_boundary
     from .storage import TaskQuery
-    from .submissions import LIVE, doc_stored, open_run
+    from .submissions import (
+        LIVE,
+        create_generation,
+        doc_stored,
+        open_run,
+        write_continue,
+        write_run,
+    )
 
     queued = doc_stored(tx, INBOX, cid) and bool(
         (await tx.doc(INBOX, conversation_id=cid))["items"]
@@ -438,7 +445,7 @@ async def _start(tx: AsyncTx, cid: int, draft: InputDraft) -> Admission:
         assert draft.message is not None
         seed = await _seed(tx, cid, draft.message)
         entry = await tx.append_entry(cid, input_entry(draft.message, draft.entry))
-        task_id = await _generation(tx, cid, seed)
+        task_id = await create_generation(tx, cid, seed, ())
         opened = await open_run(
             tx, cid, entry.id, task_id, draft.key, clear_failure=failure is not None
         )
@@ -477,16 +484,14 @@ async def _start(tx: AsyncTx, cid: int, draft: InputDraft) -> Admission:
         placed = await apply_boundary(tx, boundary, "final")
         if placed.users:
             seed = await _seed(tx, cid, placed.users[0].message)
-            task_id = await _generation(tx, cid, seed)
-            for user in placed.users:
-                tx.place_submission(user.id, user.entry, run_id=task_id)
-            await _open(
+            task_id = await create_generation(tx, cid, seed, placed.users)
+            await write_run(
                 tx,
                 cid,
                 task_id,
                 [u.id for u in placed.users],
                 placed.first,
-                failure,
+                clear_failure=failure is not None,
             )
         return Admission(
             row.id, "placed" if any(u.id == row.id for u in placed.users) else "queued"
@@ -495,72 +500,11 @@ async def _start(tx: AsyncTx, cid: int, draft: InputDraft) -> Admission:
     await _seed(tx, cid, None)
     placed = await apply_boundary(tx, boundary, "final")
     seed = await _seed(tx, cid, placed.users[0].message if placed.users else None)
-    task_id = await _generation(tx, cid, seed)
-    for user in placed.users:
-        tx.place_submission(user.id, user.entry, run_id=task_id)
-    continued = await tx.create_submission(
-        {
-            "conversationId": cid,
-            "type": "continue",
-            "status": "placed",
-            "requestId": OMITTED if draft.key is None else draft.key,
-            "runId": task_id,
-        }
-    )
-    first = placed.first
-    if failure is not None and "first" in failure and failure["taskId"] == latest:
-        # Only the latest run's failure: a later run that answered keeps an
-        # older one (DE19d).
-        first = failure["first"]
-    await _open(
-        tx,
-        cid,
-        task_id,
-        [*(u.id for u in placed.users), continued.id],
-        first,
-        failure,
+    task_id = await create_generation(tx, cid, seed, placed.users)
+    continued = await write_continue(
+        tx, cid, task_id, draft.key, placed, failure, latest
     )
     return Admission(continued.id, "placed")
-
-
-async def _generation(tx: AsyncTx, cid: int, seed: dict[str, Any]) -> int:
-    from .resolution import GENERATION_ADMISSION
-
-    return await tx.create_task(
-        GENERATION_ADMISSION,
-        seed,
-        ownership={"kind": "conversation"},
-        conversation_id=cid,
-        trace=None,
-    )
-
-
-async def _open(
-    tx: AsyncTx,
-    cid: int,
-    task_id: int,
-    inputs: list[int],
-    first: int | None,
-    failure: dict[str, Any] | None,
-) -> None:
-    """The run document of a started run; it clears ``runFailure``."""
-    from .submissions import LIVE, RUN
-
-    tx._core.run_inputs[task_id] = inputs
-    run = await tx.doc(RUN, conversation_id=cid, key=str(task_id), seed=None)
-    if run:
-        raise ValueError("Run already exists")
-    run.update(
-        {
-            "runId": task_id,
-            "taskId": task_id,
-            **({} if first is None else {"first": first}),
-            "inputs": inputs,
-            "active": True,
-        }
-    )
-    if failure is not None:
-        del (await tx.doc(LIVE, conversation_id=cid))["runFailure"]
 
 
 # -- child runs (DE31c) ---------------------------------------------------------
@@ -590,22 +534,20 @@ async def child_successor(
     """``start_successor`` for a child run: the next generation takes the
     placed users, seeded from the conversation's ``pi.agent``; the product
     header is never written. ``keep`` keeps ``runFailure``."""
-    from .submissions import LIVE, doc_stored
+    from .submissions import LIVE, create_generation, doc_stored, write_run
 
     seed = await _seed(tx, cid, users[0].message)
-    task_id = await _generation(tx, cid, seed)
-    for user in users:
-        tx.place_submission(user.id, user.entry, run_id=task_id)
+    task_id = await create_generation(tx, cid, seed, users)
     failure = None
     if not keep and doc_stored(tx, LIVE, cid):
         live = await tx.doc(LIVE, conversation_id=cid)
         failure = live.get("runFailure")
-    await _open(
+    await write_run(
         tx,
         cid,
         task_id,
         [user.id for user in users],
         users[0].entry if first is None else first,
-        failure,
+        clear_failure=failure is not None,
     )
     return task_id

@@ -40,7 +40,7 @@ terminal, both called next to the after-run drain in
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, cast
 
 from pipy_harness.native.agent.messages import AgentTranscriptMessage
@@ -131,14 +131,30 @@ async def wait_blocking(
     generation's wait for it, in one commit; ``checkpoint`` is the stored
     ``prepare`` frame. Nothing else is written: the transcript is unchanged
     until the compaction appends."""
-    task_id = await tx.create_task(definition, {"reason": THRESHOLD})
+    return await wait_compaction(
+        tx,
+        definition,
+        THRESHOLD,
+        lambda task_id: {**checkpoint, "compacted": task_id, "threshold": True},
+    )
+
+
+async def wait_compaction(
+    tx: TaskTx,
+    definition: Task[Any, Any, Any],
+    trigger: str,
+    checkpoint: Callable[[int], Tree],
+) -> Tree:
+    """The generation's wait for a compaction it owns, created and shown live
+    in this commit; ``checkpoint`` is its frame meanwhile."""
+    task_id = await tx.create_task(definition, {"reason": trigger})
     live = await tx.doc(LIVE)
     live.setdefault("compactions", []).append(
-        {"taskId": task_id, "trigger": THRESHOLD, "blocking": True, "attempt": 1}
+        {"taskId": task_id, "trigger": trigger, "blocking": True, "attempt": 1}
     )
     return {
         "status": "waiting",
-        "checkpoint": {**checkpoint, "compacted": task_id, "threshold": True},
+        "checkpoint": checkpoint(task_id),
         "on": [task_id],
         "policy": "allSettled",
     }

@@ -103,6 +103,64 @@ _ENDED = WatchEnd("ended")
 _Change = tuple[int, Key, DocumentChanged | DocumentRetired]
 
 
+def deliver(
+    session: Session,
+    observer: Any,
+    call: object,
+    loop: asyncio.AbstractEventLoop | None,
+    leave: Callable[[], Any],
+) -> None:
+    """Hand ``call`` to a host observer. A fault, also of what it returned to
+    be awaited, is contained: it is reported ``listener_error`` and the
+    observer, detached by ``leave``, ends so."""
+
+    def fault(error: BaseException) -> None:
+        try:
+            session._listener_error(error)
+        finally:
+            detached = leave()
+            if detached is not None:
+                end_observer(session, detached, WatchEnd("listener_error", error), loop)
+
+    _contained(lambda: observer.advance(call, None), loop, fault)
+
+
+def end_observer(
+    session: Session,
+    observer: Any,
+    end: WatchEnd,
+    loop: asyncio.AbstractEventLoop | None,
+) -> None:
+    """End a detached observer; its fault cannot fail the Session."""
+    _contained(lambda: observer.end(end), loop, session._listener_error)
+
+
+def _contained(
+    call: Callable[[], object],
+    loop: asyncio.AbstractEventLoop | None,
+    fault: Callable[[BaseException], None],
+) -> None:
+    try:
+        result = call()
+        if inspect.isawaitable(result):
+            from .session_core import _observe_awaitable
+
+            _observe_awaitable(result, loop, fault)
+    except Exception as error:  # noqa: BLE001 - a host fault is contained
+        fault(error)
+
+
+def close_end(failure: BaseException | None, *, watch: bool) -> WatchEnd:
+    """How an observer ends when the Session closes, on ``failure`` or
+    cleanly: ``failed``, but a ``watch`` ends ``ended`` at a clean close (Pi
+    ``closeEnds``)."""
+    if failure is not None:
+        return WatchEnd("failed", failure)
+    if watch:
+        return _ENDED
+    return WatchEnd("failed", RuntimeError("session closed"))
+
+
 class _Followed:
     """One observer's place: its address, incarnation, value and pin."""
 
@@ -344,46 +402,13 @@ class _Observers:
             return
         observer = followed.leave()
         if observer is not None:
-            self._end(observer, _ENDED, followed.loop)
+            end_observer(self._session, observer, _ENDED, followed.loop)
 
     def _advance(self, followed: _Followed, call: WatchValue) -> None:
         with followed.lock:
             observer, loop = followed.observer, followed.loop
-        if observer is None:
-            return
-
-        def fault(error: BaseException) -> None:
-            try:
-                self._session._listener_error(error)
-            finally:
-                detached = followed.leave()
-                if detached is not None:
-                    self._end(detached, WatchEnd("listener_error", error), loop)
-
-        try:
-            result = observer.advance(call, None)
-            if inspect.isawaitable(result):
-                from .session_core import _observe_awaitable
-
-                _observe_awaitable(result, loop, fault)
-        except Exception as error:  # noqa: BLE001 - a host fault is contained
-            fault(error)
-
-    def _end(
-        self,
-        observer: DocumentObserver,
-        end: WatchEnd,
-        loop: asyncio.AbstractEventLoop | None,
-    ) -> None:
-        report = self._session._listener_error
-        try:
-            result = observer.end(end)
-            if inspect.isawaitable(result):
-                from .session_core import _observe_awaitable
-
-                _observe_awaitable(result, loop, report)
-        except Exception as error:  # noqa: BLE001 - an end cannot fail the Session
-            report(error)
+        if observer is not None:
+            deliver(self._session, observer, call, loop, followed.leave)
 
     def _closing(self) -> None:
         """Close began (also on failure): end every observer once, at the seal."""
@@ -391,16 +416,12 @@ class _Observers:
         with self.lock:
             self._closed = True
             followed = tuple(self._followed)
-        end = WatchEnd(
-            "failed", failure if failure is not None else RuntimeError("session closed")
-        )
-        # Pi ``closeEnds``: a watch ends ``ended`` at a clean close.
-        watch_end = _ENDED if failure is None else end
         for one in followed:
-            loop, watch = one.loop, one.watch
+            loop = one.loop
             observer = one.leave()
             if observer is not None:
-                self._end(observer, watch_end if watch else end, loop)
+                end = close_end(failure, watch=one.watch)
+                end_observer(self._session, observer, end, loop)
 
 
 class DocumentObserving:

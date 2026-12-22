@@ -2267,11 +2267,10 @@ class TaskScheduler(TaskGraphViewing):
                         },
                     )
                 )
-                if ending is not None:
-                    from .submissions import end_failed_run
+                from .submissions import end_failed_run
 
-                    # Pi settleSchedulerOutcome: the run ends ``faulted``.
-                    await end_failed_run(tx, ending, "faulted", detail=message)
+                # Pi settleSchedulerOutcome: the run ends ``faulted``.
+                await end_failed_run(tx, ending, "faulted", detail=message)
                 return None
             if previous is not OMITTED and not keeps_definition(
                 self, invocation, current, outdated

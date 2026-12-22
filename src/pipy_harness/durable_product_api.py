@@ -139,7 +139,7 @@ from .native.durable.records import (
 )
 from .native.durable.recovery_catalog import HEADER, RecoveryCatalog
 from .native.durable.reports import OnReport
-from .native.durable.resolution import GENERATION_ADMISSION, _winner
+from .native.durable.resolution import _winner
 from .native.durable.resolution_values import ResolutionError, ResolutionResult
 from .native.durable.restart_policy import RestartPolicy
 from .native.durable.scheduler import TaskScheduler, UnsupportedTaskExecution
@@ -149,6 +149,7 @@ from .native.durable.storage import Cursor, Storage
 from .native.durable.submissions import (
     LIVE,
     admit_in,
+    create_generation,
     doc_stored,
     idle_boundary,
     open_run,
@@ -1051,12 +1052,8 @@ class DurableProductSession:
             cid,
             message_entry(message) if entry is None else input_entry(message, entry),
         )
-        task_id = await tx.create_task(
-            GENERATION_ADMISSION,
-            encode_canonical(seed(template, message, system)),
-            ownership={"kind": "conversation"},
-            conversation_id=cid,
-            trace=None,
+        task_id = await create_generation(
+            tx, cid, encode_canonical(seed(template, message, system)), ()
         )
         placed = await open_run(
             tx,

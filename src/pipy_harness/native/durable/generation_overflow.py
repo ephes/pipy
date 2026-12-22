@@ -37,7 +37,6 @@ from pipy_harness.native.agent.provider_turn import ProviderTurnOutcome
 from .generation_backoff import GenerationAttempt
 from .generation_tasks import GENERATION_VERSION, generation_row
 from .scheduler import TaskRuntime, TaskTx
-from .submissions import LIVE
 
 if TYPE_CHECKING:
     from pipy_harness.native.agent.messages import AgentAssistantMessage
@@ -132,18 +131,15 @@ async def wait_overflow(
 ) -> Tree:
     """Pi ``createCompaction`` with the generation as owner and the wait for
     it, in the commit that appended the overflowing answer."""
-    task_id = await tx.create_task(definition, {"reason": OVERFLOW})
-    live = await tx.doc(LIVE)
-    live.setdefault("compactions", []).append(
-        {"taskId": task_id, "trigger": OVERFLOW, "blocking": True, "attempt": 1}
-    )
+    from .generation_compaction import wait_compaction
+
     text = assistant.error_message or CONTEXT_OVERFLOW
-    return {
-        "status": "waiting",
-        "checkpoint": overflow_checkpoint(frame.to_tree(), task_id, text),
-        "on": [task_id],
-        "policy": "allSettled",
-    }
+    return await wait_compaction(
+        tx,
+        definition,
+        OVERFLOW,
+        lambda task_id: overflow_checkpoint(frame.to_tree(), task_id, text),
+    )
 
 
 def request_checkpoint(prepare: Tree, request: Tree, binding: str | None) -> Tree:

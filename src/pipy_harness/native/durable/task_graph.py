@@ -39,7 +39,6 @@ Python spelling, documented decisions (docs/specs/2026-12-07-durable-de28-slices
 from __future__ import annotations
 
 import asyncio
-import inspect
 import threading
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
@@ -48,7 +47,14 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Protocol, cast
 
 from ..agent.json_values import OwnedJson
-from .document_observers import WatchEnd, _attach_loop, _not_cancelled
+from .document_observers import (
+    WatchEnd,
+    _attach_loop,
+    _not_cancelled,
+    close_end,
+    deliver,
+    end_observer,
+)
 from .session import CancelView, SessionClosedError, SessionFailed, WaitCancelled
 from .session import _view as _cancel_view
 from .storage import ConversationQuery, StorageWrite, TaskQuery
@@ -439,41 +445,9 @@ class _Graph:
     def _call(self, attached: _Attached, call: TaskGraphValue) -> None:
         with self.lock:
             observer, loop = attached.observer, attached.loop
-        if observer is None:
-            return  # detached, also by an earlier observer's call
-
-        def fault(error: BaseException) -> None:
-            try:
-                self._session._listener_error(error)
-            finally:
-                detached = attached.leave()
-                if detached is not None:
-                    self._end(detached, WatchEnd("listener_error", error), loop)
-
-        try:
-            result = observer.advance(call, None)
-            if inspect.isawaitable(result):
-                from .session_core import _observe_awaitable
-
-                _observe_awaitable(result, loop, fault)
-        except Exception as error:  # noqa: BLE001 - a host fault is contained
-            fault(error)
-
-    def _end(
-        self,
-        observer: TaskGraphObserver,
-        end: WatchEnd,
-        loop: asyncio.AbstractEventLoop | None,
-    ) -> None:
-        report = self._session._listener_error
-        try:
-            result = observer.end(end)
-            if inspect.isawaitable(result):
-                from .session_core import _observe_awaitable
-
-                _observe_awaitable(result, loop, report)
-        except Exception as error:  # noqa: BLE001 - an end cannot fail the Session
-            report(error)
+        # ``None``: detached, also by an earlier observer's call.
+        if observer is not None:
+            deliver(self._session, observer, call, loop, attached.leave)
 
     def _closing(self) -> None:
         """Close began (also on failure): end every observer once, at the seal."""
@@ -482,17 +456,14 @@ class _Graph:
             self._closed = True
             mount, self._mount = self._mount, None
             attached = () if mount is None else tuple(mount.observers)
-        end = WatchEnd(
-            "failed", failure if failure is not None else RuntimeError("session closed")
-        )
         for each in attached:
             loop = each.loop
             observer = each.leave()
             if observer is not None:
-                clean = failure is None and getattr(
-                    observer, "ends_ended_at_close", False
-                )
-                self._end(observer, WatchEnd("ended") if clean else end, loop)
+                # A watch (DE28d) says so of itself.
+                watch = getattr(observer, "ends_ended_at_close", False)
+                end = close_end(failure, watch=watch)
+                end_observer(self._session, observer, end, loop)
 
     # -- blocked refresh -------------------------------------------------------------
 

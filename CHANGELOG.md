@@ -3449,7 +3449,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   how a command line resolves and opens it (`ordinary_startup.py`). The
   durable product session leaves its store (create, open, bind) to
   `durable_product_store.py` and its model, settings and tool catalog to
-  `durable_product_configuration.py`.
+  `durable_product_configuration.py`. Starting a run, ending a failed one,
+  delivering to an observer and waiting for a compaction each have one
+  implementation.
 - DE25e: the calls of a durable parallel tool round run at the same time,
   as in Pi 1.5. The scheduler's main drain runs a round lane: the run it
   reserved and the round's other calls run side by side in owned slots, at

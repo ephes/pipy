@@ -202,12 +202,6 @@ def _write(state: Any, values: Mapping[str, object]) -> None:
             state[key] = value
 
 
-def apply_change(state: Any, change: AgentChange) -> None:
-    """Apply ``change`` to a ``pi.agent`` draft (Pi ``applyChange``); a
-    refused change raises before the first write."""
-    _write(state, validated_change(change))
-
-
 def configure(tx: SyncTx, conversation_id: int, change: AgentChange) -> None:
     """Apply one change in a ``Session.commit`` (Pi ``configure``).
 

@@ -1219,15 +1219,7 @@ class _Generation:
         async def failed(tx: TaskTx, current: Tree) -> Tree:
             _current(current, frame)
             ending = await self._failure(tx, current)
-            if ending is not None:
-                from .submissions import end_failed_run
-
-                await end_failed_run(tx._tx, ending, "model_error", detail=text)
-            error = {"message": text, "detail": {"reason": "model_error"}}
-            return {
-                "status": "terminal",
-                "outcome": {"status": "failed", "error": error},
-            }
+            return await _failed(tx, ending, "model_error", text, detail=text)
 
         await runtime.commit(failed)
         return True, None
@@ -1241,15 +1233,7 @@ class _Generation:
         withdraws the queued items. Called before any table write.
         """
         ending = await self._failure(tx, current)
-        if ending is not None:
-            from .submissions import end_failed_run
-
-            await end_failed_run(tx._tx, ending, "nothing_to_answer")
-        error = {
-            "message": NOTHING_TO_ANSWER,
-            "detail": {"reason": "nothing_to_answer"},
-        }
-        return {"status": "terminal", "outcome": {"status": "failed", "error": error}}
+        return await _failed(tx, ending, "nothing_to_answer", NOTHING_TO_ANSWER)
 
     async def _context_changed(self, tx: TaskTx, current: Tree) -> Tree:
         """End the generation when the context moved during the last render.
@@ -1261,15 +1245,7 @@ class _Generation:
         before any table write.
         """
         ending = await self._failure(tx, current)
-        if ending is not None:
-            from .submissions import end_failed_run
-
-            await end_failed_run(tx._tx, ending, "context_changed")
-        error = {
-            "message": CONTEXT_CHANGED,
-            "detail": {"reason": "context_changed"},
-        }
-        return {"status": "terminal", "outcome": {"status": "failed", "error": error}}
+        return await _failed(tx, ending, "context_changed", CONTEXT_CHANGED)
 
     async def _provider(self, frame: CanonicalCheckpoint) -> ProviderPort:
         saved = frame.settings
@@ -1407,24 +1383,12 @@ class _Generation:
                 await _append_attempt(tx, frame, draft, failed[1])
                 (await tx.doc(PARTIAL_DOC))["blocks"] = []
             if decision.at is None:
-                if ending is not None:
-                    from .submissions import end_failed_run
-
-                    await end_failed_run(tx._tx, ending, "interrupted", detail=text)
                 from .scheduler_reports import interrupted
 
+                state = await _failed(tx, ending, "interrupted", text, detail=text)
                 restarts = current.get("restarts")
                 interrupted(tx, runtime, text, "interrupted", restarts)
-                return {
-                    "status": "terminal",
-                    "outcome": {
-                        "status": "failed",
-                        "error": {
-                            "message": text,
-                            "detail": {"reason": "interrupted"},
-                        },
-                    },
-                }
+                return state
             next_attempt = replace(
                 attempt,
                 until=decision.at,
@@ -1639,10 +1603,9 @@ class _Generation:
                 await _convert_partial(tx, frame)
             if phase in ("tools", "blocked"):
                 await _close_aborted_round(tx, current)
-            if ending is not None:
-                from .submissions import end_failed_run
+            from .submissions import end_failed_run
 
-                await end_failed_run(tx._tx, ending, "aborted")
+            await end_failed_run(tx._tx, ending, "aborted")
             return {"status": "terminal", "outcome": {"status": "aborted"}}
 
         await runtime.commit(finish, context)
@@ -1721,7 +1684,11 @@ class _Generation:
             if not succeeded:
                 terminal["status"] = "failed"
                 terminal["error"] = {"message": INCOMPLETE_RESPONSE}
-                await _end_model_error(tx, ending, assistant)
+                # Pi failModelError.
+                from .submissions import end_failed_run
+
+                text = assistant.error_message or INCOMPLETE_RESPONSE
+                await end_failed_run(tx._tx, ending, "model_error", detail=text)
             return {"status": "terminal", "outcome": terminal}
 
         await runtime.commit(settlement)
@@ -1835,16 +1802,16 @@ async def _result_entries(
     return ids
 
 
-async def _end_model_error(
-    tx: TaskTx, ending: Any, assistant: AgentAssistantMessage
-) -> None:
-    """End the run of a failed response (Pi failModelError)."""
-    if ending is None:
-        return
+async def _failed(
+    tx: TaskTx, ending: Any, reason: str, message: str, *, detail: str | None = None
+) -> Tree:
+    """The generation's failed end; the run it controls (``ending``, read by
+    ``_Generation._failure``) ends for the same ``reason``."""
     from .submissions import end_failed_run
 
-    text = assistant.error_message or INCOMPLETE_RESPONSE
-    await end_failed_run(tx._tx, ending, "model_error", detail=text)
+    await end_failed_run(tx._tx, ending, reason, detail=detail)
+    error = {"message": message, "detail": {"reason": reason}}
+    return {"status": "terminal", "outcome": {"status": "failed", "error": error}}
 
 
 async def _round_mode(
@@ -1971,17 +1938,7 @@ async def _end_cut_off(
         ending = await driver._failure(tx, current)
         if salvage:
             await _convert_partial(tx, frame)
-        if ending is not None:
-            from .submissions import end_failed_run
-
-            await end_failed_run(tx._tx, ending, "restart_limit", detail=text)
-        return {
-            "status": "terminal",
-            "outcome": {
-                "status": "failed",
-                "error": {"message": text, "detail": {"reason": "restart_limit"}},
-            },
-        }
+        return await _failed(tx, ending, "restart_limit", text, detail=text)
 
     await runtime.commit(ended)
 

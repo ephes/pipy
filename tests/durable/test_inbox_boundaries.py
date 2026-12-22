@@ -26,6 +26,7 @@ from pipy_harness.native.durable.canonical_codec import (
     encode_canonical,
 )
 from pipy_harness.native.durable.inspection_read import entries, peek_document, tasks
+from pipy_harness.native.durable.resolution import GENERATION_ADMISSION
 from pipy_harness.native.durable.storage import SubmissionQuery
 from pipy_harness.native.durable.submissions import LIVE, RUN
 
@@ -1023,7 +1024,7 @@ def test_deferred_boundary_waits_while_any_task_is_live(tmp_path):
             await asyncio.to_thread(
                 p._session.commit,
                 lambda tx: tx.create_task(
-                    api.GENERATION_ADMISSION,
+                    GENERATION_ADMISSION,
                     encode_canonical(seed(tmp_path)),
                     ownership={"kind": "conversation"},
                     conversation_id=tx.create_conversation({"kind": "ownerless"}).id,

@@ -8,6 +8,7 @@ from test_initial_submission_identity import contents, create, stores  # noqa: F
 
 from pipy_harness import durable_product_api as api
 from pipy_harness.native.durable.records import SubmissionId
+from pipy_harness.native.durable.resolution import GENERATION_ADMISSION
 
 
 def row(product, sid):
@@ -120,7 +121,7 @@ def legacy_admission(tx, product, key):
     message = api._user_message("legacy")
     entry = tx.append_entry(cid, api.message_entry(message))
     generation = tx.create_task(
-        api.GENERATION_ADMISSION,
+        GENERATION_ADMISSION,
         api.encode_canonical(
             api.seed(api.decode_canonical(header["template"]), message)
         ),

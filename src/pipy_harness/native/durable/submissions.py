@@ -182,21 +182,14 @@ async def open_run(
             "runId": generation,
         }
     )
-    tx._core.run_inputs[generation] = [placed.id]
-    run = await tx.doc(RUN, conversation_id=cid, key=str(generation), seed=None)
-    if run:
-        raise ValueError("Run already exists")
-    if clear_failure:
-        del (await tx.doc(LIVE, conversation_id=cid))["runFailure"]
-    run.update(
-        {
-            "runId": generation,
-            "taskId": generation,
-            "first": entry,
-            "inputs": [placed.id],
-            "active": True,
-            **({} if system is None else {"system": system}),
-        }
+    await write_run(
+        tx,
+        cid,
+        generation,
+        [placed.id],
+        entry,
+        system=system,
+        clear_failure=clear_failure,
     )
     return placed
 
@@ -456,7 +449,7 @@ async def prepare_failure(
 
 async def end_failed_run(
     tx: AsyncTx,
-    failure: Failure,
+    failure: Failure | None,
     reason: str,
     *,
     detail: str | None = None,
@@ -466,10 +459,13 @@ async def end_failed_run(
 
     ``withdraw`` settles queued inputs ``run_failed`` and keeps writes;
     ``continue`` applies the final boundary and starts the next run with its
-    users in the same commit, which keeps the failure.
+    users in the same commit, which keeps the failure. Nothing to end
+    without a ``failure``: the task controls no run (:func:`prepare_failure`).
     """
     from .inbox import apply_boundary, withdraw_queued_inputs
 
+    if failure is None:
+        return
     cid = failure.conversation_id
     if failure.held:
         failure.run["active"] = False
@@ -647,7 +643,6 @@ async def start_successor(
     from .conversation_inputs import child_successor, product_conversation
     from .product_binding import seed
     from .recovery_catalog import HEADER
-    from .resolution import GENERATION_ADMISSION
 
     if not product_conversation(tx, cid):
         # A child run's successor is seeded from its agent (DE31c).
@@ -656,28 +651,19 @@ async def start_successor(
     template = decode_canonical(cast(Tree, binding.snapshot().thaw())["template"])
     if isinstance(system, _Inherited):
         system = await latest_system(tx, cid, binding.get("latest_generation"))
-    task_id = await tx.create_task(
-        GENERATION_ADMISSION,
+    task_id = await create_generation(
+        tx,
+        cid,
         encode_canonical(seed(cast(Any, template), users[0].message, system)),
-        ownership={"kind": "conversation"},
-        conversation_id=cid,
-        trace=None,
+        users,
     )
-    for user in users:
-        tx.place_submission(user.id, user.entry, run_id=task_id)
-    tx._core.run_inputs[task_id] = [user.id for user in users]
-    run = await tx.doc(RUN, conversation_id=cid, key=str(task_id), seed=None)
-    if run:
-        raise ValueError("Run already exists")
-    run.update(
-        {
-            "runId": task_id,
-            "taskId": task_id,
-            "first": users[0].entry if first is None else first,
-            "inputs": [user.id for user in users],
-            "active": True,
-            **({} if system is None else {"system": system}),
-        }
+    await write_run(
+        tx,
+        cid,
+        task_id,
+        [user.id for user in users],
+        users[0].entry if first is None else first,
+        system=system,
     )
     binding["latest_generation"] = task_id
     if not keep_failure:
@@ -707,7 +693,6 @@ async def start_continue(
     from .inbox import apply_boundary, prepare_boundary, queue_modes
     from .product_binding import seed, with_system
     from .recovery_catalog import HEADER
-    from .resolution import GENERATION_ADMISSION
 
     binding = await tx.doc(HEADER)
     latest = binding.get("latest_generation")
@@ -720,15 +705,80 @@ async def start_continue(
         if not placed.users
         else seed(template, placed.users[0].message, system)
     )
+    task_id = await create_generation(tx, cid, encode_canonical(start), placed.users)
+    continued = await write_continue(
+        tx, cid, task_id, key, placed, failure, latest, system=system
+    )
+    binding["latest_generation"] = task_id
+    return continued
+
+
+async def create_generation(
+    tx: AsyncTx, cid: int, seed: Tree, users: tuple[Any, ...]
+) -> int:
+    """Pi startRun: a generation that takes the placed ``users``. It is
+    created after their entries, so the run ID follows its inputs."""
+    from .resolution import GENERATION_ADMISSION
+
     task_id = await tx.create_task(
         GENERATION_ADMISSION,
-        encode_canonical(start),
+        seed,
         ownership={"kind": "conversation"},
         conversation_id=cid,
         trace=None,
     )
-    for user in placed.users:
+    for user in users:
         tx.place_submission(user.id, user.entry, run_id=task_id)
+    return task_id
+
+
+async def write_run(
+    tx: AsyncTx,
+    cid: int,
+    task_id: int,
+    inputs: list[int],
+    first: int | None,
+    *,
+    system: str | None = None,
+    clear_failure: bool = False,
+) -> None:
+    """The run document of a run that generation ``task_id`` starts.
+
+    ``clear_failure``: a run started outside a failed run's commit clears its
+    ``runFailure``. Callers peek first, so admission creates no empty
+    document. ``system`` is the run's system record (DE44zc)."""
+    tx._core.run_inputs[task_id] = list(inputs)
+    run = await tx.doc(RUN, conversation_id=cid, key=str(task_id), seed=None)
+    if run:
+        raise ValueError("Run already exists")
+    run.update(
+        {
+            "runId": task_id,
+            "taskId": task_id,
+            **({} if first is None else {"first": first}),
+            "inputs": inputs,
+            "active": True,
+            **({} if system is None else {"system": system}),
+        }
+    )
+    if clear_failure:
+        del (await tx.doc(LIVE, conversation_id=cid))["runFailure"]
+
+
+async def write_continue(
+    tx: AsyncTx,
+    cid: int,
+    task_id: int,
+    key: str | None,
+    placed: Any,
+    failure: Tree | None,
+    latest: int | None,
+    *,
+    system: str | None = None,
+) -> SubmissionRecord:
+    """The continue that joins the kept items ``placed`` in a new run, and the
+    run's document. ``failure`` is the committed ``runFailure``, ``latest``
+    the conversation's latest generation."""
     continued = await tx.create_submission(
         {
             "conversationId": cid,
@@ -738,28 +788,20 @@ async def start_continue(
             "runId": task_id,
         }
     )
-    tx._core.run_inputs[task_id] = [*(user.id for user in placed.users), continued.id]
-    run = await tx.doc(RUN, conversation_id=cid, key=str(task_id), seed=None)
-    if run:
-        raise ValueError("Run already exists")
     first = placed.first
     if failure is not None and "first" in failure and failure["taskId"] == latest:
         # Only the latest run's failure: a continue-policy successor that
         # answered keeps an older one (DE19d).
         first = failure["first"]
-    run.update(
-        {
-            "runId": task_id,
-            "taskId": task_id,
-            **({} if first is None else {"first": first}),
-            "inputs": [*(user.id for user in placed.users), continued.id],
-            "active": True,
-            **({} if system is None else {"system": system}),
-        }
+    await write_run(
+        tx,
+        cid,
+        task_id,
+        [*(user.id for user in placed.users), continued.id],
+        first,
+        system=system,
+        clear_failure=failure is not None,
     )
-    binding["latest_generation"] = task_id
-    if failure is not None:
-        del (await tx.doc(LIVE, conversation_id=cid))["runFailure"]
     return continued
 
 

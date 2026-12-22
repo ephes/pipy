@@ -40,7 +40,6 @@ Python spelling, documented decisions (docs/specs/2026-12-07-durable-de28-slices
 from __future__ import annotations
 
 import asyncio
-import inspect
 import threading
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -49,7 +48,14 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, Protocol, cast, final
 
 from ..agent.json_values import OwnedJson
-from .document_observers import WatchEnd, _attach_loop, _not_cancelled
+from .document_observers import (
+    WatchEnd,
+    _attach_loop,
+    _not_cancelled,
+    close_end,
+    deliver,
+    end_observer,
+)
 from .document_watches import DocumentWatching
 from .documents import Token
 from .documents import resolve as _resolve
@@ -338,41 +344,9 @@ class _Views:
     def _call(self, windowed: _Windowed, call: ViewValue) -> None:
         with self.lock:
             observer, loop = windowed.observer, windowed.loop
-        if observer is None:
-            return  # detached, also by an earlier observer's call
-
-        def fault(error: BaseException) -> None:
-            try:
-                self._session._listener_error(error)
-            finally:
-                detached = windowed.leave()
-                if detached is not None:
-                    self._end(detached, WatchEnd("listener_error", error), loop)
-
-        try:
-            result = observer.advance(call, None)
-            if inspect.isawaitable(result):
-                from .session_core import _observe_awaitable
-
-                _observe_awaitable(result, loop, fault)
-        except Exception as error:  # noqa: BLE001 - a host fault is contained
-            fault(error)
-
-    def _end(
-        self,
-        observer: ViewObserver,
-        end: WatchEnd,
-        loop: asyncio.AbstractEventLoop | None,
-    ) -> None:
-        report = self._session._listener_error
-        try:
-            result = observer.end(end)
-            if inspect.isawaitable(result):
-                from .session_core import _observe_awaitable
-
-                _observe_awaitable(result, loop, report)
-        except Exception as error:  # noqa: BLE001 - an end cannot fail the Session
-            report(error)
+        # ``None``: detached, also by an earlier observer's call.
+        if observer is not None:
+            deliver(self._session, observer, call, loop, windowed.leave)
 
     def _closing(self) -> None:
         """Close began (also on failure): end every observer once, at the seal."""
@@ -380,18 +354,14 @@ class _Views:
         with self.lock:
             self._closed = True
             observers = [w for m in self._mounts.values() for w in m.observers]
-        end = WatchEnd(
-            "failed", failure if failure is not None else RuntimeError("session closed")
-        )
         for windowed in observers:
             loop = windowed.loop
             observer = windowed.leave()
             if observer is not None:
-                # A watch (DE28d) ends ``ended`` at a clean close (Pi ``closeEnds``).
-                clean = failure is None and getattr(
-                    observer, "ends_ended_at_close", False
-                )
-                self._end(observer, WatchEnd("ended") if clean else end, loop)
+                # A watch (DE28d) says so of itself.
+                watch = getattr(observer, "ends_ended_at_close", False)
+                end = close_end(failure, watch=watch)
+                end_observer(self._session, observer, end, loop)
 
 
 def _document_ops(

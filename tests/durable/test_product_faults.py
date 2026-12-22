@@ -8,8 +8,7 @@ import pytest
 from generation_support import Wire
 from test_product_session import profile
 
-from pipy_harness import durable_product_api as product_api
-from pipy_harness.native.durable import sqlite
+from pipy_harness.native.durable import resolution, sqlite
 from pipy_harness.native.durable import tx as tx_module
 from pipy_harness.native.durable.inspection_read import entries, tasks
 from pipy_harness.native.durable.product_binding import header
@@ -43,7 +42,7 @@ def test_real_initializer_failure_rolls_back_entry_and_header_then_one_input(
     tmp_path, monkeypatch
 ):
     wire = Wire()
-    actual = product_api.GENERATION_ADMISSION
+    actual = resolution.GENERATION_ADMISSION
 
     def fail(_):
         raise ValueError("synthetic private initializer failure")
@@ -59,7 +58,7 @@ def test_real_initializer_failure_rolls_back_entry_and_header_then_one_input(
         )
         try:
             with monkeypatch.context() as patch:
-                patch.setattr(product_api, "GENERATION_ADMISSION", broken)
+                patch.setattr(resolution, "GENERATION_ADMISSION", broken)
                 with pytest.raises(DurableProductError, match="unavailable"):
                     await product.submit("never accepted")
             facts = await product._read(
