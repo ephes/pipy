@@ -5,12 +5,16 @@ from __future__ import annotations
 import json
 from typing import cast
 
+import pytest
+
 from pipy_harness.native.auth_store import (
+    AuthFileUnreadableError,
     AuthStore,
     ProviderAuthRequestConfig,
     clear_stored_command_results,
     env_api_key,
     find_env_keys,
+    modify_stored_credential,
     provider_auth_status,
     provider_available,
     resolve_config_value,
@@ -142,6 +146,39 @@ def test_auth_store_set_get_remove(tmp_path):
     assert isinstance(persisted["tuple"], list)
     store2.remove("openai")
     assert _store(tmp_path).get("openai") is None
+
+
+@pytest.mark.parametrize(
+    ("damaged", "reason"),
+    [
+        (b'{"anthropic": {"type": "api_key", "key": "synthetic-a"},}', "invalid JSON"),
+        (b"[]", "not a JSON object"),
+        (b'{"anthropic": "\xff"}', "not UTF-8"),
+    ],
+    ids=["trailing-comma", "list", "bytes"],
+)
+def test_a_damaged_auth_file_is_never_overwritten(tmp_path, damaged, reason):
+    path = tmp_path / "auth.json"
+    path.write_bytes(damaged)
+    store = AuthStore(path=path)
+    # Reading still treats it as no logins; every write refuses.
+    assert store.get("anthropic") is None
+    for write in (
+        lambda: store.set("mistral", {"type": "api_key", "key": "synthetic-m"}),
+        lambda: store.remove("anthropic"),
+        lambda: modify_stored_credential(path, "mistral", lambda _entry: {"key": "m"}),
+    ):
+        with pytest.raises(AuthFileUnreadableError, match=reason) as caught:
+            write()
+        assert "synthetic-a" not in str(caught.value)
+        assert path.read_bytes() == damaged
+
+
+def test_an_empty_auth_file_can_be_written(tmp_path):
+    path = tmp_path / "auth.json"
+    path.write_text("\n")
+    AuthStore(path=path).set("mistral", {"type": "api_key", "key": "synthetic-m"})
+    assert list(json.loads(path.read_text())) == ["mistral"]
 
 
 def test_prepared_auth_reload_is_redacted_detached_validated_and_live_shaped(
@@ -518,8 +555,6 @@ def test_command_real_descendant_pipe_cleanup(monkeypatch, tmp_path):
     import shlex
     import sys
 
-    import pytest
-
     from pipy_harness.native import auth_store
 
     if not hasattr(os, "fork"):
@@ -681,8 +716,6 @@ def test_command_timeout_grants_grace_to_descendant_of_exited_leader(
     import sys
     import time
     from types import SimpleNamespace
-
-    import pytest
 
     from pipy_harness.native import auth_store
 

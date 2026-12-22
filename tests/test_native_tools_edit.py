@@ -169,6 +169,21 @@ def test_crlf_and_bom_survive(tmp_path: Path) -> None:
     assert target.read_bytes() == b"\xef\xbb\xbfgamma\r\ndelta\r\n"
 
 
+@pytest.mark.parametrize("encoding", ["latin-1", "cp1252"])
+def test_a_file_that_is_not_utf8_is_left_unchanged(
+    tmp_path: Path, encoding: str
+) -> None:
+    target = tmp_path / "old.txt"
+    before = 'x = 1\nname = "Müller"\n'.encode(encoding)
+    target.write_bytes(before)
+
+    result = _invoke(tmp_path, {"path": "old.txt", **_one("x = 1", "x = 2")})
+
+    assert result.is_error is True
+    assert "old.txt. It is not valid UTF-8 (line 2)" in result.output_text
+    assert target.read_bytes() == before
+
+
 def test_fuzzy_match_keeps_unchanged_lines(tmp_path: Path) -> None:
     target = tmp_path / "q.txt"
     target.write_text("say “hi”  \nkeep’ \nend\n")

@@ -115,9 +115,10 @@ def returned(
         error_messages=messages,
         # Pi ``textOf``: the text without images (a result with blocks
         # stores their text joined), bounded as the model reads it.
-        script_text=bound_text(
-            outcome.result.content.value, tree.get("limits")
-        ).content,
+        # Version 1 is a text within the bound, projected whole.
+        script_text=outcome.result.content.value
+        if tree["version"] == 1
+        else bound_text(outcome.result.content.value, tree.get("limits")).content,
         # Pi ``nestedResult.usage``: the call's own spend, already charged
         # under its name when it settled (DE38b4).
         usage=message.usage,

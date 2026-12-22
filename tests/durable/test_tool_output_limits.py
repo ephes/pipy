@@ -10,6 +10,8 @@ A tool without limits stores exactly what it did before.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 from test_tool_adapters import (
     Probe,
@@ -20,6 +22,7 @@ from test_tool_adapters import (
     tool_results,
 )
 
+from pipy_harness.native.agent.content import NO_STRUCTURED_CONTENT
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.tool_execution import ToolRegistration
@@ -30,6 +33,7 @@ from pipy_harness.native.durable.tool_output_values import (
 from pipy_harness.native.durable.tool_resolution import executable_tool
 from pipy_harness.native.durable.tool_values import read_native_tool_output
 from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
+from pipy_harness.native.tools.read import ReadTool
 
 SCHEMA = {"type": "object", "properties": {"x": {"type": "integer"}}}
 TEXT = "\n".join(f"line {n}" for n in range(1, 11))
@@ -135,6 +139,63 @@ def test_limits_survive_a_reopen(tmp_path, monkeypatch):
     assert outcome.result.content.value == TEXT
     again = project_tool_output(stored, outcome)
     assert again.content.value == result.content.value
+
+
+class Page:
+    """Pi's ``read`` over one page of ``big.txt``."""
+
+    def __init__(self, offset):
+        self.offset = offset
+        self.definition = ToolDefinition("lines", "lines", SCHEMA)
+
+    def invoke(self, request, context):
+        arguments = {"path": "big.txt", "offset": self.offset}
+        result = ReadTool().invoke(replace(request, arguments=arguments), context)
+        # Without a schema of its own a nested call's value is its text.
+        return replace(result, structured_content=NO_STRUCTURED_CONTENT)
+
+
+@pytest.mark.parametrize("offset", [1, 2001])
+@pytest.mark.parametrize("width", [0, 100], ids=["lines", "bytes"])
+@pytest.mark.parametrize("nested", [False, True], ids=["model", "nested"])
+def test_a_cut_read_page_keeps_its_first_lines(
+    session, tmp_path, offset, width, nested
+):
+    (tmp_path / "big.txt").write_text(
+        "".join(f"line {n}{'.' * width}\n" for n in range(1, 5001))
+    )
+    seen = []
+
+    class Caller:
+        definition = ToolDefinition("caller", "caller", SCHEMA)
+
+        def invoke(self, request, context):
+            seen.append(context.nested_tools.execute("lines", {"x": 1}))
+            return ToolExecutionResult(
+                request.tool_request_id,
+                "called",
+                provider_correlation_id=request.provider_correlation_id,
+            )
+
+    page = ToolRegistration(Page(offset), "fixture.lines", "1", "unsafe")
+    tools = [executable_tool(page)]
+    if nested:
+        caller = ToolRegistration(Caller(), "fixture.caller", "1", "unsafe")
+        tools.append(executable_tool(caller))
+    conversation, rows = run(
+        session, tmp_path, tools, calls=("caller" if nested else "lines",)
+    )
+    assert completed(rows)
+    if nested:
+        (result,) = seen
+        texts = [result.content, result.script_text, result.structured_content]
+    else:
+        (message,) = tool_results(session, conversation)
+        texts = [message.content.value]
+    for text in texts:
+        assert text.startswith(f"line {offset}{'.' * width}\n")
+        assert f"[Showing lines {offset}-" in text.splitlines()[-1]
+        assert "[tool output truncated]" not in text
 
 
 def test_a_tool_without_limits_stores_what_it_did_before(session, tmp_path):

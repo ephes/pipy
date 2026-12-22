@@ -3839,6 +3839,19 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Fixed
 
+- Durable sessions show the model whole `read` pages again. `read` fills the
+  2000-line / 50 KB bound and then adds its `[Showing lines …]` notice; the
+  durable bound counted the notice too and dropped the first lines of the
+  page, so paging through a file left gaps. The bound now leaves room for a
+  tool's notice (4 lines, 1 KB). `bash`, `grep`, `find` and `ls` gain the
+  same, and so do nested calls. Stored results keep their projection.
+- `edit` refuses a file that is not valid UTF-8 and leaves it unchanged.
+  Before, one edit replaced every Latin-1 character of the file with U+FFFD
+  and reported success. This deviates from Pi.
+- `/login`, `/logout` and token refreshes never overwrite an `auth.json` that
+  exists but cannot be read, for example after a typo. They report the
+  position of the error instead; before, a login saved only its own entry and
+  lost every other one.
 - A tool result longer than 65,536 characters completes (DE45g-F6). It used
   to end as `Tool failed (invocation_exception).` on the durable path and as
   an error result in the ordinary loop, with its output lost. A result has

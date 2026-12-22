@@ -618,8 +618,9 @@ agent loop does not check structured content against `output_schema`; the
 check is durable-only, as in Pi, where only the durable Harness has it.
 
 **Bounding after the hooks.** A result whose text exceeds the output bound
-(50 KiB or 2000 lines), whether the tool's own or a hook's, is stored whole
-as stored output version 2, whose projection shows the model its bounded
+(50 KiB or 2000 lines, plus 1 KiB and 4 lines for the notice a tool adds to
+output it already cut, as `read` does), whether the tool's own or a hook's, is
+stored whole as stored output version 2, whose projection shows the model its bounded
 tail and `[tool output truncated]`; before DE24d such a result without
 diagnostics was stored as version 1 and projected whole. Pi bounds the
 stored result itself and adds a `truncated` diagnostic; native keeps the

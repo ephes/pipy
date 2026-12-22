@@ -230,8 +230,18 @@ def _edit_locked(
     raw = _read(absolute)
     _throw_if_aborted(context)
 
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        # Deviation from Pi, which decodes with U+FFFD and writes that back:
+        # one edit would destroy every such character of the file.
+        line = raw.count(b"\n", 0, exc.start) + 1
+        raise EditError(
+            f"Could not edit file: {path_arg}. It is not valid UTF-8 (line {line}); "
+            "the file was left unchanged. Edit it with bash in its own encoding."
+        ) from None
     # The model will not include an invisible BOM in oldText.
-    bom, content = split_bom(raw.decode("utf-8", errors="replace"))
+    bom, content = split_bom(text)
     ending = detect_line_ending(content)
     base, new = apply_edits_to_normalized_content(
         normalize_to_lf(content), edits, path_arg

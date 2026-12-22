@@ -495,12 +495,13 @@ class AuthStore:
 
         The file is re-read under the auth-file lock, so an entry another
         writer changed meanwhile (a rotated OAuth refresh token persisted by a
-        worker thread or another process) is kept, not reverted.
+        worker thread or another process) is kept, not reverted. Raises
+        :class:`AuthFileUnreadableError` when the file exists but is damaged.
         """
 
         detached = _detach_auth_value(entry)
         with auth_file_lock(self.path):
-            merged = _read_auth_file(self.path)
+            merged = _read_auth_file_for_update(self.path)
             merged[provider] = detached
             _write_auth_file(self.path, merged)
         self._data = merged
@@ -510,7 +511,7 @@ class AuthStore:
         """Pi ``AuthStorage.delete``: a locked single-key removal."""
 
         with auth_file_lock(self.path):
-            merged = _read_auth_file(self.path)
+            merged = _read_auth_file_for_update(self.path)
             removed = provider in merged or provider in self._data
             if not removed:
                 return False
@@ -569,13 +570,45 @@ def auth_file_lock(path: Path) -> Iterator[None]:
             os.close(fd)
 
 
-def _read_auth_file(path: Path) -> dict[str, object]:
+class AuthFileUnreadableError(OSError):
+    """``auth.json`` exists but cannot be read, so nothing may be written."""
+
+
+def _read_auth_file_for_update(path: Path) -> dict[str, object]:
+    """The entries a write must keep. Only a missing or empty file has none.
+
+    Raises :class:`AuthFileUnreadableError` for anything else that is not a
+    JSON object: written back as empty, it would lose every other login.
+    """
+
     try:
         # Pi ``stripBom``: a leading byte order mark is not part of the JSON.
-        body = json.loads(path.read_text(encoding="utf-8").removeprefix("\ufeff"))
-    except (FileNotFoundError, OSError, json.JSONDecodeError):
+        text = path.read_text(encoding="utf-8").removeprefix("\ufeff")
+        body = json.loads(text) if text.strip() else {}
+    except FileNotFoundError:
         return {}
-    return _detach_auth_data(body) if isinstance(body, dict) else {}
+    except json.JSONDecodeError as exc:
+        reason = f"invalid JSON at line {exc.lineno}, column {exc.colno}"
+    except UnicodeDecodeError:
+        reason = "not UTF-8 text"
+    except OSError as exc:
+        reason = exc.strerror or type(exc).__name__
+    else:
+        if isinstance(body, dict):
+            return _detach_auth_data(body)
+        reason = "not a JSON object"
+    # Never chained: the decoder's error carries the file's text.
+    raise AuthFileUnreadableError(
+        f"{path} was left unchanged because it cannot be read ({reason}). "
+        "Repair or move the file, then try again."
+    )
+
+
+def _read_auth_file(path: Path) -> dict[str, object]:
+    try:
+        return _read_auth_file_for_update(path)
+    except AuthFileUnreadableError:
+        return {}
 
 
 def _write_auth_file(path: Path, data: Mapping[str, object]) -> None:
@@ -602,7 +635,7 @@ def modify_stored_credential(
     """
 
     with auth_file_lock(path):
-        data = _read_auth_file(path)
+        data = _read_auth_file_for_update(path)
         entry = data.get(provider)
         current = dict(entry) if isinstance(entry, dict) else None
         replacement = modify(current)

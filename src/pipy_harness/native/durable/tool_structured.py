@@ -42,7 +42,7 @@ from pipy_harness.native.tools.pi_schema import (
     pi_tool_arguments,
 )
 
-from .tool_output_values import bound_text
+from .tool_output_values import bound_text, exceeds_bound
 from .tool_output_window import truncated_tree
 from .tool_progress_values import (
     DIAGNOSTIC_CHARACTERS,
@@ -192,7 +192,10 @@ def output_value(result: Any, limits: Tree | None = None) -> object:
     one image or text, or the list of its items. Block texts are not bounded
     (Pi bounds the whole content; DE25)."""
     if not result.blocks:
-        return bound_text(result.content.value, limits).content
+        text = result.content.value
+        if limits is None and not exceeds_bound(text):
+            return text
+        return bound_text(text, limits).content
     items: list[object] = []
     for block in result.blocks:
         if type(block) is TextContent:

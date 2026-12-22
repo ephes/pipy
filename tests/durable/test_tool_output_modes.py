@@ -348,7 +348,6 @@ def test_bounded_bash_output_is_the_same_committed_result_in_every_mode(
     from test_tui_transcript import Terminal
 
     from pipy_harness.native.automation.serialize import serialize_message
-    from pipy_harness.native.tools.truncate import truncate_tail
     from pipy_harness.native.ui.durable_transcript import attach_transcript
 
     path = tmp_path / "product.sqlite"
@@ -371,9 +370,8 @@ def test_bounded_bash_output_is_the_same_committed_result_in_every_mode(
     assert spill.read_text().splitlines()[-1] == f"line {LINES - 1}"
     assert len(spill.read_text().splitlines()) == LINES
 
-    # The ordinary bash tool keeps the last 2000 lines and spills the rest;
-    # the durable projection bounds that text once more to its window, with
-    # its notice (Pi durable ``boundContent``).
+    # The ordinary bash tool keeps the last 2000 lines, spills the rest and
+    # says so; the durable projection leaves room for that notice.
     ordinary = _ordinary_bash_result(tmp_path, wire.command)
     try:
         ordinary_spill = ordinary.details["fullOutputPath"]
@@ -381,13 +379,8 @@ def test_bounded_bash_output_is_the_same_committed_result_in_every_mode(
             **ordinary.details,
             "fullOutputPath": str(spill),
         }
-        expected = truncate_tail(
-            ordinary.output_text.replace(ordinary_spill, str(spill)),
-            max_bytes=50 * 1024,
-            max_lines=2000,
-        ).content
-        assert message.content.value == (
-            expected + "\n<harness>\n[tool output truncated]\n</harness>"
+        assert message.content.value == ordinary.output_text.replace(
+            ordinary_spill, str(spill)
         )
     finally:
         Path(ordinary_spill).unlink(missing_ok=True)
@@ -434,7 +427,7 @@ def test_bounded_bash_output_is_the_same_committed_result_in_every_mode(
         shown.count(f"[Full output: {spill}. Truncated: showing 2000 of {LINES} lines]")
         == 1
     )
-    assert shown.count("[tool output truncated]") == 1
+    assert "[tool output truncated]" not in shown
     spill.unlink()
 
 

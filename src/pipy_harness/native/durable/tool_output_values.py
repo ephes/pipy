@@ -101,6 +101,23 @@ class Bounded:
     dropped_lines: int = 0
 
 
+# The built-in tools cut their output to the bound and then append notice lines
+# ("Showing lines 1-2000 of N ..."). Without room for those, the tail projection
+# would drop the first lines of the page the notice says it shows.
+NOTICE_LINES = 4
+NOTICE_BYTES = 1024
+
+
+def exceeds_bound(text: str) -> bool:
+    """Whether a result without limits of its own is bounded at all: only past
+    the native bound plus the room for a tool's own notice."""
+    return truncate_tail(
+        text,
+        max_bytes=OUTPUT_BYTES + NOTICE_BYTES,
+        max_lines=OUTPUT_LINES + NOTICE_LINES,
+    ).truncated
+
+
 def bound_text(text: str, limits: dict[str, Any] | None) -> Bounded:
     """The text a reader sees under ``limits`` (``None``: the native bound);
     Pi's limits bound by Pi's ``boundOutput`` (DE33f)."""

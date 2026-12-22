@@ -18,7 +18,7 @@ from .generation_tasks import (
     generation_row,
 )
 from .records import shape
-from .tool_output_values import check_ending, project_tool_output
+from .tool_output_values import check_ending, exceeds_bound, project_tool_output
 
 Tree = dict[str, Any]
 
@@ -263,7 +263,7 @@ def native_tool_output(
         or limits is not None
         or rejection is not None
         or ended is not None
-        or _beyond_bound(outcome.result.content.value)
+        or exceeds_bound(outcome.result.content.value)
     ):
         tree.update(
             version=2,
@@ -298,14 +298,6 @@ def _check_cause(tree: Tree) -> None:
                 refuse()
     if "rejection" in tree and "ended" in tree:
         refuse()
-
-
-def _beyond_bound(text: str) -> bool:
-    from pipy_harness.native.tools.truncate import truncate_tail
-
-    from .tool_progress_values import OUTPUT_BYTES, OUTPUT_LINES
-
-    return truncate_tail(text, max_bytes=OUTPUT_BYTES, max_lines=OUTPUT_LINES).truncated
 
 
 def read_native_tool_output(value: object) -> tuple[Tree, ToolExecutionOutcome]:

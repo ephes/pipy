@@ -436,7 +436,9 @@ openai-completions) construct from the catalog via `native/provider_construction
   credential another process refreshed, persist the rotated one), and
   `AuthStore.set`/`remove` merge one key into the file under the same lock
   (Pi `AuthStorage.modify`/`delete`), so an owner-thread write cannot revert a
-  rotated token. The Responses adapter omits `prompt_cache_retention` and
+  rotated token. Reading treats an unreadable `auth.json` as no logins; every
+  write refuses it (`AuthFileUnreadableError`) and leaves the file unchanged.
+  The Responses adapter omits `prompt_cache_retention` and
   `prompt_cache_options` for Pi's `isChatGPTSignIn` (provider `openai`, base
   URL exactly `https://api.openai.com/v1`, key not starting `sk-`); a
   `subscription_sharing_usage_limit_exceeded` error names the code and the
