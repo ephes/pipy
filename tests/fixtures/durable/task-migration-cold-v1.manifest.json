@@ -3,10 +3,10 @@
   "phase": "task-migration-cold-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "interrupted": "17ba6e0c35992d89139d14abca93262876e232be1e8a36dcad3b7d193ec88b4c"
+    "interrupted": "c3383222cbf6231728cb2f6ec60452d22fe65d71c522212c294bb3bf13e6c3bd"
   },
   "closure": {
-    "CHANGELOG.md": "3173c931cb947c98bbf498c13e9f6f8feebffb6ab247c128d87198aabcc7efe7",
+    "CHANGELOG.md": "b2894e6977679a5aa95ca3d7461b67a6a6dfa54074e29767aa7c2027fc896e78",
     "docs/architecture.md": "d60e045d0c1f7e30b6fcd42f8a765e07f8239bcfd33411b3db5b4eb3720f241d",
     "docs/backlog.md": "704686704b7e447e75c1557fcf250daf73104a6868e08636dc34a11e075659ab",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",

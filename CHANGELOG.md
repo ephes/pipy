@@ -15,6 +15,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - Three codemode tests and one overflow-pattern test no longer fail on a busy
   machine: a script's deadline passes once its call has arrived, and the
   pattern is checked by how its CPU time grows.
+- The stopped-command shell test without `os.waitid` no longer fails on a busy
+  machine. Its writing process can wait more than 100 ms for the CPU, which the
+  shell rightly takes for silence, so the test uses a longer grace period.
 - DE45h4 repairs finding DE45h3-F1. The completed phase's fresh-process
   `attest()` refused a valid run with "native producer drift": the run
   records `local_shell_record`, which DE44zl imports lazily, and a fresh

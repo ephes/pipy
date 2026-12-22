@@ -786,8 +786,8 @@ def test_without_waitid_the_exit_is_observed_by_reaping(
     assert env._groups._live == set()
 
 
-# Writes without forking, so the gaps between its writes stay far below the
-# grace period even under load, and the call stays open until the stop.
+# Writes without forking and holds the call open until the stop. A loaded host
+# can keep it off the CPU for more than 100 ms, which is real silence.
 WRITER = "(while :; do echo x; done) & echo $! > writer.pid; exit 0"
 # A descendant that leaves the command's process group and keeps writing.
 ESCAPED = (
@@ -811,6 +811,8 @@ def test_a_stopped_command_settles_while_an_unkilled_descendant_writes(
     descendant that left the group escapes the group kill."""
     if not waitid:
         monkeypatch.delattr(os, "waitid")
+        # Longer than the writer waits for the CPU, else the call ends first.
+        monkeypatch.setattr(local_shell, "EXIT_STDIO_GRACE", 1.0)
     cancel = threading.Event()
     timer = threading.Timer(1, cancel.set)
     timer.start()
