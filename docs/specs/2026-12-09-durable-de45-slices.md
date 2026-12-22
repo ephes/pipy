@@ -2954,7 +2954,8 @@ Decisions:
    no longer on main, and DE45h voids acceptance after a code change. So
    the candidate is the branch base on main, `dd1809cb` (batch 85, `src`
    tree `64a93b44`). The receipt pools candidates per cell, so the
-   already decided cells keep their `b2e56443` samples. The 1,000 cell
+   already decided cells keep their builds (`4a9fc012` or `b2e56443`).
+   The 1,000 cell
    got no candidate sample before its baseline is complete (DE45a2), so
    the build is named, not yet measured. **Open point for the
    coordinator:** the 100 cell passed on `b2e56443` (0.29x), before
@@ -2996,11 +2997,11 @@ Decisions:
    rule needs both conditions. These cells ran on `dd1809cb`'s `src` (with
    DE25e: a parallel round's three tool calls now run concurrently, so
    more of pipy's jobs queue for the line at once). DE45q6's three-tool
-   cells at 8 conversations and 1 or 4 ms showed 0.34–0.83% on the
+   cells at 8 conversations and 1 or 4 ms showed 0.34–0.45% on the
    earlier `src`. The decisive cells keep their DE45q measurement on the
    earlier build. `three-tools/memory/0ms/32`, the nearest measured
    neighbour on the DE25e build, waits 0.7%, far from 25%, so D1 stays
-   retained. 33 cells stay `pending-quiet`: the four 20 ms cells at 32
+   retained. 33 cells stay `pending-quiet`: the three 20 ms cells at 32
    conversations other than `one-tool/memory`, every 64-conversation
    cell except the two Memory 0 ms cells, and every 128-conversation
    cell. Several need quiet windows longer than one night (a 128-cell at
@@ -3019,8 +3020,10 @@ baseline, budget, group-commit, reconciliation and inventory test files
 receipt or reconciliation"` 1932 passed (`-n 2`); the four repo-wide
 guards 176 passed; ruff, mypy and `just docs-build` clean. Manifests
 rehashed for the changed docs and CHANGELOG. No driver and no test
-changed, so no review ran (pure measurement record, as the brief
-ordered).
+changed, so no review ran in the measuring run (pure measurement record,
+as its brief ordered). The batch 86 integration review (2026-12-22)
+corrected three statements in decisions 2 and 4; no measurement or result
+changed.
 
 ## DE45h — close on the delivered revision
 
