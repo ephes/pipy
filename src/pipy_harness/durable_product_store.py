@@ -27,6 +27,7 @@ from pipy_harness.native.durable.generation_agent import AgentSource
 from pipy_harness.native.models import ProviderRequest
 from pipy_harness.native.tools.base import ToolDefinition
 
+from .native.durable.bash_guard import BackgroundBashJob
 from .native.durable.canonical_codec import decode_canonical, encode_canonical
 from .native.durable.generation import check_seed_anchors
 from .native.durable.inspection_read import entries, tasks
@@ -56,7 +57,7 @@ from .native.durable.product_values import (
     UnsupportedDurableCapability,
 )
 from .native.durable.recovery_catalog import HEADER, RecoveryCatalog
-from .native.durable.reports import OnReport
+from .native.durable.reports import OnReport, Report, safe_report
 from .native.durable.resolution_values import ResolutionError
 from .native.durable.session import SessionClosedError
 from .native.durable.session_core import Session, SyncTx
@@ -253,10 +254,18 @@ async def _acquire(
 async def _acquire_existing(
     path: Path, setup: Callable[[Session], T], on_report: OnReport | None
 ) -> tuple[Session, T]:
+    def warn(text: str) -> None:
+        error = BackgroundBashJob(text)
+        safe_report(on_report, Report("host_error", error, callback="env"))
+
     try:
         return await _acquire(
             lambda: open_sqlite_storage(
-                str(path), mode="open", schema_policy="validate_current"
+                str(path),
+                mode="open",
+                schema_policy="validate_current",
+                # Without a sink nobody would read the warning: refused then.
+                on_background_job=None if on_report is None else warn,
             ),
             setup,
             on_report,

@@ -126,6 +126,7 @@ from pipy_harness.native.mcp.sign_in import open_browser
 from pipy_harness.native.package_resources import PackageResourceRoots
 from pipy_harness.native.package_runtime import (
     compose_package_runtime,
+    report_disabled_packages,
 )
 from pipy_harness.native.project_trust import (
     has_trust_requiring_project_resources,
@@ -820,6 +821,10 @@ def _prepare_startup(
         include_package_themes=not resource_options.no_themes,
         explicit_theme_paths=resource_options.theme_paths,
     )
+    if inputs.initial_extension_batch is None:  # Else reported with the batch.
+        report_disabled_packages(
+            package_roots, partial(emit_diagnostic, None, error_stream)
+        )
     # Apply the settings resource enable/disable directives (Pi pi config):
     # disabled skills/prompts are dropped from what is registered.
     workspace_resources = WorkspaceResources.discover(

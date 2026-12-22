@@ -20,6 +20,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from .bash_guard import BackgroundBashJob
 from .registry import BUILTIN_TASK_NAMES, Registry
 from .reports import HOST_CALLBACKS, REPORT_KINDS, Report
 from .scheduler_reports import AutomaticCompactionFailed
@@ -72,8 +73,9 @@ def _extension(name: object, registry: Registry[Any] | None) -> str:
 
 def report_line(report: Report, registry: Registry[Any] | None = None) -> str:
     """One report as ``Durable report: <kind> key=value ...``; a failed
-    automatic compaction in its own fixed words."""
-    if type(report.error) is AutomaticCompactionFailed:
+    automatic compaction and a surviving background job in their own fixed
+    words."""
+    if type(report.error) in (AutomaticCompactionFailed, BackgroundBashJob):
         return str(report.error)
     parts = [f"Durable report: {_fixed(report.kind, REPORT_KINDS)}"]
     if report.reason is not None:

@@ -7,8 +7,10 @@ on macOS a ``flock`` there makes SQLite's own ``fcntl`` locking report
 "database is locked". Lock contents are diagnostics only and never decide
 ownership. A second persistent flock on ``<database>-wal-shm`` is passed only
 to durable bash. A new owner needs both locks, even after a host crash or a
-clean close with a surviving background job. Both names must stay in place
-for as long as any copy is held. Nothing is stolen by age.
+clean close. An open that can warn its user may leave a guard held only by a
+background job of a completed call to that job and lock a new file under the
+name; nothing else replaces either name while a copy is held. Nothing is
+stolen by age.
 
 Aliases meet the same lock: the parent directory is resolved with ``realpath``
 and the file name kept, so symlinked or relative directories and ``..`` reach
@@ -103,6 +105,7 @@ from typing import Any, Literal
 from .bash_guard import (
     DIAGNOSTIC_LIMIT,
     BashInvocation,
+    background_job,
     guard_message,
     recognized_guard,
 )
@@ -178,6 +181,8 @@ class StoreGuardHeld(StorageOwnershipError):
 
     def __init__(self, owner_fd: int, guard_fd: int) -> None:
         super().__init__(guard_message(owner_fd, guard_fd))
+        # The warning an open may continue with (``acquire``), if any.
+        self.background_job = background_job(owner_fd, guard_fd)
 
 
 class StorageForkedError(RuntimeError):
@@ -227,6 +232,8 @@ class _Held:
     parked: list[int] = field(default_factory=list)
     # Objects a forked child must never finalize (inherited SQLite connections).
     pinned: list[object] = field(default_factory=list)
+    # The warning of an open that left a held guard to a background job.
+    background_job: str | None = None
 
 
 _REGISTRY_LOCK = threading.Lock()
@@ -888,7 +895,29 @@ def _lock_file(
         raise
 
 
-def _lock(dir_fd: int, path: StoragePath) -> _Held:
+def _lock_guard(
+    dir_fd: int,
+    path: StoragePath,
+    database: tuple[int, int] | None,
+    owner_fd: int,
+    past_background_job: bool,
+) -> tuple[int, str | None]:
+    """Lock the guard; ``past_background_job`` leaves a guard that only a
+    background job of a completed call holds to that job, under a new inode."""
+
+    try:
+        return _lock_file(dir_fd, path, GUARD_SUFFIX, database, owner_fd)[0], None
+    except StoreGuardHeld as error:
+        warning = error.background_job
+        if not past_background_job or warning is None:
+            raise
+    # Every opener takes the owner lock first, so nobody else is between the
+    # two names. A crash here leaves no guard, which the next open creates.
+    os.unlink(path.name + GUARD_SUFFIX, dir_fd=dir_fd)
+    return _lock_file(dir_fd, path, GUARD_SUFFIX, database, owner_fd)[0], warning
+
+
+def _lock(dir_fd: int, path: StoragePath, past_background_job: bool) -> _Held:
     # No fork child can inherit a half-registered lock pair; no owner
     # registers while another thread reads passively.
     with _PASSIVE_LOCK, _REGISTRY_LOCK:
@@ -896,9 +925,11 @@ def _lock(dir_fd: int, path: StoragePath) -> _Held:
         database_key = None if database is None else (database.st_dev, database.st_ino)
         fd, key = _lock_file(dir_fd, path, LOCK_SUFFIX, database_key)
         try:
-            guard_fd, _ = _lock_file(dir_fd, path, GUARD_SUFFIX, database_key, fd)
+            guard_fd, warning = _lock_guard(
+                dir_fd, path, database_key, fd, past_background_job
+            )
             try:
-                # The previous epoch has no remaining guard holder.
+                # No call of the previous epoch that was cut off holds a guard.
                 if not recognized_guard(guard_fd):
                     raise UnsupportedStoragePath("Unrecognized durable bash guard file")
                 guard = _private_fd(guard_fd, "bash guard file")
@@ -922,7 +953,14 @@ def _lock(dir_fd: int, path: StoragePath) -> _Held:
                     os.pwrite(fd, _diagnostic(), 0)
                 except OSError:
                     pass  # Only the locks decide ownership.
-                held = _Held(key, fd, guard_fd, os.getpid(), database_key)
+                held = _Held(
+                    key,
+                    fd,
+                    guard_fd,
+                    os.getpid(),
+                    database_key,
+                    background_job=warning,
+                )
                 _REGISTRY[key] = held
                 return held
             except BaseException:
@@ -1118,8 +1156,15 @@ class PathOwner:
             if self._closed:
                 raise StorageClosedError("The durable store owner is closed")
 
-    def bash_invocation(self) -> BashInvocation:
-        return BashInvocation(self._borrow_guard)
+    @property
+    def background_job(self) -> str | None:
+        """The warning when a background job kept the previous guard."""
+        return self._held.background_job
+
+    def bash_invocation(
+        self, closing: Callable[[], bool] = lambda: False
+    ) -> BashInvocation:
+        return BashInvocation(self._borrow_guard, closing)
 
     @contextmanager
     def _borrow_guard(self) -> Iterator[tuple[int, int]]:
@@ -1192,7 +1237,12 @@ class PathOwner:
             _unlock(self._held)
 
 
-def acquire(request: StoreRequest, *, check: ExistingCheck | None = None) -> PathOwner:
+def acquire(
+    request: StoreRequest,
+    *,
+    check: ExistingCheck | None = None,
+    past_background_job: bool = False,
+) -> PathOwner:
     """Own the canonical path of an admitted request, creating it for ``create``.
 
     ``check`` validates an existing database's format (``open``) on a read-only
@@ -1202,15 +1252,21 @@ def acquire(request: StoreRequest, *, check: ExistingCheck | None = None) -> Pat
     the previous owner did not close cleanly. Neither read
     happens until the in-process ownership check has excluded another owner of
     the lock or database inode (see the module docstring on POSIX locks).
+
+    ``past_background_job`` owns the store although a background job of a
+    completed bash call still holds its guard; the caller shows the owner's
+    ``background_job``. A guard any other call may hold refuses as ever.
     """
 
     # The whole acquisition, its preflight reads included, waits for a
     # passive read scope in another thread (``passive_reads``).
     with _PASSIVE_LOCK:
-        return _acquire(request, check)
+        return _acquire(request, check, past_background_job)
 
 
-def _acquire(request: StoreRequest, check: ExistingCheck | None) -> PathOwner:
+def _acquire(
+    request: StoreRequest, check: ExistingCheck | None, past_background_job: bool
+) -> PathOwner:
     plan = _resolve(request)
     _precheck(plan, request.mode)
     dir_fd = _open_directory(plan)
@@ -1218,7 +1274,7 @@ def _acquire(request: StoreRequest, check: ExistingCheck | None) -> PathOwner:
         directory = os.fstat(dir_fd)
         if request.mode == "open" and check is not None:
             _gate_existing(dir_fd, plan.path, check)
-        held = _lock(dir_fd, plan.path)
+        held = _lock(dir_fd, plan.path, past_background_job)
         try:
             if request.mode == "create":
                 database, wal_size = _create_database(dir_fd, plan.path, held), 0

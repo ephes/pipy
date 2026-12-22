@@ -68,8 +68,8 @@ from pipy_harness.native.session_tree import CURRENT_SESSION_VERSION
 from pipy_harness.ordinary_selection import select_startup
 from pipy_harness.ordinary_start import LEGACY, DurableOrdinaryUnsupported
 from pipy_harness.product_durable import (
-    CompactionNotices,
     DurableBackedProductSession,
+    StoreNotices,
 )
 
 if TYPE_CHECKING:
@@ -164,7 +164,7 @@ def _open(
         catalog.close()
         raise
     if selection.kind == "memory":
-        notices = CompactionNotices()
+        notices = StoreNotices()
         try:
             sync = create_memory_sync_session(
                 workspace=workspace,

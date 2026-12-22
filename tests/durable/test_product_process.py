@@ -23,8 +23,10 @@ from sqlite_child_support import Child
 from test_product_session import profile
 from test_tool_lifecycle import independent_opener
 
+from pipy_harness.durable_product_api import open_reporting_product_session
 from pipy_harness.native.durable import bash_guard, sqlite
 from pipy_harness.native.durable.canonical_codec import decode_canonical
+from pipy_harness.native.durable.report_lines import report_line
 from pipy_harness.native.durable.tool_output_values import INTERRUPTED_TEXT
 from pipy_harness.native.durable.tool_values import receipt
 from pipy_harness.native.tools import bash
@@ -326,7 +328,9 @@ class _BashWire(Wire):
                 # The call's own shell becomes the writer and stays running.
                 command = "exec " + command
             else:
-                command += " & wait" if self.mode == "wait" else " >/dev/null 2>&1 &"
+                command += (
+                    " & wait" if self.mode.endswith("wait") else " >/dev/null 2>&1 &"
+                )
             function = response.body["choices"][0]["message"]["tool_calls"][0][
                 "function"
             ]
@@ -350,6 +354,10 @@ def _nonblocking(path, flags):
     return os.open(path, flags | os.O_NONBLOCK)
 
 
+def product_messages(result):
+    return [row.decode() for row in result.completed.messages]
+
+
 def _pipe_read(pipe):
     assert select.select([pipe], [], [], 15)[0], "tool process barrier timed out"
     return os.read(pipe.fileno(), 4096)
@@ -359,6 +367,15 @@ async def _bash_product(root, *, reopen=False, mode="wait"):
     factory = open_durable_product_session if reopen else create_durable_product_session
     return await factory(
         root / "product.sqlite", workspace=root, profile=profile(root, _BashWire(mode))
+    )
+
+
+async def _bash_product_reporting(root, reports):
+    return await open_reporting_product_session(
+        reports.append,
+        root / "product.sqlite",
+        workspace=root,
+        profile=profile(root, _BashWire("wait")),
     )
 
 
@@ -426,7 +443,7 @@ def _assert_guard_diagnostic(message, launch, *, completed):
     state = (
         "completed call. A background job may still be running"
         if completed
-        else "no recorded completion. The call may have been orphaned by host death"
+        else "no recorded completion. The call may have been cut off by a close or host death"
     )
     assert state in message
     for field in ("invocation", "launched", "shell_pid", "pgid", "shell_start"):
@@ -753,6 +770,19 @@ def test_completed_bash_background_job_holds_guard_after_clean_close(
         )
         assert cli.returncode == 1 and not cli.stdout
         _assert_guard_diagnostic(cli.stderr.decode(), launch, completed=True)
+        # An opener whose user reads the warning gets past the job.
+        reports = []
+        async with await _bash_product_reporting(tmp_path, reports) as product:
+            assert not product_messages(await product.resume())[2].is_error
+        assert [type(r.error) for r in reports] == [bash_guard.BackgroundBashJob]
+        assert report_line(reports[0]) == (
+            "A background process of an earlier bash call in this session is still "
+            f"running and can still change files (process group {group})."
+        )
+        # The job keeps the guard it had; the new one is free.
+        async with await _bash_product_reporting(tmp_path, reports):
+            assert len(reports) == 1
+        assert not (tmp_path / "marker").exists()
         assert effect.write(b"x") == 1
         assert await asyncio.to_thread(_pipe_read, ready) == b""
         await _reopen_then_close(tmp_path)
@@ -760,6 +790,32 @@ def test_completed_bash_background_job_holds_guard_after_clean_close(
 
     with _effect_pipes(tmp_path) as pipes:
         asyncio.run(scenario(*pipes))
+
+
+def test_a_call_cut_off_by_close_keeps_its_survivor_guarded(tmp_path):
+    """The call never settled: what it left running keeps every opener out,
+    also one that could warn."""
+
+    async def scenario(ready, effect):
+        async with await _bash_product(tmp_path, mode="detached-wait") as product:
+            await product.submit("input")
+            run = asyncio.create_task(product.resume())
+            writer, shell, group = json.loads(
+                await asyncio.to_thread(_pipe_read, ready)
+            )
+            assert writer == group != shell
+        await asyncio.gather(run, return_exceptions=True)
+        reports = []
+        with pytest.raises(DurableProductError) as busy:
+            await _bash_product_reporting(tmp_path, reports)
+        assert busy.value.code == "store_guard_held" and not reports
+        assert "no recorded completion" in str(busy.value)
+        assert effect.write(b"x") == 1
+        assert await asyncio.to_thread(_pipe_read, ready) == b""
+        await _reopen_then_close(tmp_path)
+
+    with _effect_pipes(tmp_path) as pipes:
+        asyncio.run(asyncio.wait_for(scenario(*pipes), 45))
 
 
 def test_bash_reopen_immediately_after_live_close(tmp_path):

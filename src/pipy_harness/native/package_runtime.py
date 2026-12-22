@@ -16,6 +16,7 @@ directories and reads manifests/theme files as data.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -30,6 +31,16 @@ from pipy_harness.native.themes import set_active_theme_registry
 
 if TYPE_CHECKING:
     from pipy_harness.native.settings import SettingsManager
+
+
+def report_disabled_packages(
+    roots: PackageResourceRoots, diagnostic: Callable[[str], None]
+) -> None:
+    """One line per configured package that did not load, with its reason."""
+
+    for package in roots.packages:
+        if package.status == "disabled":
+            diagnostic(f"pipy: package {package.name} not loaded: {package.reason}")
 
 
 def compose_package_runtime(

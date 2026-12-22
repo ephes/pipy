@@ -444,6 +444,7 @@ def open_owned_database(
     mode: object,
     durability: object = "full",
     schema_policy: object = "migrate",
+    on_background_job: Callable[[str], None] | None = None,
 ) -> OwnedDatabase:
     """Own, connect, configure and migrate a durable SQLite store.
 
@@ -460,6 +461,9 @@ def open_owned_database(
     only: same-owner effective-WAL RO preflight then current-only RW validation
     without prepare/migration. RO may create empty sidecars; RW close can
     checkpoint even on refusal. Logical read-only does not promise byte identity.
+    With ``on_background_job`` a background job of a completed bash call does
+    not refuse the open: its warning goes there, once, also when a later check
+    refuses the store (``ownership.acquire``).
     """
 
     admitted = _admit_durability(durability)
@@ -468,10 +472,16 @@ def open_owned_database(
     migrations = sqlite_schema._active() if policy == "validate_current" else None
     target = None if migrations is None else sqlite_schema._target(migrations)
     check_sqlite_runtime()
-    owner = ownership.acquire(request, check=check_store_header)
+    owner = ownership.acquire(
+        request,
+        check=check_store_header,
+        past_background_job=on_background_job is not None,
+    )
     label = f"database {owner.path.database!r}"
     connection: sqlite3.Connection | None = None
     try:
+        if on_background_job is not None and owner.background_job is not None:
+            on_background_job(owner.background_job)
         # Every SQLite step from here on reports damage as StorageCorruption;
         # the cleanup below sees the converted error.
         with sqlite_schema.damage_as_corruption(label):

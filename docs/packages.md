@@ -62,6 +62,16 @@ pipy --prompt-template ./prompts/fix.md
 pipy --theme ./themes/night.toml
 ```
 
+A package or extension that does not load never stops the start. pipy names each
+one in a line on stderr, with its reason code. `pipy durable tui` and `/reload` in
+the legacy terminal show the line as a notice, and an SDK session sends it to its
+`diagnostic_sink`:
+
+```text
+pipy: package tools not loaded: missing_source
+pipy: extension guard (.pipy/extensions/guard.py) not loaded: import_error, SyntaxError
+```
+
 ## Package sources
 
 ### Local paths

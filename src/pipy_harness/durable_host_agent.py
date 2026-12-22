@@ -676,13 +676,17 @@ def _activate(
 ) -> _ExtensionRuntime:
     from pipy_harness.native.durable.tool_execution import builtin_registrations
     from pipy_harness.native.extension_hooks import _activate_workspace_extensions
-    from pipy_harness.native.package_runtime import compose_package_runtime
+    from pipy_harness.native.package_runtime import (
+        compose_package_runtime,
+        report_disabled_packages,
+    )
     from pipy_harness.native.resources import WorkspaceResources
 
     trusted = settings.project_trusted
     package_roots = compose_package_runtime(
         settings, workspace, install_theme_registry=False
     )
+    report_disabled_packages(package_roots, stream)
     # The ordinary command line's ``-ne`` drops discovered and package
     # extensions and keeps ``-e`` paths (``cli`` resource loading).
     discovered = resources is None or not resources.no_extensions

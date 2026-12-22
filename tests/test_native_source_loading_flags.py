@@ -196,6 +196,50 @@ def test_explicit_extension_survives_persisted_disable_filter(
     assert runtime.menu_names == ("/runtime",)
 
 
+def test_each_extension_that_does_not_load_gets_one_line(tmp_path: Path) -> None:
+    workspace = _workspace(tmp_path)
+    store = workspace / ".pipy" / "extensions"
+    fine = "def activate(api):\n    pass\n"
+    (store / "fine.py").write_text(fine, encoding="utf-8")
+    (store / "__pycache__").mkdir()  # What the import of fine.py leaves.
+    (store / "off.py").write_text("def activate(api:\n", encoding="utf-8")
+    (store / "syntax.py").write_text("def activate(api:\n", encoding="utf-8")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "fine.py").write_text(fine, encoding="utf-8")
+    (outside / "raises.py").write_text(
+        "def activate(api):\n    raise RuntimeError('private text')\n",
+        encoding="utf-8",
+    )
+    lines: list[str] = []
+
+    _activate_workspace_extensions(
+        workspace,
+        WorkspaceResources.discover(workspace, config_home_env={}, home_dir=tmp_path),
+        explicit_extension_paths=(
+            store / "fine.py",
+            store / "syntax.py",
+            outside / "fine.py",
+            outside / "raises.py",
+            outside / "typo.py",
+        ),
+        include_workspace_defaults=True,
+        extension_patterns=["-off"],
+        diagnostic=lines.append,
+    )
+
+    # Neither the file found twice, the bytecode cache, nor the extension the
+    # settings switch off.
+    assert lines == [
+        "pipy: no extension found at --extension path typo.py",
+        "pipy: extension syntax (<cli>/syntax.py) not loaded: "
+        "import_error, SyntaxError",
+        "pipy: extension fine (<cli>/fine.py) not loaded: duplicate_name",
+        "pipy: extension raises (<cli>/raises.py) not loaded: "
+        "activation_error, RuntimeError",
+    ]
+
+
 def test_explicit_theme_file_overrides_package_theme(tmp_path: Path) -> None:
     package_theme_dir = tmp_path / "pkg" / "themes"
     package_theme_dir.mkdir(parents=True)

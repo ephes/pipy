@@ -488,7 +488,8 @@ def _candidate_from_entry(
     """Classify one visible source entry as a directory or single-file candidate."""
 
     name = entry.name
-    if name.startswith("."):
+    # Importing a single-file extension leaves a bytecode cache beside it.
+    if name.startswith(".") or name == "__pycache__":
         return None
     try:
         is_dir = entry.is_dir()

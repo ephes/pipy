@@ -362,6 +362,19 @@ def test_a_servers_text_reaches_the_terminal_without_control_characters(isolated
 # -- RPC ------------------------------------------------------------------------
 
 
+def test_what_did_not_load_is_named_at_the_start(isolated):
+    config = isolated / "PIPY_CONFIG_HOME"
+    (config / "extensions" / "guard.py").write_text("def activate(api:\n")
+    settings = {"packages": [str(isolated / "gone")]}
+    (config / "settings.json").write_text(json.dumps(settings))
+    _tools, lines = _opened(isolated)
+    assert [line for line in lines if "not loaded" in line] == [
+        "pipy: package gone not loaded: missing_source",
+        "pipy: extension guard (<global>/extensions/guard.py) not loaded: "
+        "import_error, SyntaxError",
+    ]
+
+
 def rpc(root: Path, *messages: str) -> tuple[int, list[dict], str]:
     """One ``pipy durable rpc`` served in-process until EOF of ``messages``."""
     from pipy_harness.durable_rpc import run_durable_rpc

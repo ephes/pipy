@@ -630,7 +630,7 @@ def open_durable_sync_session(
 
 
 def open_reporting_sync_session(
-    on_report: OnReport, path: Path, **options: Any
+    on_report: OnReport | None, path: Path, **options: Any
 ) -> DurableSyncSession:
     """``open_durable_sync_session`` whose Session reports to ``on_report``
     (host-only, as ``open_reporting_product_session``)."""

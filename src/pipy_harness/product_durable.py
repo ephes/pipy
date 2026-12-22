@@ -76,6 +76,7 @@ from pipy_harness.native.agent.messages import (
 from pipy_harness.native.agent.results import AgentFailure
 from pipy_harness.native.coding.state import CodingSessionResultSnapshot
 from pipy_harness.native.durable import event_projection
+from pipy_harness.native.durable.bash_guard import BackgroundBashJob
 from pipy_harness.native.durable.completed_values import CompletedSnapshot
 from pipy_harness.native.durable.event_projection import (
     CommittedEventProjection,
@@ -185,6 +186,7 @@ def sdk_catalog(
     suffix: str,
     settings: SettingsManager | None = None,
     codemode: object = None,
+    diagnostic_sink: Callable[[str], None] | None = None,
 ) -> OrdinaryCatalog:
     """The ordinary SDK's catalog (DE44l): the built-in registrations as
     given (``None``: the production tools under ``defaultTools``), the
@@ -193,7 +195,10 @@ def sdk_catalog(
     MCP servers and with ``codemode`` (``CodemodeOptions``) durable code
     mode where the ordinary SDK registers its code mode (DE38c1). The
     scripts' ``models`` never get the profile's runtime key: the profile's
-    endpoint is the caller's, the scripts resolve theirs from the catalog."""
+    endpoint is the caller's, the scripts resolve theirs from the catalog.
+    What the catalog reports goes to ``diagnostic_sink``; without one it is
+    dropped, as every diagnostic of the SDK."""
+    from pipy_harness.durable_host_agent import diagnostic_line
     from pipy_harness.native.resource_loading import RuntimeResourceOptions
     from pipy_harness.native.session_builtins import CodemodeOptions
     from pipy_harness.native.tool_capabilities import ToolFilterOptions
@@ -205,6 +210,10 @@ def sdk_catalog(
         else RuntimeResourceOptions.empty()
     )
     from pipy_harness.native.mcp.options import McpOptions
+
+    def notify(message: str) -> None:
+        if diagnostic_sink is not None:
+            diagnostic_sink(f"{diagnostic_line(message)}\n")
 
     if settings is None:
         settings = SettingsManager.for_workspace(workspace, project_trusted=False)
@@ -219,6 +228,7 @@ def sdk_catalog(
         # ``extensions`` settings say; ``no_mcp`` still turns it off.
         mcp=mcp is not None and not options.no_mcp,
         mcp_options=mcp if isinstance(mcp, McpOptions) else None,
+        notify=notify,
         offer_tool_search=False,
         codemode=codemode if isinstance(codemode, CodemodeOptions) else None,
     )
@@ -322,17 +332,25 @@ def _run_failure(
     )
 
 
-class CompactionNotices:
+class StoreNotices:
     """The ``on_report`` sink of a facade's store: keeps the texts of failed
-    automatic compactions (reported on the store's own thread) until the
-    facade shows them; every other report is dropped, as without a sink."""
+    automatic compactions and of a surviving background job (reported on the
+    store's own thread) until the facade shows them; every other report is
+    dropped, as without a sink."""
 
     def __init__(self) -> None:
         self.lines: list[str] = []
 
     def __call__(self, report: Report) -> None:
-        if type(report.error) is AutomaticCompactionFailed:
+        if type(report.error) in (AutomaticCompactionFailed, BackgroundBashJob):
             self.lines.append(str(report.error))
+
+    def show(self, diagnostic: Callable[[str], None] | None) -> None:
+        """The texts since the last call, on the caller's thread."""
+        lines, self.lines = self.lines, []
+        if diagnostic is not None:
+            for line in lines:
+                diagnostic(f"pipy: {line}\n")
 
 
 class DurableBackedProductSession(ProductSession):
@@ -353,7 +371,7 @@ class DurableBackedProductSession(ProductSession):
         catalog: OrdinaryCatalog,
         expand: Callable[[str], OrdinaryInput | None],
         start: OrdinaryStart | None = None,
-        notices: CompactionNotices,
+        notices: StoreNotices,
     ) -> None:
         # The lifetime is the durable product's; no native lifetime is built.
         self._thread = threading.current_thread()
@@ -597,19 +615,12 @@ class DurableBackedProductSession(ProductSession):
                 # The run that answered (or ended without answering) the
                 # submission is the last one ``resume`` executed.
                 self._failure = _run_failure(state, tree, result.inspection.outcome)
-                self._show_notices()
+                self._notices.show(self._diagnostic)
                 return result.completed
             # A recovered earlier run settled first; the input runs next.
             if previous == (result.task_id, state):
                 raise RuntimeError("durable submission did not settle")
             previous = (result.task_id, state)
-
-    def _show_notices(self) -> None:
-        """The compaction notices since the last call, on this thread."""
-        lines, self._notices.lines = self._notices.lines, []
-        if self._diagnostic is not None:
-            for line in lines:
-                self._diagnostic(f"pipy: {line}\n")
 
     def _settle_abort(self) -> None:
         """Wait for an abort a ``cancel`` requested, so it cannot reach the
@@ -684,7 +695,9 @@ class DurableBackedProductSession(ProductSession):
                     tools=self._tools,
                     entry_id=entry_id,
                     path=path,
-                    on_report=self._notices,
+                    # Without a sink nobody reads the warning of a job that
+                    # still runs: such a store is refused then.
+                    on_report=None if self._diagnostic is None else self._notices,
                     start=self._start,
                     events=self._events(),
                 )
@@ -704,6 +717,8 @@ class DurableBackedProductSession(ProductSession):
                 # also when the call is cancelled while the source closes.
                 if sync._product is not before:
                     self._bind_view()
+                with contextlib.suppress(Exception):
+                    self._notices.show(self._diagnostic)
             if not released[0] and self._diagnostic is not None:
                 # Best effort: the transition has completed either way.
                 with contextlib.suppress(Exception):
@@ -790,10 +805,17 @@ def create_ephemeral(
     )
     manager = settings if isinstance(settings, SettingsManager) else None
     catalog = sdk_catalog(
-        workspace, registrations, resources, mcp, LEGACY, manager, codemode
+        workspace,
+        registrations,
+        resources,
+        mcp,
+        LEGACY,
+        manager,
+        codemode,
+        diagnostic_sink,
     )
     profile = settings_images(profile, catalog)
-    notices = CompactionNotices()
+    notices = StoreNotices()
     try:
         # DE44zd: an extension provider's model runs on its extension.
         profile = catalog.provider_profile(profile)
@@ -942,10 +964,17 @@ def open_store(
     manager = settings if isinstance(settings, SettingsManager) else None
     if catalog is None:
         catalog = sdk_catalog(
-            workspace, registrations, resources, mcp, ALWAYS_DURABLE, manager, codemode
+            workspace,
+            registrations,
+            resources,
+            mcp,
+            ALWAYS_DURABLE,
+            manager,
+            codemode,
+            diagnostic_sink,
         )
     profile = settings_images(profile, catalog)
-    notices = CompactionNotices()
+    notices = StoreNotices()
     try:
         # DE44zd: an extension provider's model runs on its extension.
         profile = catalog.provider_profile(profile)
@@ -966,7 +995,7 @@ def open_store(
         # (DE44i); an ordinary store bound with other tools takes this
         # catalog at its next run boundary (DE44p).
         sync = open_reporting_sync_session(
-            notices,
+            None if diagnostic_sink is None else notices,
             selection.path,
             workspace=workspace,
             profile=profile,
@@ -985,6 +1014,10 @@ def open_store(
     except BaseException:
         catalog.close()
         raise
+    finally:
+        # Also of a refused open: a background job is reported only once.
+        with contextlib.suppress(Exception):
+            notices.show(diagnostic_sink)
     try:
         # The start's prompt and budget, before any admission (DE44m).
         composed.apply(sync.configure)

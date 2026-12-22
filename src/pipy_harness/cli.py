@@ -21,6 +21,7 @@ import json
 import os
 import subprocess
 import sys
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -1356,6 +1357,7 @@ def _main(argv: list[str] | None) -> int:
                 resource_options=resource_options,
                 preloaded=pretrust_extensions,
                 reserved_tool_names=tuple(startup_tool_registry),
+                report=True,
             )
             file_settings = settings_manager.merged_file_settings()
             _apply_settings_theme_env(file_settings)
@@ -3079,8 +3081,12 @@ def _build_extension_activation_batch(
     preloaded: ExtensionActivationBatch | None = None,
     pending: bool = False,
     reserved_tool_names: tuple[str, ...] = (),
+    report: bool = False,
 ) -> ExtensionActivationBatch:
-    """Discover and activate one reusable extension batch for ``cwd``."""
+    """Discover and activate one reusable extension batch for ``cwd``.
+
+    ``report`` names each package and extension that did not load on stderr,
+    here already: a start that fails on the missing provider needs it."""
 
     options = resource_options or RuntimeResourceOptions.empty()
     package_roots = compose_package_runtime(
@@ -3126,7 +3132,7 @@ def _build_extension_activation_batch(
             if descriptor.source_kind == "cli"
             or is_resource_enabled(descriptor.name, patterns)
         ]
-    return activate_extension_batch(
+    batch = activate_extension_batch(
         descriptors,
         reserved_command_names=extension_reserved_command_names(
             workspace_resources.custom_command_slash_names()
@@ -3136,6 +3142,15 @@ def _build_extension_activation_batch(
         pending=pending,
         diagnostic=lambda message: print(message, file=sys.stderr),
     )
+    if report:
+        from pipy_harness.native.diagnostics import emit_diagnostic
+        from pipy_harness.native.extension_hooks import report_not_loaded
+        from pipy_harness.native.package_runtime import report_disabled_packages
+
+        show = partial(emit_diagnostic, None, sys.stderr)
+        report_disabled_packages(package_roots, show)
+        report_not_loaded(batch.activated, cwd, options.extension_paths, show)
+    return batch
 
 
 def _construction_options_for(

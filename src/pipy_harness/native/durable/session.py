@@ -387,8 +387,12 @@ class SessionLifecycle:
         from .sqlite import SqliteStorage
 
         if isinstance(self._backend, SqliteStorage):
-            return self._backend._database.owner.bash_invocation()
+            return self._backend._database.owner.bash_invocation(self._line_closing)
         return None
+
+    def _line_closing(self) -> bool:
+        with self._cond:
+            return self._line_sealed
 
     @property
     def failure(self) -> BaseException | None:

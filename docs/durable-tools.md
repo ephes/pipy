@@ -1457,8 +1457,31 @@ its guard across fork, exec and a change of process group or session. The host
 closes its copy on store close. The kernel releases the guard after the last
 copy closes. Keep both sidecars in place.
 
-A host SIGKILL skips live cleanup. While a descendant holds the guard, a
-writable open reports `store_guard_held`. A normal shell exit can also
+**A background job of a completed call does not lock the session.** When every
+launch the last owner recorded has completed, only a job such a call left
+running (a dev server, say) can hold the guard. Print, JSON, RPC, terminal and
+SDK product sessions, session changes and `pipy durable start|resume|tui` in
+text output then open the store and write one line to their diagnostics (an SDK
+session needs a `diagnostic_sink` for that):
+
+```text
+pipy: A background process of an earlier bash call in this session is still running and can still change files (process group 4711).
+```
+
+The number is missing when the job left its process group; other calls' groups
+that still exist are listed too. The open leaves the old guard file to the job
+and locks a new one under the same name, so the line comes once, not at every
+open while the job runs. An opener that has nobody to warn refuses as below:
+`pipy durable inspect`, `pipy durable rpc`, `--format json`, the durable SDK's
+own openers, and renaming, deleting or migrating a session.
+
+The guard stays when any recorded launch has no completion, or its record is
+damaged or from a pipy version before this rule. A call has none after a host death, and also when it only returned
+because the session was closing: such a call settles as interrupted, and what
+it left running may still write.
+
+A host SIGKILL skips live cleanup. While a descendant holds the guard, every
+other writable open reports `store_guard_held`. A normal shell exit can also
 leave a background job running: the call settles once the shell has exited
 and the output has been silent for 100 ms (Pi `waitForChildProcess`), even
 if the job still holds the output open. Without a redirect the job loses its
@@ -1471,7 +1494,7 @@ and PGID, and kernel process start time (Mach absolute time on macOS, clock
 ticks since boot on Linux). The next owner clears the records in the owner
 lock after acquiring both locks. A completed invocation points to a possible
 surviving background job. An invocation with no recorded completion may have been
-orphaned by host death. Missing details appear as `unknown`.
+cut off by a close or by host death. Missing details appear as `unknown`.
 
 These records can be stale. Wait for the job to finish, or independently
 identify it before stopping it, then retry the writable open. An idle holder

@@ -176,7 +176,10 @@ from pipy_harness.native.extensions.dispatch import (
     extension_shortcuts,
 )
 from pipy_harness.native.extensions.message_routing import GenerationMessageRouting
-from pipy_harness.native.extensions.packages import discover_extensions
+from pipy_harness.native.extensions.packages import (
+    REASON_DUPLICATE_NAME,
+    discover_extensions,
+)
 from pipy_harness.native.mcp.registry import McpServerRegistry, RegisteredMcpServer
 from pipy_harness.native.session_generation import (
     FrozenStagedDeliveryBatch,
@@ -313,7 +316,8 @@ def _activate_workspace_extensions(
     the per-event lifecycle hooks, the ``input`` and ``before_agent_start``
     hooks, and the shared ``send_user_message`` outbox. Activation runs
     extension code; any failing extension is disabled by
-    ``activate_extensions`` without affecting the session. Workspace extension
+    ``activate_extensions`` without affecting the session, and ``diagnostic``
+    gets a line for it (not for a supplied ``activation_batch``). Workspace extension
     discovery is fail-closed unless the caller supplies a resolved trusted
     project state. ``preloaded`` is a pending pre-trust batch (the one a
     ``project_trust`` decision activated): it is finalized in the discovered
@@ -321,6 +325,8 @@ def _activate_workspace_extensions(
     """
 
     activated: list[ActivatedExtension] = []
+    # Whoever activated a supplied batch has reported on it.
+    report = diagnostic if activation_batch is None else None
     try:
         if activation_batch is None:
             reserved = extension_reserved_command_names(
@@ -375,6 +381,8 @@ def _activate_workspace_extensions(
             mcp_servers = activation_batch.mcp_servers
             if activation_batch.pending:
                 raise ValueError("initial extension activation batch must be finalized")
+        if report is not None:
+            report_not_loaded(activated, cwd, explicit_extension_paths, report)
         return _compose_extension_bundle(
             activated, outbox, custom_outbox, message_routing, mcp_servers
         )
@@ -389,6 +397,31 @@ def _activate_workspace_extensions(
             diagnostic,
         )
         raise
+
+
+def report_not_loaded(
+    activated: Sequence[ActivatedExtension],
+    cwd: Path,
+    explicit_paths: Sequence[Path],
+    diagnostic: Callable[[str], None],
+) -> None:
+    """One line per extension that did not load, with its reason code and the
+    exception's type: a guard extension that is off must not go unnoticed."""
+
+    for path in explicit_paths:
+        if not discover_extensions(cwd, explicit_paths=(path,), include_defaults=False):
+            diagnostic(f"pipy: no extension found at --extension path {path.name}")
+    seen: set[str | None] = set()
+    for item in activated:
+        # The same file found twice (say by ``-e`` and in the workspace).
+        again = item._activation_key in seen and item.reason == REASON_DUPLICATE_NAME
+        seen.add(item._activation_key)
+        if item.status == "activated" or again:
+            continue
+        cause = ", ".join(filter(None, (item.reason, item.diagnostic)))
+        diagnostic(
+            f"pipy: extension {item.name} ({item.path_label}) not loaded: {cause}"
+        )
 
 
 def _compose_extension_bundle(

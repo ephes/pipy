@@ -2915,11 +2915,13 @@ async def open_durable_product_session(
 
 
 async def open_reporting_product_session(
-    on_report: OnReport, path: Path, **options: Any
+    on_report: OnReport | None, path: Path, **options: Any
 ) -> DurableProductSession:
     """``open_durable_product_session`` whose Session reports to
-    ``on_report`` (host-only, as ``create_reporting_product_session``)."""
-    _report_option(on_report)
+    ``on_report`` (host-only, as ``create_reporting_product_session``;
+    ``None``: a host with nobody to show a report to)."""
+    if on_report is not None:
+        _report_option(on_report)
     return await _open_session(path, on_report=on_report, **options)
 
 

@@ -24,7 +24,9 @@ from pipy_harness.native.agent.identity import AGENT_TOOL_REQUEST_ID_PREFIX
 
 # Magic, invocation UUID, UTC launch ns, PID, PGID, native start time, completed.
 _SLOT = struct.Struct("!4s16sQIIQB")
-_MAGIC = b"BG01"
+_MAGIC = b"BG02"
+# Older owners also marked a call completed that the close had cut off.
+_MAGICS = (_MAGIC, b"BG01")
 _HEADER = b"pipy durable bash guard v1\n"
 _IDENTITY = struct.Struct("!IIQ")
 _UNKNOWN = "invocation=unknown launched=unknown shell_pid=unknown pgid=unknown shell_start=unknown"
@@ -67,10 +69,16 @@ def _process_start(pid: int) -> int:
 
 
 class BashInvocation:
+    """One call's launch record. ``closing`` tells that the session is closing:
+    a call that returns then was cut off, and its record stays incomplete."""
+
     def __init__(
-        self, borrow: Callable[[], AbstractContextManager[tuple[int, int]]]
+        self,
+        borrow: Callable[[], AbstractContextManager[tuple[int, int]]],
+        closing: Callable[[], bool] = lambda: False,
     ) -> None:
         self._borrow = borrow
+        self._closing = closing
         self._offset: int | None = None
 
     def spawn(
@@ -109,7 +117,7 @@ class BashInvocation:
             return proc
 
     def completed(self) -> None:
-        if self._offset is not None:
+        if self._offset is not None and not self._closing():
             with self._borrow() as (_, fd):
                 try:
                     os.pwrite(fd, b"\x01", self._offset + _SLOT.size - 1)
@@ -124,7 +132,7 @@ def _candidate(slot: bytes) -> str:
     state = (
         "completed call. A background job may still be running"
         if complete
-        else "no recorded completion. The call may have been orphaned by host death"
+        else "no recorded completion. The call may have been cut off by a close or host death"
     )
     return (
         f"invocation={AGENT_TOOL_REQUEST_ID_PREFIX}{UUID(bytes=identity)} launched={date}.{nanos:09d}Z "
@@ -139,13 +147,49 @@ def _slots(fd: int, offset: int) -> Iterator[bytes]:
         block = os.pread(fd, min(128 * _SLOT.size, size - offset), offset)
         for start in range(0, len(block), _SLOT.size):
             slot = block[start : start + _SLOT.size]
-            if len(slot) != _SLOT.size or not slot.startswith(_MAGIC) or slot[-1] > 1:
+            if len(slot) != _SLOT.size or slot[:4] not in _MAGICS or slot[-1] > 1:
                 yield b""  # Torn or damaged tail, possibly sparse.
                 return
             yield slot
         if not block:
             return
         offset += len(block)
+
+
+class BackgroundBashJob(RuntimeError):
+    """The text of :func:`background_job`, as a report carries it: fixed but
+    for process group numbers, so a report line shows it as it is."""
+
+
+def _alive(pgid: int) -> bool:
+    try:
+        os.killpg(pgid, 0)
+    except (OSError, OverflowError):
+        return False
+    return True
+
+
+def background_job(owner_fd: int, guard_fd: int) -> str | None:
+    """The warning for a held guard that only a background job of a completed
+    call can hold: every launch the last owner recorded has completed. ``None``
+    when a call was cut off or the records cannot prove it."""
+    try:
+        if os.fstat(guard_fd).st_size:
+            return None  # A v1 guard, or a file that is none.
+        slots = list(_slots(owner_fd, _RECORDS_OFFSET))
+    except OSError:
+        return None
+    if not slots or not all(slot[:4] == _MAGIC and slot[-1] for slot in slots):
+        return None
+    launched = [_SLOT.unpack(slot)[4] for slot in reversed(slots)]
+    # The job may have left its group: then no number is shown.
+    groups = [str(pgid) for pgid in launched if pgid and _alive(pgid)]
+    shown = ", ".join(groups[:_RECENT_COMPLETED])
+    return (
+        "A background process of an earlier bash call in this session is still "
+        "running and can still change files"
+        + (f" (process group {shown})." if shown else ".")
+    )
 
 
 def guard_message(owner_fd: int, guard_fd: int) -> str:

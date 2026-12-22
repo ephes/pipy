@@ -1543,6 +1543,7 @@ def open_sqlite_storage(
     mode: object,
     durability: object = "full",
     schema_policy: object = "migrate",
+    on_background_job: Callable[[str], None] | None = None,
 ) -> SqliteStorage:
     """Own and open (``mode="open"``) or create a store as a ``SqliteStorage``.
 
@@ -1552,7 +1553,11 @@ def open_sqlite_storage(
     """
 
     database = open_owned_database(
-        path, mode=mode, durability=durability, schema_policy=schema_policy
+        path,
+        mode=mode,
+        durability=durability,
+        schema_policy=schema_policy,
+        on_background_job=on_background_job,
     )
     try:
         return SqliteStorage(database)

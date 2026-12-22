@@ -3860,6 +3860,19 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Fixed
 
+- A durable session opens again while a background job of an earlier `bash` call
+  is still running, such as a dev server. Print, JSON, RPC, terminal and SDK
+  sessions used to refuse with `store_guard_held` until the job ended; now one
+  line warns that it can still change files. The refusal stays when a `bash`
+  call was cut off by a crash or by closing the session, and for commands that
+  cannot show the warning (`pipy durable inspect`, renaming, deleting, an SDK
+  session without a `diagnostic_sink`).
+  [Details](docs/durable-tools.md#closing-a-running-posix-bash-tool-de16i)
+- An extension or package that does not load is named in one line at the start,
+  with its reason (`import_error, SyntaxError`, `reserved_tool`,
+  `missing_source`), as is an `--extension` path that holds no extension. They
+  were skipped without a word, so a guard extension could be off unnoticed.
+  Extensions switched off in the settings are not listed.
 - Long durable sessions are summarized automatically again before they reach
   the context window. Since durable sessions became the default they ignored
   `compaction.*` and never compacted on their own, so a session that outgrew

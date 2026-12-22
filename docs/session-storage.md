@@ -913,7 +913,8 @@ from the owning process.
 Writable opens also require the persistent `<name>-wal-shm` guard, including
 the first open of a pre-guard store. A durable bash descendant can hold it
 after host death or clean close. Keep both lock files in place while any copy
-survives. [Guard lifetime and recovery](durable-tools.md#closing-a-running-posix-bash-tool-de16i)
+survives. Only pipy itself, under the ownership lock, replaces a guard that a
+background job of a completed call still holds; it then warns once. [Guard lifetime and recovery](durable-tools.md#closing-a-running-posix-bash-tool-de16i)
 
 **Aliases.** The directory is resolved with `realpath`, so symbolic-link and
 relative directories and `..` reach the same lock. On case- or
@@ -951,7 +952,8 @@ after the owner's clean close would delete a later owner's write-ahead log by
 name and lose committed transactions. A child forked by native code that skips
 Python's fork hooks keeps a lock copy until it exits or executes another
 program; the owner's close still releases the DE03 ownership lock. A surviving copy of
-the bash guard continues to block takeover. The record storage refuses
+the bash guard continues to block takeover, unless only a background job of a
+completed call holds it. The record storage refuses
 a forked child the same way before it waits for anything: every call raises
 `StorageForkedError` and close returns at once, even when another thread of
 the parent was in the middle of a call at the moment of the fork.

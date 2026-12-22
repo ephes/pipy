@@ -46,7 +46,10 @@ from pipy_harness.native.extensions.flag_tokens import (
     parse_extension_flag_tokens,
 )
 from pipy_harness.native.keybindings import KeybindingsManager
-from pipy_harness.native.package_runtime import compose_package_runtime
+from pipy_harness.native.package_runtime import (
+    compose_package_runtime,
+    report_disabled_packages,
+)
 from pipy_harness.native.project_trust import (
     ProjectTrustError,
     ProjectTrustStore,
@@ -233,6 +236,7 @@ class ReloadCommandEffects:
             include_package_themes=not self.resource_options.no_themes,
             explicit_theme_paths=self.resource_options.theme_paths,
         )
+        report_disabled_packages(self.ctl.package_roots, self.diag)
         self.ctl.workspace_resources = WorkspaceResources.discover(
             self.cwd,
             package_roots=self.ctl.package_roots,

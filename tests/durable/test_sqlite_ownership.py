@@ -1914,8 +1914,8 @@ def test_a_replacement_seen_at_connect_releases_the_claim_after_its_parked_descr
     real_acquire = ownership.acquire
     parked: list[int] = []
 
-    def racing(request: Any, *, check: Any = None) -> Any:
-        owner = real_acquire(request, check=check)
+    def racing(request: Any, **options: Any) -> Any:
+        owner = real_acquire(request, **options)
         if request.name == a_path.name:
             _park_x_on_a(a_path, other, monkeypatch, parked)
             assert len(owner._held.parked) == 1
@@ -2088,11 +2088,97 @@ def test_guard_lists_successive_launches_and_discards_failed_reservations(
             ownership.acquire_path(target, "open")
         assert first in str(busy.value) and second in str(busy.value)
         assert failed not in str(busy.value) and "unknown" not in str(busy.value)
-        assert "completed call" in str(busy.value) and "orphaned" in str(busy.value)
+        assert "completed call" in str(busy.value) and "cut off" in str(busy.value)
+        # One call without a recorded completion may hold the guard.
+        with pytest.raises(ownership.StoreGuardHeld):
+            _open_past_a_job(target)
     finally:
         owner.close()
         os.close(held)
     ownership.acquire_path(target, "open").close()
+
+
+def _open_past_a_job(target: str) -> ownership.PathOwner:
+    return ownership.acquire(
+        ownership.admit_request(target, "open"), past_background_job=True
+    )
+
+
+def test_a_job_of_a_completed_call_is_passed_with_a_warning_and_a_new_guard(
+    tmp_path: Path,
+) -> None:
+    from pipy_harness.native.tools.base import make_tool_request_id
+
+    target = str(tmp_path / "store.sqlite")
+    owner = ownership.acquire_path(target, "create")
+    command = [sys.executable, "-I", "-c", "import sys; sys.stdin.read()"]
+
+    def launch(fds: tuple[int, ...]) -> subprocess.Popen[bytes]:
+        return subprocess.Popen(
+            command, stdin=subprocess.PIPE, pass_fds=fds, start_new_session=True
+        )
+
+    invocation = owner.bash_invocation()
+    job = invocation.spawn(make_tool_request_id(), launch)
+    try:
+        invocation.completed()
+        owner.close()
+        with pytest.raises(ownership.StoreGuardHeld):
+            ownership.acquire_path(target, "open")
+        opened = _open_past_a_job(target)
+        try:
+            assert opened.background_job is not None
+            assert f"(process group {job.pid})." in opened.background_job
+            # A call of the new owner is guarded as ever.
+            second = opened.bash_invocation(closing=lambda: True)
+            cut = second.spawn(make_tool_request_id(), launch)
+            second.completed()
+        finally:
+            opened.close()
+        try:
+            with pytest.raises(ownership.StoreGuardHeld, match="cut off"):
+                _open_past_a_job(target)
+        finally:
+            cut.communicate(timeout=15)
+        # The first job still runs, and its guard no longer matters.
+        assert job.poll() is None
+        again = _open_past_a_job(target)
+        assert again.background_job is None
+        again.close()
+    finally:
+        job.communicate(timeout=15)
+
+
+def _completed_record(magic: bytes) -> bytes:
+    return bash_guard._SLOT.pack(magic, bytes(16), 0, 123, 123, 0, 1)
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        b"",
+        _completed_record(bash_guard._MAGIC) + b"PRIVATE!",
+        # An older owner completed a call that its close had cut off, too.
+        _completed_record(b"BG01"),
+    ],
+    ids=["none", "damaged", "older-pipy"],
+)
+def test_a_held_guard_without_sound_records_is_never_passed(
+    tmp_path: Path, record: bytes
+) -> None:
+    path = tmp_path / "store.sqlite"
+    make_store(path)
+    if record:
+        with sidecar(path, ownership.LOCK_SUFFIX).open("r+b") as records:
+            records.seek(bash_guard._RECORDS_OFFSET)
+            records.write(record)
+    with sidecar(path, ownership.GUARD_SUFFIX).open("rb") as held:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with pytest.raises(ownership.StoreGuardHeld):
+            _open_past_a_job(str(path))
+        assert os.path.samestat(
+            os.fstat(held.fileno()), sidecar(path, ownership.GUARD_SUFFIX).stat()
+        )
 
 
 @pytest.mark.parametrize("incomplete_count", [2, 64])

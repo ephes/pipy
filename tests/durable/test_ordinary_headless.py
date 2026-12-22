@@ -14,6 +14,8 @@ is SIGKILLed at each cut and a different process recovers in JSON mode.
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import io
 import json
 import signal
@@ -28,6 +30,7 @@ from tool_support import CountedWire, counts
 
 from pipy_harness import cli, ordinary_selection, ordinary_startup, sdk
 from pipy_harness.native.catalog import NativeModelSpec
+from pipy_harness.native.durable import bash_guard
 from pipy_harness.native.durable import sqlite as durable_sqlite
 from pipy_harness.native.session_activity import read_activity
 from pipy_harness.native.session_tree import NativeSessionTree
@@ -156,6 +159,109 @@ def test_print_creates_one_store_and_continue_reopens_it(
         "done",
         "second",
         "done",
+    ]
+
+
+@contextlib.contextmanager
+def background_job(store):
+    """Hold the store's guard as a job of a completed bash call does."""
+    with (
+        open(f"{store}.lock", "r+b") as records,
+        open(f"{store}-wal-shm", "rb") as held,
+    ):
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        records.seek(bash_guard._RECORDS_OFFSET)
+        record = (bash_guard._MAGIC, bytes(16), 0, 0, 0, 0, 1)
+        records.write(bash_guard._SLOT.pack(*record))
+        records.flush()
+        yield
+
+
+def test_continue_warns_of_a_job_an_earlier_bash_call_left_running(
+    tmp_path, workspace, monkeypatch, wire
+):
+    monkeypatch.setenv(ENV, "1")
+    assert run(monkeypatch, workspace, "-p", *BASE, "first")[0] == 0
+    (store,) = stores(tmp_path)
+    with background_job(store):
+        code, streams = run(monkeypatch, workspace, "-p", "-c", *BASE, "second")
+        assert (code, streams.stdout) == (0, "done\n")
+        assert streams.stderr == (
+            "pipy: A background process of an earlier bash call in this session "
+            "is still running and can still change files.\n"
+        )
+        code, streams = run(monkeypatch, workspace, "-p", "-c", *BASE, "third")
+        assert (code, streams.stderr) == (0, "")
+
+
+def test_an_sdk_session_passes_a_running_job_only_with_a_diagnostic_sink(
+    tmp_path, workspace, monkeypatch, wire
+):
+    monkeypatch.setenv(ENV, "1")
+    for prompt in ("first", "second"):
+        assert run(monkeypatch, workspace, "-p", *BASE, prompt)[0] == 0
+    held, other = stores(tmp_path)
+
+    def opened(path, sink=None):
+        return sdk.open_product_session(
+            workspace=workspace,
+            session_path=path,
+            provider=profile(tmp_path, wire),
+            tools={},
+            diagnostic_sink=sink,
+        )
+
+    warning = "background process of an earlier bash call"
+    lines: list[str] = []
+    with background_job(held):
+        with pytest.raises(sdk.DurableProductError, match="guard is held"):
+            opened(held)
+        with opened(other) as session:
+            with pytest.raises(sdk.DurableProductError, match="guard is held"):
+                session.switch_session(held)
+        # The refusals left the guard to the job: the warning is still to come.
+        with opened(other, lines.append) as session:
+            assert not lines
+            session.switch_session(held)
+            assert [warning in line for line in lines] == [True]
+
+
+def test_the_sdk_sends_what_did_not_load_to_its_diagnostic_sink(
+    tmp_path, workspace, monkeypatch, wire, capsys
+):
+    monkeypatch.setenv(ENV, "1")
+    guard = tmp_path / "PIPY_CONFIG_HOME" / "extensions" / "guard.py"
+    guard.parent.mkdir(parents=True)
+    guard.write_text("def activate(api:\n")
+    lines: list[str] = []
+    for sink in (None, lines.append):
+        sdk.create_product_session(
+            workspace=workspace,
+            provider=profile(tmp_path, wire),
+            diagnostic_sink=sink,
+        ).close()
+    assert lines == [
+        "pipy: extension guard (<global>/extensions/guard.py) not loaded: "
+        "import_error, SyntaxError\n"
+    ]
+    assert capsys.readouterr().err == ""
+
+
+def test_the_legacy_start_names_a_guard_before_the_provider_selection_fails(
+    tmp_path, workspace, monkeypatch
+):
+    config = tmp_path / "PIPY_CONFIG_HOME"
+    (config / "extensions").mkdir(parents=True)
+    (config / "extensions" / "own.py").write_text("def activate(api:\n")
+    settings = {"defaultProvider": "own", "defaultModel": "m", "packages": ["./gone"]}
+    (config / "settings.json").write_text(json.dumps(settings))
+    code, streams = run(monkeypatch, workspace, "-p", "hello")
+    assert code != 0
+    lines = [line for line in streams.stderr.splitlines() if "not loaded" in line]
+    assert lines == [
+        "pipy: package gone not loaded: missing_source",
+        "pipy: extension own (<global>/extensions/own.py) not loaded: "
+        "import_error, SyntaxError",
     ]
 
 
