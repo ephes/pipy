@@ -80,6 +80,17 @@ def declaration_revision(definition: ToolDefinition) -> str:
 
 _BOUNDS = frozenset(("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"))
 _LITERALS = frozenset(("enum", "const", "default", "examples"))
+# Their keys are names the tool chose, not keywords.
+_NAMED = frozenset(
+    (
+        "properties",
+        "patternProperties",
+        "$defs",
+        "definitions",
+        "dependentSchemas",
+        "dependencies",
+    )
+)
 
 
 def exact_bounds(schema: Any) -> Any:
@@ -94,6 +105,8 @@ def exact_bounds(schema: Any) -> Any:
             if key in _BOUNDS and type(value) is int
             else value
             if key in _LITERALS
+            else {name: exact_bounds(item) for name, item in value.items()}
+            if key in _NAMED and isinstance(value, Mapping)
             else exact_bounds(value)
             for key, value in schema.items()
         }

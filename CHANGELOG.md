@@ -3860,6 +3860,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Fixed
 
+- A durable session offers an MCP or extension tool whose parameter is itself
+  named `default`, `const`, `enum` or `examples` and has an `int64` bound. The
+  name was taken for the schema keyword, so the bound stayed and the tool was
+  left out.
 - A session that RPC `new_session`, `fork` or `clone`, or the same change in the
   terminal or SDK, starts from a durable session keeps what was set in its
   source: automatic compaction and retry, queue modes and thinking level.

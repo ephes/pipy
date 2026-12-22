@@ -572,7 +572,7 @@
     "src/pipy_harness/native/durable/tool_nested.py": "dd59aec2607e5f0936ebf082ccb0bcc4fd0edaebad850f227b9b5bf77e942f55",
     "src/pipy_harness/native/durable/tool_structured.py": "3c0a0ac895ee6396333628eb8f6c8df62b0fa0a4c116e52516ec66cc4c5ff551",
     "src/pipy_harness/native/durable/tool_resolution.py": "a9d6b1cfe05e24ba3923b1a470c2c35c2a65d045702bb34546301c055434951c",
-    "src/pipy_harness/native/durable/tool_adapters.py": "99c51e88a9bba31af5caba8f238f02800b22f8fe8c4963d6635fe6604f0070d1",
+    "src/pipy_harness/native/durable/tool_adapters.py": "8c8aed0ac6b3d02e3a42dfa17f87e5a49b04d6d72cfbe6e1117978cb19dd985b",
     "src/pipy_harness/native/durable/scheduler_nested.py": "a18c3583e1bf55ef56aad5523cb03b0f41de19e47efdf02d2df729b27fa16a60",
     "src/pipy_harness/durable_rpc.py": "8f728699a6df5bf561bb02efa29a5805b3c1c9492a576ab2f1988840aed9fa56",
     "src/pipy_harness/durable_viewer.py": "da589255cd4875da5d0424f3966e7020403b875e1361d1c5d0e174e7da34b458",

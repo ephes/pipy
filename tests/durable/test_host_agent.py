@@ -349,6 +349,34 @@ def test_int64_bounds_do_not_lose_the_tool_and_a_lost_tool_is_named(isolated):
     ]
 
 
+def test_int64_bounds_of_a_parameter_named_like_a_keyword_do_not_lose_the_tool(
+    isolated,
+):
+    """``default`` in ``properties`` or ``$defs`` is a name, not the keyword
+    whose value is taken literally."""
+    most = 2**63 - 1
+    bounded = {"type": "integer", "minimum": -most, "maximum": most}
+    names = ("default", "const", "enum", "examples", "properties")
+    tools = [
+        {
+            "name": f"{where.strip('$')}_{name}",
+            "description": name,
+            "inputSchema": {"type": "object", where: {name: bounded}},
+        }
+        for where in ("properties", "$defs")
+        for name in names
+    ]
+    literal = {"type": "object", "default": {"properties": {"id": {"maximum": most}}}}
+    tools.append({"name": "literal", "description": "", "inputSchema": literal})
+    _scenario(isolated, tools=tools)
+    offered_names, notices = _opened(isolated)
+    assert {f"mcp__srv__{tool['name']}" for tool in tools[:-1]} <= set(offered_names)
+    assert notices == [
+        "MCP tool mcp__srv__literal is not available: its schema has a number a "
+        "durable session cannot store exactly."
+    ]
+
+
 def test_a_servers_text_reaches_the_terminal_without_control_characters(isolated):
     text = "nope\x1b]0;TITLE\x07\x1b[31mred\x9b2J"
     error = {"error": {"code": -32000, "message": text}}
