@@ -3,15 +3,15 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "fc820213444bc2292a2d42888ea5f34ca3906dc8f5b18cea597da97821080b74"
+    "canonical-checkpoint": "af9b2a625ce79949fc1853d7c09f8e2d9809757ea8c54300e811ccb9d1815f60"
   },
   "closure": {
-    "CHANGELOG.md": "549c8bc2c8b9b7c3f7794b07820f4ec4a819c97143fde8f3f5187e9a18a5211f",
+    "CHANGELOG.md": "e561261bb51b92edf0506c8c5d1168937faa7c2078eacda58b850ae07247c9c9",
     "docs/architecture.md": "d2acd9f23e461357ec21d185ccf199703b348cdc14afc8174c3bedc642299cd1",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-canonical-codec.md": "7e016596798068ea59717bf64c4a90da4ec97272f6ec3888edb1f523ea163353",
     "docs/durable-generation.md": "c71cb0fa1f5f818be8fcc9b1d270a17b76e41738fc1a4087e1b7a8c13ae173c5",
-    "docs/durable-reference.md": "1664615bf35faf3680d1abf6917361616604f5a94b99530b5cec0886ba5ace13",
+    "docs/durable-reference.md": "2cf1ce814728d45de3734074a3e713e9d5172c346c1297eed08433b67395cd9f",
     "docs/durable-restart-parking.md": "7a18102f2f39b9c5f74c4a66f4d76f59b4e03441525672c01efe5dc051f3a511",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",

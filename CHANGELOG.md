@@ -8,6 +8,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- `just durable-repin` re-pins the durable fixture manifests after a change to
+  a file they hash; `--check` only reports. It moves the closures, the parent
+  digests and the tool-details inventory's current digests, and never upstream
+  references, recorded runs, receipts or measured values.
 - Three codemode tests and one overflow-pattern test no longer fail on a busy
   machine: a script's deadline passes once its call has arrived, and the
   pattern is checked by how its CPU time grows.

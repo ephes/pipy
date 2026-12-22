@@ -174,7 +174,8 @@ routes each changed path with the rules in
 - Durable source, durable test support, and every file a durable manifest
   hash-pins (its `closure` maps and other `path: sha256` entries, including
   `CHANGELOG.md`, `docs/backlog.md`, `.github/workflows/ci.yml` and most of
-  `src/`) add the whole durable area.
+  `src/`) add the whole durable area. After changing such a file run
+  `just durable-repin` and commit the updated manifests with it.
 - Other runtime source under `src/`, `pyproject.toml`, `uv.lock`, any
   `conftest.py`, `tests/pytest_plugins/`, a code file no test mentions, and any
   path no rule knows run the full tier.

@@ -42,6 +42,11 @@ test-core *args:
 test-plan *paths:
     uv run python tests/pytest_plugins/pipy_test_routing.py "$@"
 
+# Re-pin the durable fixture manifests after changing a file they hash (`--check` only reports).
+[positional-arguments]
+durable-repin *args:
+    uv run python scripts/durable_repin.py "$@"
+
 # Run a bounded, cross-platform real-PTY smoke suite.
 test-pty-smoke:
     uv run pytest tests/test_native_coding_session_pty_streaming.py tests/test_native_tui_chrome_pty.py tests/test_native_project_trust_tui_pty.py

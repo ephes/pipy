@@ -166,6 +166,12 @@ declared `comparison_scope`) also runs in ordinary pytest:
 `scripts/durable_*_comparison.py` that defines one, so a manifest that drifts
 from its script fails without the Pi reference.
 
+`just durable-repin` recomputes the repository pins after a change to a pinned
+file: each closure's file digests and key set, the parent manifests' digests
+and the tool-details inventory's current digests. It never touches upstream
+references, recorded runs, receipts or measured values, and it is no evidence
+that a comparison ran again. `just durable-repin --check` only reports.
+
 The driver preloads pinned
 `packages/coding-agent/src/experimental/source-resolver.ts` with `node --import`.
 Its module hook refuses nonlocal modules and paths outside the snapshot. Every
