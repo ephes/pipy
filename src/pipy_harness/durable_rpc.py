@@ -357,6 +357,10 @@ def read_command(
 _RESENT = "(resent)"
 
 
+class _Withdrawn(Exception):
+    """An input an ``abort`` or the close took back before its admission."""
+
+
 class DurableRpcServer:
     """One durable product store served over the ordinary RPC framing."""
 
@@ -424,6 +428,13 @@ class DurableRpcServer:
         self._compactions: set[asyncio.Task[None]] = set()
         # Compactions admitted during a resume: they drive nothing until one.
         self._awaiting_resume: set[asyncio.Task[None]] = set()
+        # The inputs and ``compact``s not admitted yet, in the order read,
+        # each with the future that withdraws it (its result: the refusal).
+        self._inputs: dict[asyncio.Task[None], asyncio.Future[str]] = {}
+        # How many of them are a ``compact`` that waits for another.
+        self._compacts_waiting = 0
+        # Set while the first of them waits for a ``compact`` here.
+        self._input_waits = asyncio.Event()
         # The last refusal of a resume here (for the RPC ``abort``).
         self._refusal: str | None = None
         # A prompt admitted while an idle compaction here owned execution.
@@ -685,20 +696,23 @@ class DurableRpcServer:
                 self._respond_error(cid, command, "invalid_request")
                 return
         provider_text = admitted.provider_text
-        if command == "prompt":
-            self._call(
-                lambda: self._prompt(
+
+        async def admit() -> None:
+            if command == "prompt":
+                await self._prompt(
                     cid,
                     content,
                     fields.get("streamingBehavior") == "steer",
                     provider_text,
                     admitted.mark,
                 )
-            )
-        else:
-            self._call(lambda: self._busy_input(cid, command, content, provider_text))
-        # What its ``input`` and ``before_agent_start`` hooks queued (DE44zg).
-        self._call(self._admit_held)
+            else:
+                await self._busy_input(cid, command, content, provider_text)
+            # What its ``input`` and ``before_agent_start`` hooks queued
+            # (DE44zg).
+            await self._admit_held()
+
+        self._call(lambda: self._in_order(cid, command, admit))
 
     def _threads_busy(self) -> bool:
         """Whether a ``bash`` or command thread is still running; one whose
@@ -845,7 +859,7 @@ class DurableRpcServer:
         changing = mcp_changes_servers(message.partition(" ")[2])
         product = self._product
         if changing and product is not None:
-            if not self._call(product._catalog_settled):
+            if self._inputs or not self._call(product._catalog_settled):
                 # Review round 2: a change waits for no run; while one is
                 # live or queued in the store it refuses.
                 self._respond_error(cid, command, busy_mcp(message))
@@ -929,7 +943,11 @@ class DurableRpcServer:
             # changes the servers (its dialogs wait for this client).
             self._respond_error(cid, "compact", MCP_RUNNING)
             return
-        self._call(lambda: self._start_compact(cid, instructions))
+        self._call(
+            lambda: self._in_order(
+                cid, "compact", lambda: self._start_compact(cid, instructions)
+            )
+        )
 
     # -- bash -----------------------------------------------------------------
 
@@ -1096,6 +1114,64 @@ class DurableRpcServer:
 
     # -- loop thread: commands ------------------------------------------------
 
+    async def _in_order(
+        self, cid: Any, command: str, admit: Callable[[], Awaitable[None]]
+    ) -> None:
+        """Run a command that admits work after those read before it.
+
+        Returns once it is done, or once it or one ahead of it waits for a
+        ``compact`` here: the main thread reads on meanwhile, so ``abort``
+        and the reads are served. The command then answers (its refusal
+        too) when its turn comes."""
+        ahead = next(reversed(self._inputs), None)
+        withdrawn: asyncio.Future[str] = asyncio.get_running_loop().create_future()
+
+        async def run() -> None:
+            try:
+                if ahead is not None:
+                    await asyncio.wait([ahead])
+                if withdrawn.done():
+                    raise _Withdrawn(withdrawn.result())
+                await admit()
+            except _Withdrawn as refused:
+                self._respond_error(cid, command, str(refused))
+            except DurableProductError as error:
+                self._respond_error(cid, command, open_refusal(error))
+            except Exception:  # noqa: BLE001 - private backend payloads stay private
+                self._respond_error(cid, command, "unavailable")
+
+        work = asyncio.create_task(run())
+        self._inputs[work] = withdrawn
+        work.add_done_callback(lambda done: self._inputs.pop(done, None))
+        waits = asyncio.create_task(self._input_waits.wait())
+        await asyncio.wait([work, waits], return_when=asyncio.FIRST_COMPLETED)
+        waits.cancel()
+
+    async def _wait_for_compactions(self, driving: list[asyncio.Task[Any]]) -> None:
+        """An input of :meth:`_in_order` waits for what drives a ``compact``
+        beside the idle conversation, or refuses once it is withdrawn."""
+        work = asyncio.current_task()
+        assert work is not None
+        withdrawn = self._inputs[work]
+        self._input_waits.set()
+        try:
+            while driving and not withdrawn.done():
+                waited: list[asyncio.Future[Any]] = [*driving, withdrawn]
+                await asyncio.wait(waited, return_when=asyncio.FIRST_COMPLETED)
+                driving = [t for t in driving if not t.done()]
+        finally:
+            self._input_waits.clear()
+        if withdrawn.done():
+            raise _Withdrawn(withdrawn.result())
+
+    def _withdraw_inputs(self, refusal: str) -> list[asyncio.Task[None]]:
+        """Every input still waiting answers ``refusal``; returns the tasks
+        to join (one already admitting finishes that)."""
+        for withdrawn in self._inputs.values():
+            if not withdrawn.done():
+                withdrawn.set_result(refusal)
+        return list(self._inputs)
+
     async def _prompt(
         self,
         cid: Any,
@@ -1108,6 +1184,11 @@ class DurableRpcServer:
         assert product is not None and gate is not None
         while True:
             await self._view()
+            if (ahead := self._compactions_ahead()) and not product._executing():
+                # A compaction holds the product control and drives nothing
+                # yet (or no longer): the product would wait for it.
+                await self._wait_for_compactions(ahead)
+                continue
             async with gate:
                 if self._events.refused:
                     self._respond_error(cid, "prompt", UNSUPPORTED)
@@ -1116,17 +1197,18 @@ class DurableRpcServer:
                 # started a resume while the view drained.
                 active = self._active
                 running = active is not None and not active.done()
+                compacting = self._compacting_here()
                 try:
                     receipt = await product.submit(
                         message,
                         request_id=cid if isinstance(cid, str) else None,
-                        when_idle="reject" if running else None,
+                        when_idle="reject" if running or compacting else None,
                         when_busy="steer" if steer else "followUp",
                         provider_text=provider_text,
                         held_mark=mark,
                     )
                 except DurableProductError as error:
-                    if not running or error.code != "idle":
+                    if not (running or compacting) or error.code != "idle":
                         raise
                 else:
                     # What its hooks queued waits for its run's end (DE44zi:
@@ -1141,6 +1223,13 @@ class DurableRpcServer:
                         # the input needs a resume of its own afterwards.
                         self._drive_after_compactions()
                     return
+            if any(not t.done() for t in self._compactions):
+                # The idle compaction, or the ended run's resume that still
+                # drives one. Not under the gate: events are written.
+                await self._wait_for_compactions(
+                    [*compacting, *([active] if active and running else [])]
+                )
+                continue
             # The final boundary committed first. Let the previous resume
             # finish its event drain before admitting an idle run of our own.
             assert active is not None
@@ -1164,7 +1253,7 @@ class DurableRpcServer:
             self._start_resume(startup=False)
 
     def _running_here(self) -> set[asyncio.Task[None]]:
-        work = (self._active, *self._compactions)
+        work = (self._active, *self._compactions, *self._inputs)
         return {t for t in work if t is not None and not t.done()}
 
     def _compacting_here(self) -> list[asyncio.Task[None]]:
@@ -1179,6 +1268,13 @@ class DurableRpcServer:
             and t is not current
             and (driving or t not in self._awaiting_resume)
         ]
+
+    def _compactions_ahead(self) -> list[asyncio.Task[Any]]:
+        """What holds the product control for a compaction or queues for it,
+        also a handoff that has not found yet whether it drives."""
+        product = self._product
+        handoffs = () if product is None else product._handoffs
+        return [*self._compacting_here(), *(t for t in handoffs if not t.done())]
 
     def _start_resume(self, *, startup: bool) -> None:
         previous = self._active
@@ -1236,6 +1332,19 @@ class DurableRpcServer:
         await self._admit_held()
 
     async def _start_compact(self, cid: Any, instructions: str | None) -> None:
+        product = self._product
+        assert product is not None
+        self._compacts_waiting += 1
+        try:
+            while (ahead := self._compactions_ahead()) and not product._resuming():
+                # It would wait on the product control, where no abort
+                # reaches it.
+                await self._wait_for_compactions(ahead)
+        except _Withdrawn:
+            self._compacts_waiting -= 1
+            self._resume_what_is_left()
+            raise
+        self._compacts_waiting -= 1
         self._compactions = {t for t in self._compactions if not t.done()}
         self._compactions.add(
             asyncio.get_running_loop().create_task(self._compact(cid, instructions))
@@ -1247,10 +1356,19 @@ class DurableRpcServer:
             await self._compact_once(cid, instructions)
         finally:
             self._awaiting_resume.discard(asyncio.current_task())
-            if self._resume_after_compaction and not self._compacting_here():
-                self._resume_after_compaction = False
-                if not self._closing:
-                    self._start_resume(startup=True)
+            self._resume_what_is_left()
+
+    def _resume_what_is_left(self) -> None:
+        """The last compaction to end starts the resume a prompt left to it;
+        one that still waits for its turn owns execution next."""
+        if (
+            self._resume_after_compaction
+            and not self._compacts_waiting
+            and not self._compacting_here()
+        ):
+            self._resume_after_compaction = False
+            if not self._closing:
+                self._start_resume(startup=True)
 
     async def _compact_once(self, cid: Any, instructions: str | None) -> None:
         product, gate = self._product, self._gate
@@ -1310,9 +1428,13 @@ class DurableRpcServer:
         events it committed are written first. RPC drives its runs, so when
         nothing executes the marked work any more it gets a resume of its
         own (abort handlers only). Marked work a resume left (one refused,
-        such as a retry that needs its selection) answers that refusal."""
+        such as a retry that needs its selection) answers that refusal.
+        Inputs waiting for a ``compact`` are withdrawn too: each answers
+        ``aborted``."""
         product, gate = self._product, self._gate
         assert product is not None and gate is not None
+        if inputs := self._withdraw_inputs("aborted"):
+            await asyncio.wait(inputs)
         reached = await product._abort_reached()
         if reached and await product._abort_pending(reached):
             self._refusal = None
@@ -1510,6 +1632,7 @@ class DurableRpcServer:
                 await asyncio.wait(pending, timeout=deadline - loop.time())
         self._closing = True
         running = {t for t in (self._active, *self._compactions) if t is not None}
+        running.update(self._withdraw_inputs("closed"))
         watch, product = self._watch, self._product
         self._watch = self._product = None
         if watch is not None:

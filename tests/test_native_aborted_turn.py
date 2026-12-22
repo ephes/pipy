@@ -352,6 +352,18 @@ def test_extension_view_treats_a_stopped_turn_as_incomplete() -> None:
     assert view.complete is False
 
 
+def test_extension_view_of_a_tree_reads_the_active_branch(tmp_path: Path) -> None:
+    tree = NativeSessionTree.create(tmp_path, persist=False)
+    tree.append_message(AgentUserMessage(ProductContent("hi")))
+    kept = tree.append_message(AgentAssistantMessage(ProductContent("kept")))
+    tree.append_message(AgentAssistantMessage(ProductContent("abandoned")))
+    tree.branch(kept.id)
+    tree.append_message(AgentUserMessage(ProductContent("again")))
+
+    view = _ConversationView(read=lambda: tree).last_assistant_message()
+    assert view is not None and view.text == "kept"
+
+
 def test_tree_preview_marks_stopped_turns_without_text(tmp_path: Path) -> None:
     tree = NativeSessionTree.create(tmp_path, persist=False)
     tree.append_message(AgentUserMessage(ProductContent("hi")))

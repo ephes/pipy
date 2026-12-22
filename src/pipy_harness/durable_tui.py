@@ -80,6 +80,7 @@ if TYPE_CHECKING:
     from .durable_tui_transfer import Reloaded
     from .native.agent.events import AgentEvent
     from .native.durable.product_values import DurableProviderProfile
+    from .native.session_tree import NativeSessionTree
     from .native.settings import SettingsManager
     from .native.tool_renderer_lookup import ToolRendererLookup
     from .ordinary_catalog import McpUiPorts
@@ -358,7 +359,6 @@ class DurableTerminalSession:
             cwd=binding.workspace,
             tool_renderers=binding.renderers,
         )
-        self._renderer = renderer
         hooks = binding.hooks
         messages = None
         entries = None
@@ -372,12 +372,15 @@ class DurableTerminalSession:
             )
             # DE44zi: a ``ctx.append_entry`` record with its entry renderer.
             entries = hooks.runtime.entry_renderers
-        self._setup(
-            binding,
-            worker,
-            components.transcript,
-            DurableTranscriptSink(renderer, components.transcript, messages, entries),
-        )
+
+        def sink() -> DurableTranscriptSink:
+            return DurableTranscriptSink(
+                renderer, components.transcript, messages, entries
+            )
+
+        # A session change draws the replacement through a new one.
+        self._new_sink = sink
+        self._setup(binding, worker, components.transcript, sink())
         components.pending_messages.withdraw = self._take_back
         if self._configuration is not None:
             # The ordinary editor's saved folds and prompt recall (DE44zk).
@@ -407,6 +410,8 @@ class DurableTerminalSession:
         # ``/copy``, ``/session``, ``/hotkeys``, ``/changelog``, ``/thinking``
         # and ``/scoped-models`` beside it (DE44zm).
         self._builtins = Builtins(self)
+        if binding.hooks is not None:
+            binding.hooks.read_session = self._session_tree
         self._resolve = binding.resolve
         self._outer_sessions = binding.outer_sessions
         self._workspace = binding.workspace
@@ -492,6 +497,13 @@ class DurableTerminalSession:
             return False
         self.notice(NOT_STARTED)
         return True
+
+    def _session_tree(self) -> NativeSessionTree:
+        """The committed session for a command's ``ctx.session_manager`` and
+        ``ctx.conversation``."""
+        if self._product is not None and self._feed is None:
+            raise RuntimeError(VIEW_STOPPED)
+        return Transfer(self)._tree()
 
     def _observe(self) -> Callable[[AgentEvent], None] | None:
         """The extensions' lifecycle observers of each drawn event (DE44z)."""
@@ -745,7 +757,7 @@ class DurableTerminalSession:
             feed.stop()
         transcript = self._ui.components.transcript
         transcript.replace_conversation(())
-        self._sink = DurableTranscriptSink(self._renderer, transcript)
+        self._sink = self._new_sink()
         await self._attach()
 
     async def _abort(self, run: bool) -> None:

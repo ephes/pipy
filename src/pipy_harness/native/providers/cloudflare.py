@@ -16,6 +16,7 @@ from pipy_harness.native._provider_helpers import (
 )
 from pipy_harness.native.cancellation import CancelToken
 from pipy_harness.native.http import (
+    DEFAULT_IDLE_TIMEOUT_SECONDS,
     ApiErrorField,
     JsonHTTPClient,
     ProviderHTTPError,
@@ -81,7 +82,7 @@ class CloudflareWorkersAIProvider:
     )
     http_client: JsonHTTPClient = field(default_factory=cloudflare_http_client)
     endpoint_template: str = CLOUDFLARE_CHAT_COMPLETIONS_URL_TEMPLATE
-    timeout_seconds: float = 60.0
+    timeout_seconds: float | None = DEFAULT_IDLE_TIMEOUT_SECONDS
     supports_tool_calls: bool = True
     provider_name: str = "cloudflare"
     # Catalog-resolved request config. ``endpoint`` is the fully-resolved request

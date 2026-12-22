@@ -99,6 +99,10 @@ class _RetainedOutputSink:
     def dispatch(self, capture: Callable[[], ToolOutput]) -> None:
         raise NotImplementedError
 
+    def dispatch_partial(self, capture: Callable[[], ToolPartialResult]) -> None:
+        """A partial result, which replaces the one before."""
+        self.dispatch(capture)
+
     def forward_details(self, value: object) -> object:
         return json_safe_details(value)
 
@@ -109,6 +113,17 @@ def dispatch_tool_output(
     """Own retained wrapper capture; ordinary sinks keep existing behavior."""
     if issubclass(type(sink), _RetainedOutputSink):
         cast(_RetainedOutputSink, sink).dispatch(capture)
+    else:
+        sink(capture())
+
+
+def dispatch_partial_result(
+    sink: ToolOutputSink, capture: Callable[[], ToolPartialResult]
+) -> None:
+    """``dispatch_tool_output`` of a partial result, which a retaining sink
+    may drop; an error of ``capture`` reaches the caller."""
+    if issubclass(type(sink), _RetainedOutputSink):
+        cast(_RetainedOutputSink, sink).dispatch_partial(capture)
     else:
         sink(capture())
 

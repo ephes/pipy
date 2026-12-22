@@ -7,7 +7,7 @@ back to plain whitespace tokens. Each session field is matched separately, so
 a token never matches across field boundaries (different tokens may match
 different fields): a token found as text in the name ranks first, then text
 in the id, the messages or the working directory, then a fuzzy match
-(:func:`fuzzy_match`) scattered over the name or the working directory. Ids
+(:func:`fuzzy_match`, at its own pin) scattered over the name or the working directory. Ids
 and messages match only as exact (case-insensitive) text. The ``/resume``
 picker filters with it; its sort modes stay pipy's (backlog DF1-F7b).
 

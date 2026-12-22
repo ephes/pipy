@@ -527,7 +527,8 @@ pipy ports Pi's fuzzy matcher (`packages/tui/src/fuzzy.ts`, as
 and word-boundary matches score better, and `fuzzyFilter` splits the query at
 whitespace and `/` and keeps items matching every token, best first. A query
 that appears as contiguous text scores by its best occurrence, not only by the
-first scattered alignment (Pi `8c03fef4d`). Differential tests compare the
+first scattered alignment, and a word followed by its version (`opus55`) is
+aligned at that word (Pi `f2fd9fe4f`). Differential tests compare the
 matcher and the session search with Pi's own code under Node.
 
 - `/model <ref>` switches when `<ref>` names exactly one model (Pi

@@ -1,9 +1,8 @@
 """Pi ``fuzzy.ts`` port: pinned results from Pi's code, plus a live Node diff.
 
 The pinned values were produced by running ``packages/tui/src/fuzzy.ts`` at
-pi-mono ``8c03fef4d`` under Node (the contiguous-occurrence scoring of Pi
-#11220; the earlier pins did not change). ``test_matches_pi_under_node`` repeats the
-comparison over a random corpus when Node and a pi-mono checkout are present
+pi-mono ``f2fd9fe4f`` under Node (the anchored alignment of Pi #13302, and the
+contiguous one of #11220). ``test_matches_pi_under_node`` repeats the comparison over a random corpus when Node and a pi-mono checkout are present
 (``PI_MONO_DIR``, default ``/Users/jochen/src/pi-mono`` like
 ``scripts/parity_checks/_pi_reference.py``) and is skipped otherwise.
 """
@@ -20,6 +19,9 @@ from pathlib import Path
 import pytest
 
 from pipy_harness.native.fuzzy import fuzzy_filter, fuzzy_match, js_trim
+
+_OPUS = "anthropic/claude-opus-5-5 anthropic claude-opus-5-5 Claude Opus 5.5"
+_SONNET = "anthropic/claude-sonnet-5-5 anthropic claude-sonnet-5-5 Claude Sonnet 5.5"
 
 # (query, text, matches, score) from Pi's fuzzyMatch.
 _PINNED_MATCHES = [
@@ -38,13 +40,13 @@ _PINNED_MATCHES = [
     ("xyz", "openai/gpt-4o", False, 0),
     ("ΣΑΣ", "σας", True, -139.7),
     ("İ", "i̇stanbul", True, -24.9),
-    ("😀a", "x😀ya", True, -2.3000000000000003),
+    ("😀a", "x😀ya", True, 4.5),
     ("é", "café café", True, -3.3000000000000003),
     ("ab", "a b a﻿b", True, -22.8),
     ("b", "a\u0085b", True, 0.2),
     ("high", "high Deep reasoning (~16k tokens)", True, -59.4),
     ("4o", "openai gpt4o", True, -2.9),
-    ("o4", "openai gpt4o", True, 4),
+    ("o4", "openai gpt4o", True, 2.1),
     # Pi #11220: the contiguous "opus" beats the greedy o, p, u of "openrouter".
     ("opus", "openrouter openrouter/anthropic/claude-opus-4.1", True, -23.8),
     ("opus", "openrouter openrouter/anthropic/claude-sonnet-4.5", True, 41.6),
@@ -52,8 +54,14 @@ _PINNED_MATCHES = [
     # The best contiguous occurrence, not the first.
     ("opus", "xxopus opus", True, -36.6),
     ("opus", "xxxxxx opus", True, -36.6),
-    # Occurrences are found in UTF-16 code units.
-    ("😀a", "😀b 😀a", True, -23.5),
+    # The query is walked by code point, positions count UTF-16 code units.
+    ("😀a", "😀b 😀a", True, -7),
+    # Pi #13302: the version's word anchors the alignment, not "anthropic".
+    ("opus55", f"anthropic {_OPUS}", True, -38),
+    ("opus55", f"anthropic {_SONNET}", True, 28.3),
+    # The swapped query also counts when the query itself matches.
+    ("55opus", f"anthropic {_OPUS}", True, -33),
+    ("55opus", f"anthropic {_SONNET}", True, 23.3),
 ]
 
 # (items, query, result) from Pi's fuzzyFilter with an identity getText.

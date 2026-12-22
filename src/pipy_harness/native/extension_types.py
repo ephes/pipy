@@ -293,6 +293,9 @@ class ExtensionCodingSessionControl:
     send_message_fn: SendMessageFn | None = None
     session_tree: "NativeSessionTree | None" = None
     messages: Sequence[object] = ()
+    # A session read from its store when a view first asks for it (a durable
+    # route's commands); the two fields above are then unused.
+    read_session_fn: "Callable[[], NativeSessionTree] | None" = None
 
 
 @runtime_checkable

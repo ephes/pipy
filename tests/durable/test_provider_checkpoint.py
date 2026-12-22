@@ -554,7 +554,7 @@ def test_codex_static_headers_sse_live_auth_overwrites_and_saved_options(tmp_pat
     )
     options = ConstructionOptions(
         retry_policy=RetryPolicy(max_attempts=1),
-        openai_codex_timeout_seconds=7,
+        idle_timeout_seconds=7,
         openai_codex_transport="sse",
         openai_codex_websocket_connect_timeout_seconds=4,
     )
@@ -621,7 +621,7 @@ def test_optional_native_options_and_retriable_numeric_types(tmp_path):
 
     options = ConstructionOptions(
         retry_policy=RetryPolicy(),
-        openai_codex_timeout_seconds=None,
+        idle_timeout_seconds=None,
         openai_codex_websocket_connect_timeout_seconds=None,
     )
     tree = encode_options(options)

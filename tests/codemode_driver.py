@@ -41,6 +41,27 @@ def real_runtime_skip_reason() -> str | None:
     return None
 
 
+class JumpClock:
+    """Stands in for ``host.time``: the host's deadline clock, which a test
+    moves forward by hand.
+
+    A script's deadline includes the start of its interpreter, which takes
+    several times longer on a busy machine. A test of what the deadline does
+    to a call therefore gives the script a long one and lets it pass
+    (:meth:`advance`) once the call is there, instead of hoping that the
+    script gets that far within a short one.
+    """
+
+    def __init__(self) -> None:
+        self._ahead = 0.0
+
+    def monotonic(self) -> float:
+        return time.monotonic() + self._ahead
+
+    def advance(self, seconds: float) -> None:
+        self._ahead += seconds
+
+
 class ToolFailure(Exception):
     """Raised by a fake tool to send an ``ok: false`` result."""
 

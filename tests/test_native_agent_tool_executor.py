@@ -23,6 +23,7 @@ from pipy_harness.native.agent.tools import (
     ToolExecutionOutcome,
     ToolExecutor,
 )
+from pipy_harness.native.models import ProviderToolCall
 from pipy_harness.native.tools import (
     ToolArgumentError,
     ToolContext,
@@ -178,6 +179,23 @@ def test_invalid_json_is_a_malformed_error_observation(tmp_path: Path) -> None:
     assert outcome.result.content == ProductContent(
         "invalid arguments JSON: Expecting property name enclosed in double quotes"
     )
+    assert tool.requests == []
+
+
+@pytest.mark.parametrize("sent", ['{"text": "' + "x" * 80, '{"text": "x"}' + " " * 80])
+def test_arguments_an_adapter_cut_are_reported_as_too_large(
+    tmp_path: Path, sent: str
+) -> None:
+    """Also when what the cut left is valid JSON."""
+    tool = _FixtureTool(_echo_result)
+    limit = ProviderToolCall.ARGUMENTS_JSON_MAX_LENGTH
+    cut = sent + sent[-1] * (limit - len(sent))
+
+    outcome = ToolExecutor({"echo": tool}).execute(_call(cut), _context(tmp_path))
+
+    assert outcome.malformed_arguments is True
+    assert outcome.result.content.value.startswith("arguments too large: ")
+    assert "Split the content over several calls." in outcome.result.content.value
     assert tool.requests == []
 
 

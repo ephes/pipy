@@ -438,9 +438,15 @@ def _iter_candidates(
     code could be discovered behind a safe-looking `.pipy/extensions/...`
     label. Within the directory, each subdirectory is a directory-extension
     candidate and each `*.py` file is a single-file candidate. Hidden
-    entries (leading dot) are excluded by the glob.
+    entries (leading dot) are excluded by the glob. A package that is a
+    single `*.py` file is that one candidate.
     """
 
+    if source_kind == "package" and source_dir.is_file():
+        single = _candidate_from_entry(
+            source_dir, source_kind, label_root, source_dir.parent.resolve()
+        )
+        return [] if single is None else [single]
     containment_root = _candidate_source_root(source_dir, label_root)
     if containment_root is None:
         return []

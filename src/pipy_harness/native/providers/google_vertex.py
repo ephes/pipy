@@ -41,6 +41,7 @@ from pipy_harness.models import HarnessStatus
 from pipy_harness.native._provider_helpers import failed_provider_result, utc_now
 from pipy_harness.native.cancellation import CancelToken
 from pipy_harness.native.http import (
+    DEFAULT_IDLE_TIMEOUT_SECONDS,
     ApiErrorField,
     JsonHTTPClient,
     ProviderHTTPError,
@@ -294,7 +295,7 @@ class GoogleVertexProvider:
     )
     http_client: JsonHTTPClient = field(default_factory=google_vertex_http_client)
     endpoint_template: str = GOOGLE_VERTEX_ENDPOINT_TEMPLATE
-    timeout_seconds: float = 60.0
+    timeout_seconds: float | None = DEFAULT_IDLE_TIMEOUT_SECONDS
     supports_tool_calls: bool = True
     provider_name: str = "google-vertex"
     # Catalog-resolved request config. The OAuth2 access token and

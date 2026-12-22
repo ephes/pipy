@@ -80,7 +80,7 @@ class FakeOAuthHTTPClient:
         url: str,
         *,
         fields: Mapping[str, str],
-        timeout_seconds: float,
+        timeout_seconds: float | None,
         cancel_token: object = None,
     ) -> OAuthTokenResponse:
         self.requests.append(

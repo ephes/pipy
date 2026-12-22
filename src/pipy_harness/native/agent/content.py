@@ -27,6 +27,10 @@ from typing import Any, Final
 
 from pipy_harness.native.agent.tool_details import NO_TOOL_DETAILS, copy_tool_details
 
+# Above what a model writes in one answer. A provider adapter cuts a call's
+# longer JSON arguments here, and the executor refuses that call as too large.
+TOOL_ARGUMENTS_MAX_LENGTH: Final = 1024 * 1024
+
 
 class NoStructuredContent(Enum):
     """The type of :data:`NO_STRUCTURED_CONTENT`."""

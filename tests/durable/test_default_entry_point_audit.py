@@ -101,9 +101,8 @@ ANCHOR = 'if argv and argv[0] == "sdk":'
 EXTRA = r"""
 from pipy_harness.native import provider_construction as _construction
 _catalog = _construction._build_catalog_provider
-def _wired(resolved, *, http_client, environment):
-    return _catalog(resolved, http_client=http_client or Marked(),
-        environment=environment)
+def _wired(resolved, *, http_client, **rest):
+    return _catalog(resolved, http_client=http_client or Marked(), **rest)
 _construction._build_catalog_provider = _wired
 if argv and argv[0] == "sdk-new":
     from pipy_harness.sdk import create_product_session

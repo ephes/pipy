@@ -14,7 +14,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from codemode_driver import REAL_RUNTIME, group_is_gone, real_runtime_skip_reason
+from codemode_driver import (
+    REAL_RUNTIME,
+    JumpClock,
+    group_is_gone,
+    real_runtime_skip_reason,
+)
 from test_native_agent_loop import (
     _EventSink,
     _provider_call,
@@ -455,6 +460,8 @@ def test_backend_stop_cancels_tool_without_operator_turn(
     failure: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    clock = JumpClock()
+    monkeypatch.setattr(host, "time", clock)
     entered = threading.Event()
     cancelled = threading.Event()
 
@@ -464,6 +471,8 @@ def test_backend_stop_cancels_tool_without_operator_turn(
 
     def invoke(request: ToolRequest, context: ToolContext) -> None:
         entered.set()
+        if failure == "deadline":
+            clock.advance(60)
         assert context.cancel_event is not None
         assert context.cancel_event.wait(tool_hold)
         cancelled.set()
@@ -489,9 +498,8 @@ def test_backend_stop_cancels_tool_without_operator_turn(
         tmp_path,
         "tools.bash(); text('late')",
         paths=paths,
-        # The deadline must leave a loaded machine time to start the guest
-        # and reach the call; the backend case must not reach its deadline.
-        wall=3.0 if failure == "deadline" else tool_hold,
+        # Reached only when the call moves the clock.
+        wall=60,
         waiter=partial(wait_for_external_tool_interrupt, threading.Event()),
         extra={"bash": _Tool("bash", invoke)},
     )
@@ -760,15 +768,23 @@ def test_local_command_or_keyboard_interrupt_during_compute(
 
 
 def test_deadline_bounds_noncooperative_executor_join(
-    tmp_path: Path, paths: CodemodePaths, pids: list[int]
+    tmp_path: Path,
+    paths: CodemodePaths,
+    pids: list[int],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    clock = JumpClock()
+    monkeypatch.setattr(host, "time", clock)
     entered = threading.Event()
     release = threading.Event()
     cancelled = threading.Event()
+    expired: list[float] = []
 
     def invoke(request: ToolRequest, context: ToolContext) -> None:
         entered.set()
-        release.wait(5)
+        expired.append(time.monotonic())
+        clock.advance(60)
+        release.wait(30)
         assert context.cancel_event is not None and context.cancel_event.is_set()
         cancelled.set()
 
@@ -776,14 +792,14 @@ def test_deadline_bounds_noncooperative_executor_join(
         tmp_path,
         "tools.bash()",
         paths=paths,
-        wall=0.5,
+        wall=60,
         waiter=partial(wait_for_external_tool_interrupt, threading.Event()),
         extra={"bash": _Tool("bash", invoke)},
     )
     try:
-        started = time.monotonic()
         outcome = loop.run(_run_input())
-        assert time.monotonic() - started < 2
+        # The run never waits for the tool, which goes on for 30 s.
+        assert time.monotonic() - expired[0] < 10
         assert entered.is_set() and not cancelled.is_set()
         assert outcome.result.outcome is AgentRunOutcome.SUCCEEDED
         assert "Script timed out" in _parent(outcome).content.value

@@ -164,10 +164,10 @@ class ConstructionOptions:
     """Settings-derived knobs threaded into per-turn provider construction.
 
     The one value object carrying the request-shaping settings the catalog spec
-    does not itself encode: the provider HTTP ``retry`` policy plus the
-    ``openai-codex`` transport/timeout knobs (idle timeout, ``auto|sse|websocket``
-    transport, websocket-connect timeout). Only the ``openai-codex-responses``
-    adapter consumes the codex fields today (its OAuth/SSE transport is built here
+    does not itself encode: the provider HTTP ``retry`` policy, the idle timeout
+    every adapter's requests use, and the ``openai-codex`` transport knobs
+    (``auto|sse|websocket`` transport, websocket-connect timeout). Only the
+    ``openai-codex-responses`` adapter consumes the codex fields today (its OAuth/SSE transport is built here
     rather than through the catalog auth path); the ``retry_policy`` is likewise
     forwarded only to that adapter. The field defaults reproduce the built-in
     provider defaults for the no-settings caller (:class:`ConstructionOptions`
@@ -175,7 +175,7 @@ class ConstructionOptions:
     """
 
     retry_policy: RetryPolicy | None = None
-    openai_codex_timeout_seconds: float | None = DEFAULT_HTTP_IDLE_TIMEOUT_MS / 1000.0
+    idle_timeout_seconds: float | None = DEFAULT_HTTP_IDLE_TIMEOUT_MS / 1000.0
     openai_codex_transport: str = "auto"
     openai_codex_websocket_connect_timeout_seconds: float | None = (
         DEFAULT_WEBSOCKET_CONNECT_TIMEOUT_MS / 1000.0
@@ -1120,13 +1120,18 @@ def build_provider(
         )
 
     return _build_catalog_provider(
-        resolved, http_client=http_client, environment=environment
+        resolved,
+        http_client=http_client,
+        environment=environment,
+        timeout_seconds=(options or ConstructionOptions()).idle_timeout_seconds,
     )
 
 
 class _HttpClientKwargs(TypedDict):
-    """Optional injected transport shared by every catalog provider adapter."""
+    """The transport arguments shared by every catalog provider adapter: the
+    idle timeout and an optional injected client."""
 
+    timeout_seconds: float | None
     http_client: NotRequired[JsonHTTPClient]
 
 
@@ -1194,13 +1199,14 @@ def _build_catalog_provider(
     *,
     http_client: JsonHTTPClient | None,
     environment: Mapping[str, str] | None,
+    timeout_seconds: float | None,
 ) -> ProviderPort:
     """Select and construct one authenticated catalog-wired API family."""
 
     # When ``http_client`` is None each adapter's own default applies.
-    http_kwargs: _HttpClientKwargs = (
-        {} if http_client is None else {"http_client": http_client}
-    )
+    http_kwargs: _HttpClientKwargs = {"timeout_seconds": timeout_seconds}
+    if http_client is not None:
+        http_kwargs["http_client"] = http_client
 
     if resolved.api == "google-generative-ai":
         from pipy_harness.native.providers.google_generative_ai import (
@@ -1293,6 +1299,7 @@ def _build_catalog_provider(
             model_id=resolved.model_id,
             api_key=resolved.api_key,
             http_client=client,
+            timeout_seconds=timeout_seconds,
             endpoint=endpoint,
             provider_name=resolved.provider_name,
             extra_headers=dict(resolved.headers),
@@ -1484,7 +1491,7 @@ def build_openai_codex_provider(
     codex_options: dict[str, Any] = {
         "model_id": spec.model_id,
         "extra_headers": dict(extra_headers or {}),
-        "timeout_seconds": options.openai_codex_timeout_seconds,
+        "timeout_seconds": options.idle_timeout_seconds,
         "transport": options.openai_codex_transport,
         "websocket_connect_timeout_seconds": (
             options.openai_codex_websocket_connect_timeout_seconds
@@ -1544,11 +1551,13 @@ def build_builtin_provider(
     ``raise``).
     """
 
-    del options
     if selection.provider_name == "ds4":
         from pipy_harness.native.providers.ds4 import Ds4ChatCompletionsProvider
 
-        return Ds4ChatCompletionsProvider(model_id=selection.model_id)
+        return Ds4ChatCompletionsProvider(
+            model_id=selection.model_id,
+            timeout_seconds=options.idle_timeout_seconds,
+        )
     raise ValueError(f"unsupported native provider: {selection.provider_name}")
 
 

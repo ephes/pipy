@@ -2017,7 +2017,7 @@
   "files": [
     {
       "path": "src/pipy_harness/native/agent/content.py",
-      "current_sha256": "b07d3963386071b31f8ce26201ef39bb14e9dac17e397f2249783c980e0273a9",
+      "current_sha256": "8f2333afa841cd6ec1769232de577102d148aaecf6ad016d259f7171fc7746fb",
       "disposition": "ToolPartialResult owns generic finite details; absent marker is distinct from explicit null."
     },
     {
@@ -2047,7 +2047,7 @@
     },
     {
       "path": "src/pipy_harness/native/agent/tools.py",
-      "current_sha256": "fd9108b59b4528bbcf1bf4f114a0b4bdf001a72da273108c637a4dea419e5dc1",
+      "current_sha256": "0c7250c1f5afaed7dbb3d38d24149fe74c58a764a7e7862e7789d2a01a1eb070",
       "disposition": "Existing executor forwards actual final details/evidence only; no retained-gate or lifecycle policy change."
     },
     {
@@ -2102,12 +2102,12 @@
     },
     {
       "path": "src/pipy_harness/native/extension_types.py",
-      "current_sha256": "eec3ca18e51734f58ac34df824973c60786debfa3c17e3399dc1b5161606319d",
+      "current_sha256": "96a28ce815e36a798683b73b7e37049681d9debe7388552aefecd440b7016a56",
       "disposition": "Public normal result/event/context generic details and optional finite evidence; transform default remains a separate control marker."
     },
     {
       "path": "src/pipy_harness/native/extensions/command_context.py",
-      "current_sha256": "4556844fa8ae8351d70393f207bb63ca3ae6f4412affc84f387bd3aaa45b74c1",
+      "current_sha256": "d9db16df6be3ddce650eb6f0db7f24bf308bfea5ab5a4d5766ccb0085434baf3",
       "disposition": "Nested normal command result forwards exact details/evidence."
     },
     {
@@ -2117,7 +2117,7 @@
     },
     {
       "path": "src/pipy_harness/native/extensions/tool_port.py",
-      "current_sha256": "425b60422e4d53b0ebee88af0fada960547ccdb8c6f1b9f6ae3ad7dcd2953957",
+      "current_sha256": "fbbeefd8c4261efb91c9532e5ca9ec20db91439e075e12f69c102f36a774a57d",
       "disposition": "Extension result forwards exact details and typed evidence; plain text result is absent."
     },
     {
@@ -2177,7 +2177,7 @@
     },
     {
       "path": "src/pipy_harness/native/tools/base.py",
-      "current_sha256": "99e6f76297630432699d57d908addc0a92447649a7b01cee4a2bf66207bab067",
+      "current_sha256": "c5134f0995555cd6d6aa2a04ae3a5034a9884a7d63b2ed9b6a168b2310859e6b",
       "disposition": "Direct ToolExecutionResult owns normal values and applies a stdlib encoding predicate; extension forwarding retains its JSON text-copy policy. Nested/history DTOs copy values only; durable ingress retains exact binary64/plain JSON validation."
     },
     {

@@ -128,6 +128,28 @@ class RetainedToolProgress(_InvocationOutputGate):
             )
         )
 
+    def __call__(self, output: ToolOutput) -> None:
+        if type(output) is ToolPartialResult:
+            self.dispatch_partial(lambda: output)
+        else:
+            self.dispatch(lambda: output)
+
+    def dispatch_partial(self, capture: Callable[[], ToolPartialResult]) -> None:
+        """A partial result replaces the one before, so one that cannot be
+        taken (too large, not storable, or sent while another thread's is
+        being taken) is dropped and the tool's result stands. An error of the
+        capture itself, such as an ``on_update`` of a wrong type, is the
+        caller's, as in the ordinary loop."""
+        try:
+            self._run_admitted(
+                lambda sink: self._prepare(
+                    lambda: self._install(self._capture_output(capture()))
+                ),
+                droppable=True,
+            )
+        except (ProgressRefused, ProgressEnded):
+            pass
+
     def forward_details(self, value: object) -> object:
         # The extension calls this only within the retained dispatch capture.
         return capture_forwarded_details(value)

@@ -844,3 +844,159 @@ def test_compact_answers_with_its_result_once_terminal_and_reports_compacting(
     assert len(rpc.response("m")["data"]["messages"]) == 6
     assert len(wire.calls) == 4
     assert rpc.close() == 0
+
+
+def compacting(client, wire, *, runs: int = 3, compact: bool = True):
+    """A client whose idle ``compact`` ``c`` waits for its summary (without
+    ``compact``: whose next one will)."""
+    from compaction_task_support import MANUAL
+
+    from pipy_harness.sdk import HarnessSettings
+
+    rpc = client(wire, settings=HarnessSettings(compaction=MANUAL))
+    for index in range(runs):
+        rpc.send(
+            {"id": f"p{index}", "type": "prompt", "message": f"W{index} " + "x" * 400}
+        )
+        assert rpc.response(f"p{index}")["success"] is True
+        rpc.until(lambda r: r.get("type") == "agent_end")
+    wire.release.clear()
+    wire.entered.clear()
+    # The last run's resume has returned: the next compaction is an idle one.
+    deadline = time.monotonic() + 10
+    while rpc.server._running_here():
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+    if compact:
+        rpc.send({"id": "c", "type": "compact"})
+        assert wire.entered.wait(10)
+    return rpc
+
+
+def test_inputs_beside_an_idle_compact_wait_in_order_and_commands_are_served(client):
+    """The inputs keep their order behind the compaction, while the server
+    reads on (``get_state`` before it ends)."""
+    wire = TextWire()
+    rpc = compacting(client, wire)
+    rpc.send({"id": "a", "type": "prompt", "message": "FIRST"})
+    rpc.send({"id": "b", "type": "steer", "message": "SECOND"})
+    rpc.send({"id": "n", "type": "new_session"})
+    rpc.send({"id": "s", "type": "get_state"})
+    served = rpc.until(lambda r: r.get("id") == "s")
+    assert served[-1]["data"]["isCompacting"] is True
+    assert not {"a", "b", "c"} & {r.get("id") for r in served}
+    wire.release.set()
+    answered = rpc.until(lambda r: r.get("id") == "b")
+    ids = [r["id"] for r in answered if r.get("id") in ("a", "b", "c")]
+    assert ids == ["c", "a", "b"]
+    by_id = {r["id"]: r for r in answered if "id" in r}
+    assert by_id["c"]["success"] is True
+    assert by_id["a"]["data"] == {"disposition": "started"}
+    assert by_id["b"]["data"]["disposition"] == "queued"
+    if not any(r.get("type") == "agent_end" for r in answered):
+        rpc.until(lambda r: r.get("type") == "agent_end")
+    assert rpc.close() == 0
+    texts = [
+        r["message"]["content"][0]["text"]
+        for r in rpc.seen
+        if r.get("type") == "message_end" and r["message"]["role"] == "user"
+    ]
+    assert texts[-2:] == ["FIRST", "SECOND"]
+
+
+def test_abort_beside_an_idle_compact_ends_it_and_the_waiting_inputs(client):
+    wire = TextWire()
+    rpc = compacting(client, wire)
+    calls = len(wire.calls)
+    rpc.send({"id": "a", "type": "prompt", "message": "WAITING"})
+    rpc.send({"id": "b", "type": "compact"})
+    rpc.send({"id": "x", "type": "abort"})
+    # The cancelled request ends (the wire blocks its thread).
+    threading.Timer(0.5, wire.release.set).start()
+    answered = rpc.until(lambda r: r.get("id") == "x")
+    by_id = {r["id"]: r for r in answered if "id" in r}
+    assert by_id["a"]["error"] == by_id["b"]["error"] == "aborted"
+    assert by_id["c"]["success"] is False
+    assert by_id["x"]["success"] is True
+    # The next prompt runs; the aborted one was never sent.
+    rpc.send({"id": "z", "type": "prompt", "message": "NEXT"})
+    assert rpc.response("z")["data"] == {"disposition": "started"}
+    rpc.until(lambda r: r.get("type") == "agent_end")
+    assert "WAITING" not in json.dumps([call["body"] for _, call in wire.calls[calls:]])
+    assert rpc.close() == 0
+
+
+def test_eof_beside_an_idle_compact_still_runs_the_waiting_prompt(client):
+    wire = TextWire()
+    rpc = compacting(client, wire)
+    rpc.send({"id": "a", "type": "prompt", "message": "LAST"})
+    rpc.send({"id": "s", "type": "get_state"})
+    rpc.response("s")
+    threading.Timer(0.5, wire.release.set).start()
+    assert rpc.close() == 0
+    by_id = {r["id"]: r for r in rpc.seen if "id" in r}
+    assert by_id["a"]["data"] == {"disposition": "started"}
+    assert rpc.seen[-1]["type"] in ("agent_end", "agent_settled")
+
+
+@pytest.mark.parametrize("command", ["steer", "follow_up"])
+def test_a_busy_input_alone_beside_an_idle_compact_answers_idle_at_once(
+    client, command
+):
+    """Nothing runs it could join, and nothing waits that it must follow."""
+    wire = TextWire()
+    rpc = compacting(client, wire)
+    rpc.send({"id": "a", "type": command, "message": "ALONE"})
+    assert rpc.response("a")["error"] == "idle"
+    assert not any(r.get("id") == "c" for r in rpc.seen)
+    wire.release.set()
+    assert rpc.response("c")["success"] is True
+    assert rpc.close() == 0
+
+
+@pytest.mark.parametrize("second", ["prompt", "compact"])
+def test_commands_are_served_before_the_compact_drives(client, second, monkeypatch):
+    """The input follows ``compact`` before that one's summary starts."""
+    from pipy_harness.durable_product_api import DurableProductSession
+
+    admitted, drive = threading.Event(), threading.Event()
+    rebind = DurableProductSession._rebind_before_compaction
+
+    async def held(self):
+        admitted.set()
+        await asyncio.to_thread(drive.wait, 10)
+        await rebind(self)
+
+    wire = TextWire()
+    rpc = compacting(client, wire, compact=False)
+    monkeypatch.setattr(DurableProductSession, "_rebind_before_compaction", held)
+    calls = len(wire.calls)
+    rpc.send({"id": "c", "type": "compact"})
+    rpc.send({"id": "a", "type": second, "message": "WAITING"})
+    assert admitted.wait(10)
+    rpc.send({"id": "s", "type": "get_state"})
+    served = rpc.until(lambda r: r.get("id") == "s")
+    assert not {"a", "c"} & {r.get("id") for r in served}
+    rpc.send({"id": "x", "type": "abort"})
+    assert rpc.response("a")["error"] == "aborted"
+    drive.set()
+    wire.release.set()
+    assert rpc.response("x")["success"] is True
+    # Neither the aborted input nor a second summary was sent.
+    assert len(wire.calls) - calls <= 1
+    assert rpc.close() == 0
+
+
+def test_abort_withdraws_the_compact_sent_right_after_another(client):
+    wire = TextWire()
+    rpc = compacting(client, wire)
+    calls = len(wire.calls)
+    rpc.send({"id": "b", "type": "compact"})
+    rpc.send({"id": "x", "type": "abort"})
+    threading.Timer(0.5, wire.release.set).start()
+    answered = rpc.until(lambda r: r.get("id") == "x")
+    by_id = {r["id"]: r for r in answered if "id" in r}
+    assert by_id["b"]["error"] == "aborted"
+    assert by_id["c"]["success"] is False
+    assert len(wire.calls) == calls
+    assert rpc.close() == 0

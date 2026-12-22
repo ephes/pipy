@@ -12,6 +12,7 @@ from time import monotonic
 from typing import Any, Literal, Protocol, runtime_checkable
 
 from pipy_harness.native.agent.content import (
+    TOOL_ARGUMENTS_MAX_LENGTH,
     ProductContent,
     TextContent,
     ToolOutput,
@@ -232,8 +233,15 @@ class _InvocationOutputGate(_RetainedOutputSink):
     def _dispatch(self, capture: Callable[[], ToolOutput]) -> None:
         self._run_admitted(lambda sink: sink(capture()))
 
-    def _run_admitted(self, callback: Callable[[ToolOutputSink], object]) -> bool:
-        """Keep explicit reporter barriers in the same callback ownership."""
+    def _run_admitted(
+        self,
+        callback: Callable[[ToolOutputSink], object],
+        *,
+        droppable: bool = False,
+    ) -> bool:
+        """Keep explicit reporter barriers in the same callback ownership.
+
+        A ``droppable`` callback past the permits is left out, not refused."""
         thread = threading.get_ident()
         with self._condition:
             if not self._active or self._sink is None:
@@ -246,7 +254,8 @@ class _InvocationOutputGate(_RetainedOutputSink):
                 )
                 sink = self._sink
         if refused:
-            self._refused_capacity()
+            if not droppable:
+                self._refused_capacity()
             return False
         try:
             callback(sink)
@@ -621,6 +630,17 @@ class ToolExecutor:
         if tool is None:
             return ToolExecutionOutcome(
                 self.error_result(call, f"Tool {call.tool_name} not found"),
+                malformed_arguments=True,
+            )
+        if len(call.arguments_json.value) == TOOL_ARGUMENTS_MAX_LENGTH:
+            # An adapter cuts longer ones there, and what is left can still
+            # be valid JSON.
+            return ToolExecutionOutcome(
+                self.error_result(
+                    call,
+                    f"arguments too large: {TOOL_ARGUMENTS_MAX_LENGTH} characters "
+                    "or more; the tool did not run. Split the content over several calls.",
+                ),
                 malformed_arguments=True,
             )
         try:

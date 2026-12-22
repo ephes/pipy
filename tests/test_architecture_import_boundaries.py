@@ -714,6 +714,7 @@ _AGENT_TOOLS_ALLOWED_DIRECT_IMPORTS = frozenset(
         "pipy_harness.native.agent.content.ProductContent",
         "pipy_harness.native.agent.content.TextContent",
         "pipy_harness.native.agent.content.ToolOutput",
+        "pipy_harness.native.agent.content.TOOL_ARGUMENTS_MAX_LENGTH",
         "pipy_harness.native.agent.content.ToolPartialResult",
         "pipy_harness.native.agent.messages",
         "pipy_harness.native.agent.messages.AgentToolCall",

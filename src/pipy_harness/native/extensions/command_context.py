@@ -17,6 +17,7 @@ are re-exported from `pipy_harness.extensions`.
 
 from __future__ import annotations
 
+import functools
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
@@ -254,9 +255,13 @@ class _CommandContext:
         self.has_ui = ui.has_ui
         self.ui: ExtensionUi = ui
         session = coding_session or ExtensionCodingSessionControl()
-        self.conversation: ConversationView = _ConversationView(session.messages)
+        read = session.read_session_fn
+        if read is not None:
+            # Read once, when a handler first looks at a view.
+            read = functools.cache(read)
+        self.conversation: ConversationView = _ConversationView(session.messages, read)
         self.session_manager: SessionManagerView = _ReadOnlySessionManagerView(
-            session.session_tree
+            session.session_tree, read
         )
         self.sessionManager: SessionManagerView = self.session_manager
         self.flags: Mapping[str, object] = dict(flags or {})

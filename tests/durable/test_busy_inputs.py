@@ -999,6 +999,72 @@ def test_rpc_prompt_beside_a_compaction_awaiting_a_resume_resumes(tmp_path):
     assert "NEXT" in users
 
 
+@pytest.mark.parametrize("second", ["prompt", "compact"])
+def test_rpc_serves_commands_while_a_handoff_looks_whether_it_drives(tmp_path, second):
+    """A ``compact`` sent during a run holds the product control once that
+    run ended, before it is known to drive: an input sent then waits off the
+    reader, and ``abort`` takes it back."""
+    from compaction_task_support import MANUAL
+    from test_durable_rpc import Client, TextWire
+
+    from pipy_harness.sdk import HarnessSettings
+
+    wire = TextWire()
+    rpc = Client(tmp_path, wire, settings=HarnessSettings(compaction=MANUAL))
+    ran, release = threading.Event(), threading.Event()
+    asked, looking, drive = threading.Event(), threading.Event(), threading.Event()
+    try:
+        for index in range(3):
+            text = f"W{index} " + "x" * 400
+            rpc.send({"id": f"p{index}", "type": "prompt", "message": text})
+            assert rpc.response(f"p{index}")["success"] is True
+            rpc.until(lambda r: r.get("type") == "agent_end")
+        product = rpc.server._product
+        assert product is not None
+        run_once, result_of = product._run, product._compaction_result
+        drive_once = product._drive_when_idle
+
+        async def finishing(*args, **kwargs):
+            result = await run_once(*args, **kwargs)
+            product._run = run_once
+            ran.set()
+            await asyncio.to_thread(release.wait, 10)
+            return result
+
+        async def observed(task_id):
+            asked.set()
+            return await result_of(task_id)
+
+        async def held(task_id):
+            looking.set()
+            await asyncio.to_thread(drive.wait, 10)
+            return await drive_once(task_id)
+
+        product._run = finishing
+        product._compaction_result = observed
+        product._drive_when_idle = held
+        rpc.send({"id": "b", "type": "prompt", "message": "BUSY"})
+        assert rpc.response("b")["success"] is True
+        assert ran.wait(10)
+        rpc.send({"id": "c", "type": "compact"})
+        assert asked.wait(10)
+        release.set()
+        assert looking.wait(10)
+        rpc.send({"id": "n", "type": second, "message": "WAITING"})
+        rpc.send({"id": "s", "type": "get_state"})
+        served = rpc.until(lambda r: r.get("id") == "s")
+        assert not {"n", "c"} & {r.get("id") for r in served}
+        rpc.send({"id": "x", "type": "abort"})
+        assert rpc.response("n")["error"] == "aborted"
+        drive.set()
+        assert rpc.response("x")["success"] is True
+    finally:
+        release.set()
+        drive.set()
+        assert rpc.close() == 0
+    assert "WAITING" not in str([call["body"] for _url, call in wire.calls])
+
+
 def _hold_rpc_resume_after_return(server, returned, hold) -> None:
     """Set ``returned`` once the server's product resume returns, then keep
     the RPC resume task alive in its drain until ``hold`` (as while it waits

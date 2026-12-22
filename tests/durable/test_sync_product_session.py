@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import signal
 import threading
+import time
 
 import pytest
 from generation_support import SPEC, Wire
@@ -28,6 +29,7 @@ from test_product_session import tools
 from tool_support import CountedWire, counts
 
 from pipy_harness.native.durable.inspection_values import InspectionPage
+from pipy_harness.native.durable.tx import DocumentCommitChange
 from pipy_harness.sdk import (
     DurableProductError,
     DurableProviderProfile,
@@ -269,6 +271,50 @@ def test_async_start_killed_in_tool_then_sync_continues_and_async_reopens(tmp_pa
     assert texts(completed) == texts(second.completed)
     assert len(completed.runs) == 2
     assert counts(tmp_path) == finished
+
+
+def test_a_reporting_tool_does_not_read_the_history_per_report(tmp_path, monkeypatch):
+    """The run's own watch reads the conversation when it attaches and for
+    the result, not for each commit: a tool reporting for minutes would
+    otherwise read a long history several times a second."""
+    from tool_support import Keyed
+
+    from pipy_harness.native.durable import completed_projection
+
+    class Reporting(Keyed):
+        def invoke(self, request, context):
+            for step in range(4):
+                context.report_details({"step": step})
+                time.sleep(0.25)
+            return super().invoke(request, context)
+
+    progress, reads = [], []
+    relevant, capture = completed_projection._relevant, completed_projection.capture
+
+    def counted(storage, cid):
+        reads.append(cid)
+        return capture(storage, cid)
+
+    def seen(publication, cid):
+        for change in publication.changes:
+            if isinstance(change, DocumentCommitChange):
+                progress.append(change.record.to_tree()["kind"] == "pi.tool.progress")
+        return relevant(publication, cid)
+
+    monkeypatch.setattr(completed_projection, "capture", counted)
+    monkeypatch.setattr(completed_projection, "_relevant", seen)
+    with create_durable_sync_session(
+        tmp_path / "product.sqlite",
+        workspace=tmp_path,
+        profile=profile(tmp_path, CountedWire(tmp_path)),
+        tools=tools(tmp_path, port_type=Reporting),
+    ) as session:
+        session.submit("first")
+        result = session.resume()
+    assert result.status == "terminal"
+    assert texts(result.completed)[-1] == "done"
+    assert sum(progress) >= 4
+    assert len(reads) == 2
 
 
 def test_sync_start_killed_in_tool_then_async_reopen_finishes(tmp_path):

@@ -1282,6 +1282,13 @@ and failed results continue the actual next provider request once, with existing
 ordered slots and usage settlement. Lost Session/commit/callback infrastructure
 authority does not create a handled failure result.
 
+A partial result (an extension tool's `ctx.on_update`, MCP progress) replaces
+the one before it, so one that cannot be taken never fails the call: past the
+snapshot capacity, not storable, or sent while another thread's is being
+taken, it is dropped and the tool's result stands. `on_update` with something
+else than a `ToolResult` raises `TypeError` in the tool, as in the ordinary
+loop.
+
 An intentional `ToolArgumentError` raised inside a tool invocation retains the
 shared executor's argument-refusal behavior: the tool's useful message and
 `malformed_arguments=True` remain a normal completed outcome. For example,

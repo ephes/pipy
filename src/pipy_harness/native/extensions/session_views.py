@@ -18,7 +18,7 @@ builds these views per invocation; the public names are re-exported from
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
@@ -142,8 +142,20 @@ class _ConversationView:
     the live conversation. Messages without an assistant turn yield `None`.
     """
 
-    def __init__(self, messages: "Sequence[object]" = ()) -> None:
-        self._messages = tuple(messages)
+    def __init__(
+        self,
+        messages: "Sequence[object]" = (),
+        read: "Callable[[], NativeSessionTree] | None" = None,
+    ) -> None:
+        self._snapshot = tuple(messages)
+        self._read = read
+
+    @property
+    def _messages(self) -> tuple[object, ...]:
+        if self._read is None:
+            return self._snapshot
+        # The model's context, as the snapshot: no other branch's messages.
+        return self._read().build_context().messages
 
     def last_assistant_message(self) -> "AssistantMessageView | None":
         # Import here to avoid a heavy import at module load.
@@ -237,8 +249,17 @@ def _session_tree_node_view(node: "SessionTreeNode") -> SessionTreeNodeView:
 class _ReadOnlySessionManagerView:
     """Read-only adapter from `NativeSessionTree` to extension context."""
 
-    def __init__(self, tree: "NativeSessionTree | None" = None) -> None:
-        self._tree = tree
+    def __init__(
+        self,
+        tree: "NativeSessionTree | None" = None,
+        read: "Callable[[], NativeSessionTree] | None" = None,
+    ) -> None:
+        self._live = tree
+        self._read = read
+
+    @property
+    def _tree(self) -> "NativeSessionTree | None":
+        return self._live if self._read is None else self._read()
 
     def get_cwd(self) -> str | None:
         return self._tree.header.cwd if self._tree is not None else None

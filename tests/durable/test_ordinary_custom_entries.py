@@ -54,6 +54,17 @@ def activate(api):
         # A lone surrogate: no UTF-8 writer encodes it (``float("nan")``
         # would not do: the ordinary JSON-safe copy makes it a string).
         ctx.append_entry("mark", {"x": "\ud800"})
+    def look(ctx, args):
+        session = ctx.session_manager
+        last = ctx.conversation.last_assistant_message()
+        ctx.ui.notify("look " + repr((
+            [e.type for e in session.get_branch()],
+            [dict(e.data["data"]) for e in session.get_entries() if e.type == "custom"],
+            None if last is None else (last.text, last.complete),
+            bool(session.get_session_id()),
+            session.get_session_file(),
+        )))
+    api.register_command("look", "Show the session", look)
     api.register_command("mark", "Append an entry and prompt", mark)
     api.register_command("plain", "Append an entry without data", plain)
     api.register_command("bad", "Append data no store keeps", bad)
@@ -170,10 +181,14 @@ def test_the_line_mode_runs_the_command(entries, monkeypatch):
     ]
 
 
-def test_the_editor_draws_a_stored_entry_with_its_renderer(entries, monkeypatch):
+@pytest.mark.parametrize("switched", [False, True], ids=["opened", "switched"])
+def test_the_editor_draws_a_stored_entry_with_its_renderer(
+    entries, monkeypatch, switched
+):
     """The editor draws the committed entry where it stands, with the
     extension's entry renderer, as the ordinary terminal draws its tree's
-    ``custom`` entry (restored history; nothing runs again)."""
+    ``custom`` entry (restored history; nothing runs again),
+    also after a session change drew the conversation anew."""
     from test_tui_transcript import Terminal
 
     from pipy_harness import durable_tui, tui_durable
@@ -203,6 +218,8 @@ def test_the_editor_draws_a_stored_entry_with_its_renderer(entries, monkeypatch)
                 worker,
             )
             worker.schedule(session._connect).result()
+            if switched:
+                worker.schedule(session._show_fork).result()
             worker.schedule(session._disconnect).result()
         finally:
             worker.stop()
@@ -221,6 +238,69 @@ def test_the_editor_draws_a_stored_entry_with_its_renderer(entries, monkeypatch)
     assert text.count("[mark] 3") == 1, text
     assert text.index("[mark] 3") < text.index("after 3")
     assert len(wire.calls) == 1
+
+
+# -- a command reads the session ------------------------------------------------------
+
+
+def _seen(store):
+    """What ``/look`` shows after ``/mark 1`` and its answer."""
+    types = ["custom", "message", "message"]
+    file = None if store is None else str(store)
+    return "look " + repr((types, [{"n": "1"}], ("done", True), True, file))
+
+
+def test_a_print_command_reads_the_stored_session(entries, monkeypatch):
+    monkeypatch.setenv(ENV, "1")
+    use_wire(entries, monkeypatch, calls=())
+    empty = "look " + repr(([], [], None, True))[:-1]
+    code, streams = run(monkeypatch, entries, "-p", "--no-session", "/look")
+    assert code == 0 and empty in streams.stderr, streams.stderr
+    assert run(monkeypatch, entries, "-p", "--no-mcp", "/mark 1")[0] == 0
+    (store,) = stores(entries)
+    code, streams = run(monkeypatch, entries, "-p", "--no-mcp", "-c", "/look")
+    assert code == 0 and _seen(store) in streams.stderr, streams.stderr
+
+
+def test_an_sdk_command_reads_the_session(entries, monkeypatch, capsys):
+    from test_ordinary_extension_catalog import profile
+    from tool_support import CountedWire
+
+    monkeypatch.setenv(ENV, "1")
+    shown: list[str] = []
+    with sdk.create_product_session(
+        workspace=entries / "work",
+        provider=profile(entries, CountedWire(entries, ())),
+        diagnostic_sink=shown.append,
+    ) as session:
+        session.submit("/mark 1")
+        session.submit("/look")
+    assert _seen(None) in "".join(shown) + capsys.readouterr().err
+
+
+def test_a_terminal_command_reads_the_session(entries, monkeypatch):
+    monkeypatch.setenv(ENV, "1")
+    _no_editor(monkeypatch)
+    use_wire(entries, monkeypatch, calls=())
+    code, shown = _lines(monkeypatch, entries, "/mark 1\n/look\n")
+    assert code == 0, shown
+    (store,) = stores(entries)
+    assert _seen(store) in shown
+
+
+def test_an_rpc_command_reads_the_session(entries, monkeypatch):
+    from test_ordinary_extension_events import _rpc
+    from test_ordinary_rpc import ask, ends
+
+    rpc, _wire = _rpc(entries, monkeypatch)
+    try:
+        assert ask(rpc, {"id": "c", "type": "prompt", "message": "/mark 1"})["success"]
+        rpc.until(ends(1))
+        assert ask(rpc, {"id": "l", "type": "prompt", "message": "/look"})["success"]
+        store = ask(rpc, {"id": "s", "type": "get_state"})["data"]["sessionFile"]
+    finally:
+        assert rpc.close() == 0
+    assert _seen(store) in rpc.errors.read_text(encoding="utf-8")
 
 
 def test_rpc_lists_the_entry_as_pis_custom_entry(entries, monkeypatch):

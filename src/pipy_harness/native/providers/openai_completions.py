@@ -24,6 +24,7 @@ from pipy_harness.native._provider_helpers import (
 )
 from pipy_harness.native.cancellation import CancelToken
 from pipy_harness.native.http import (
+    DEFAULT_IDLE_TIMEOUT_SECONDS,
     ApiErrorField,
     JsonHTTPClient,
     ProviderHTTPError,
@@ -96,7 +97,7 @@ class OpenAIChatCompletionsProvider:
     )
     http_client: JsonHTTPClient = field(default_factory=openai_completions_http_client)
     endpoint: str = OPENAI_CHAT_COMPLETIONS_URL
-    timeout_seconds: float = 60.0
+    timeout_seconds: float | None = DEFAULT_IDLE_TIMEOUT_SECONDS
     supports_tool_calls: bool = True
     provider_name: str = "openai-completions"
     auth_required: bool = True

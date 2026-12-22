@@ -74,10 +74,14 @@ Local sources may be absolute or relative paths:
 ```
 
 A local source points at the existing file or directory; pipy does not copy it
-into a cache. Relative paths are resolved from the settings file that contains
-them, so a project-local install can use paths relative to the project.
+into a cache. A user install stores the absolute path, so the package loads in
+every directory; a project install (`-l`) keeps a relative path, resolved from
+the project directory. A relative path in the user settings is resolved from the
+directory of those settings, never from the project.
 
 If the source is a single Python extension file, pipy loads it as that extension.
+Its name follows the extension name rules (lowercase, as `my-extension.py`);
+`pipy install` refuses a file it could not load.
 If the source is a directory, pipy discovers resources using the package manifest
 and conventional directories described below.
 
@@ -103,6 +107,9 @@ ssh://git@github.com/user/repo@v1
   a newer version.
 - Pipy clones managed git packages into a pipy-owned cache and resets/cleans the
   checkout during reconciliation.
+- Entries of one repository share one checkout. Removing one of them brings it
+  to the ref of the last one still configured; when that fails (the remote is
+  unreachable), nothing is removed.
 
 ## Package structure
 

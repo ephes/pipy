@@ -8,6 +8,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- Three codemode tests and one overflow-pattern test no longer fail on a busy
+  machine: a script's deadline passes once its call has arrived, and the
+  pattern is checked by how its CPU time grows.
 - DE45h4 repairs finding DE45h3-F1. The completed phase's fresh-process
   `attest()` refused a valid run with "native producer drift": the run
   records `local_shell_record`, which DE44zl imports lazily, and a fresh
@@ -3916,6 +3919,33 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - Alt+Up takes a queued message back into the editor also after a failed run,
   and `/new`, `/fork`, `/clone` and `/resume` say that it is still waiting.
   They used to answer only `refused (busy)`, and the next prompt sent it.
+- An extension tool that reports progress keeps its result. In a durable
+  session a progress report that arrived late, was too large or was plain text
+  could replace the result or hold the run.
+- A prompt sent over durable RPC while `compact` runs no longer blocks every
+  later command. It waits, commands are answered at once, and `abort` ends the
+  waiting prompt too.
+- An extension command in a durable session sees the session:
+  `ctx.session_manager` and `ctx.conversation` were always empty there.
+- `/new`, `/resume`, `/fork` and `/clone` in the durable editor keep the
+  extensions' own message and entry drawings.
+- `pipy remove <repo>@v1` keeps the checkout while `<repo>@v2` is installed.
+  `pipy install ./dir` works in every directory, not only the one it was run
+  in. `pipy install <file>.py` loads that extension; a file pipy cannot load
+  is refused instead of reported as installed.
+- A relative path that an earlier user install stored no longer loads the file
+  of that name in the current project, trusted or not. Install it again.
+- A tool that reports progress in a long durable session no longer makes the
+  run read the whole history for each report.
+- Answers that take more than 60 seconds arrive from every provider. All but
+  OpenAI-Codex gave up after a minute and asked again, up to four times.
+  `httpIdleTimeoutMs` and `retry.provider.timeoutMs` now apply to all of them
+  (default 5 minutes).
+- Tool calls with more than 64 KB of arguments work, such as writing a large
+  file. They were cut and failed as invalid JSON. The limit is 1 MB now, and
+  a call above it says so.
+- Fuzzy search ranks as current Pi does (session search, model and file
+  pickers).
 - A tool result longer than 65,536 characters completes (DE45g-F6). It used
   to end as `Tool failed (invocation_exception).` on the durable path and as
   an error result in the ordinary loop, with its output lost. A result has

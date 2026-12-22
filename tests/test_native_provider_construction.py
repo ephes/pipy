@@ -37,7 +37,7 @@ class CapturingHTTPClient:
         *,
         headers: Mapping[str, str],
         body: Mapping[str, Any],
-        timeout_seconds: float,
+        timeout_seconds: float | None,
         cancel_token: object = None,
     ) -> JsonResponse:
         self.requests.append({"url": url, "headers": dict(headers), "body": dict(body)})
@@ -2123,3 +2123,97 @@ def test_tier3_boundary_constructs_bedrock_from_catalog(tmp_path):
     provider = repl_state.current_provider()
     assert isinstance(provider, AmazonBedrockProvider)
     assert provider.model_id == "us.anthropic.claude-opus-4-6-v1"
+
+
+# ---- The idle timeout reaches every adapter ---------------------------------
+
+
+@pytest.mark.parametrize("timeout", [7.0, None])
+@pytest.mark.parametrize(
+    "api",
+    [
+        "anthropic-messages",
+        "amazon-bedrock",
+        "azure-openai-responses",
+        "cloudflare-workers-ai",
+        "google-generative-ai",
+        "google-vertex",
+        "mistral",
+        "openai-codex-responses",
+        "openai-completions",
+        "openai-responses",
+    ],
+)
+def test_every_adapter_waits_for_the_configured_idle_timeout(tmp_path, api, timeout):
+    """An adapter that does not stream waits that long for its whole answer: a
+    fixed 60 seconds failed every slower one and asked for it again."""
+    from pipy_harness.native.provider_construction import ConstructionOptions
+    from pipy_harness.native.settings import DEFAULT_HTTP_IDLE_TIMEOUT_MS
+
+    spec = NativeModelSpec(
+        provider_name="custom",
+        model_id="model",
+        display_name="Model",
+        api=api,
+        base_url="https://example.test/v1",
+        cost=NativeModelCost(),
+    )
+    resolved = _resolve(
+        spec,
+        tmp_path,
+        {},
+        models_json_auth=ProviderAuthRequestConfig(api_key="k", headers={}),
+    )
+    options = ConstructionOptions(idle_timeout_seconds=timeout)
+    configured: Any = build_provider(resolved, spec=spec, options=options)
+    default: Any = build_provider(resolved, spec=spec)
+    assert configured.timeout_seconds == timeout
+    assert default.timeout_seconds == DEFAULT_HTTP_IDLE_TIMEOUT_MS / 1000
+
+
+def test_the_configured_idle_timeout_reaches_the_request(tmp_path):
+    from pipy_harness.native.provider_construction import ConstructionOptions
+
+    class Client(CapturingHTTPClient):
+        timeouts: list[float | None] = []
+
+        def post_json(self, url, *, timeout_seconds, **kwargs):
+            self.timeouts.append(timeout_seconds)
+            return super().post_json(url, timeout_seconds=timeout_seconds, **kwargs)
+
+    spec = NativeModelSpec(
+        provider_name="custom",
+        model_id="model",
+        display_name="Model",
+        api="openai-completions",
+        base_url="https://example.test/v1",
+        cost=NativeModelCost(),
+    )
+    client = Client()
+    provider = build_provider(
+        _resolve(
+            spec,
+            tmp_path,
+            {},
+            models_json_auth=ProviderAuthRequestConfig(api_key="k", headers={}),
+        ),
+        spec=spec,
+        options=ConstructionOptions(idle_timeout_seconds=90),
+        http_client=client,
+    )
+    provider.complete(_request(tmp_path))
+    assert client.timeouts == [90]
+
+
+def test_ds4_uses_the_configured_idle_timeout():
+    from pipy_harness.native.provider_construction import (
+        ConstructionOptions,
+        build_builtin_provider,
+    )
+    from pipy_harness.native.repl_state import NativeModelSelection
+
+    provider: Any = build_builtin_provider(
+        NativeModelSelection("ds4", "deepseek"),
+        ConstructionOptions(idle_timeout_seconds=90),
+    )
+    assert provider.timeout_seconds == 90

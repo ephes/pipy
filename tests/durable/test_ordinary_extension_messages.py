@@ -302,9 +302,13 @@ def test_the_line_mode_shows_and_sends_a_command_message(root, monkeypatch, flag
     assert turns(bodies(wire)[0]) == [("user", "question"), ("user", "Command note: x")]
 
 
-def test_the_editor_draws_a_stored_message_with_its_renderer(root, monkeypatch):
+@pytest.mark.parametrize("switched", [False, True], ids=["opened", "switched"])
+def test_the_editor_draws_a_stored_message_with_its_renderer(
+    root, monkeypatch, switched
+):
     """The editor draws the committed record where it stands, with the
-    extension's message renderer (restored history; nothing runs again)."""
+    extension's message renderer (restored history; nothing runs again),
+    also after a session change drew the conversation anew."""
     from test_tui_transcript import Terminal
 
     from pipy_harness import durable_tui, tui_durable
@@ -334,6 +338,8 @@ def test_the_editor_draws_a_stored_message_with_its_renderer(root, monkeypatch):
                 worker,
             )
             worker.schedule(session._connect).result()
+            if switched:
+                worker.schedule(session._show_fork).result()
             worker.schedule(session._disconnect).result()
         finally:
             worker.stop()

@@ -95,7 +95,7 @@ def encode_options(value: ConstructionOptions) -> dict[str, object]:
             **{key: getattr(policy, key) for key in RETRY},
             "retriable_statuses": sorted(policy.retriable_statuses),
         },
-        "timeout_seconds": value.openai_codex_timeout_seconds,
+        "timeout_seconds": value.idle_timeout_seconds,
         "transport": value.openai_codex_transport,
         "connect_timeout_seconds": value.openai_codex_websocket_connect_timeout_seconds,
     }
@@ -145,7 +145,7 @@ def decode_options(value: object) -> ConstructionOptions:
             )
         return ConstructionOptions(
             retry_policy=policy,
-            openai_codex_timeout_seconds=tree["timeout_seconds"],
+            idle_timeout_seconds=tree["timeout_seconds"],
             openai_codex_transport=tree["transport"],
             openai_codex_websocket_connect_timeout_seconds=tree[
                 "connect_timeout_seconds"

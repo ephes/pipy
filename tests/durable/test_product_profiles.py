@@ -304,7 +304,7 @@ def test_prepared_recovery_keeps_saved_options_and_actual_price_once(
             runtime_api_key="fixture-key",
             http_client=wire,
             pricing=AgentTokenPricing(price, price * 2, price * 3, price * 4),
-            options=ConstructionOptions(openai_codex_timeout_seconds=timeout),
+            options=ConstructionOptions(idle_timeout_seconds=timeout),
         )
 
     async def scenario():

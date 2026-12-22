@@ -688,6 +688,8 @@ class DurableProductSession:
         self._resume_waiters: list[asyncio.Future[None]] = []
         # Handoff drives of such compactions in progress (private for RPC).
         self._handoff_drives = 0
+        # The handoffs that hold the product control or queue for it.
+        self._handoffs: set[asyncio.Task[DurableCompaction | None]] = set()
         # Compaction drives under the control (idle ``compact()`` and
         # handoffs): they execute runs, unlike a reset or a host commit.
         self._compaction_drives = 0
@@ -1889,14 +1891,19 @@ class DurableProductSession:
                     lambda: live_compactions(storage, value["conversation"])
                 ),
             )
-        watch = await observe_completed(self._session, value["conversation"])
+        # Read here and once more for the result: every commit wakes the wait
+        # through the bridge, and a read per commit (a running tool's
+        # progress) would take the whole history each time.
+        watch = await observe_completed(
+            self._session, value["conversation"], live=False
+        )
         self._watches.append(watch)
         wake = asyncio.Event()
 
-        async def changed_snapshot(_: object) -> None:
-            wake.set()
+        async def read(_: object) -> None:
+            return None
 
-        watch.start(changed_snapshot)
+        watch.start(read)
 
         bridge = ProductWake(self._session, wake)
         watcher = asyncio.create_task(watch.wait_closed())
@@ -2809,9 +2816,10 @@ class DurableProductSession:
         is inactive; otherwise wait for a change, that resume, or a new one."""
         current = self._current
         if current is None or current.task.done():
-            driven = await asyncio.shield(
-                self._start_owned(lambda: self._drive_when_idle(task_id))
-            )
+            handoff = self._start_owned(lambda: self._drive_when_idle(task_id))
+            self._handoffs.add(handoff)
+            handoff.add_done_callback(self._handoffs.discard)
+            driven = await asyncio.shield(handoff)
             if driven is not None or self._resuming():
                 return driven
             ending: asyncio.Future[Any] = started

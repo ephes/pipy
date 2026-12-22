@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import time
 import urllib.error
 from datetime import UTC, datetime
 from email.message import Message
@@ -391,10 +392,15 @@ def test_every_transport_call_is_one_stored_attempt(
         assert texts[0] == "hello" and texts[-1] == ("done" if code == 0 else "")
 
 
+def _classify_seconds(text: str) -> float:
+    began = time.thread_time()
+    assert classify_provider_error_text(text, 400) is None
+    return time.thread_time() - began
+
+
 def test_the_split_overflow_pattern_is_linear_and_unchanged():
     """``input token count.*exceeds the maximum`` keeps Pi's matches and
     stays linear on a long echoed body (review 2)."""
-    import time
 
     assert classify_provider_error_text(
         "400 input token count of 9 exceeds the maximum of 8"
@@ -410,11 +416,14 @@ def test_the_split_overflow_pattern_is_linear_and_unchanged():
     for brk in ("\r", "\u2028", "\u2029"):
         text = f"400 input token count 9{brk}exceeds the maximum"
         assert classify_provider_error_text(text) is None
-    # Many openings, and one opening before a long gap (review 3).
+    # Many openings, and one opening before a long gap (review 3). The growth
+    # of the CPU time is the measure: a time limit would depend on the machine.
     for body in (
-        "input token count " * 200_000,
-        "input token count " + "x" * 8_000_000,
+        lambda size: "input token count " * (size // 18),
+        lambda size: "input token count " + "x" * size,
     ):
-        began = time.monotonic()
-        assert classify_provider_error_text(f"400 {body}", 400) is None
-        assert time.monotonic() - began < 5
+        small, large = (
+            min(_classify_seconds(f"400 {body(size)}") for _ in range(3))
+            for size in (25_000, 200_000)
+        )
+        assert large < 24 * small, (small, large)  # linear 8, quadratic 64

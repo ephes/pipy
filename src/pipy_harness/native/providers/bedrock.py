@@ -30,6 +30,7 @@ from pipy_harness.native._provider_helpers import (
 )
 from pipy_harness.native.cancellation import CancelToken
 from pipy_harness.native.http import (
+    DEFAULT_IDLE_TIMEOUT_SECONDS,
     JsonHTTPClient,
     ProviderHTTPError,
     UrllibJsonHTTPClient,
@@ -273,7 +274,7 @@ class AmazonBedrockProvider:
     )
     http_client: JsonHTTPClient = field(default_factory=bedrock_http_client)
     endpoint_template: str = BEDROCK_ENDPOINT_TEMPLATE
-    timeout_seconds: float = 60.0
+    timeout_seconds: float | None = DEFAULT_IDLE_TIMEOUT_SECONDS
     supports_tool_calls: bool = True
     anthropic_version: str = BEDROCK_ANTHROPIC_VERSION
     max_tokens: int = BEDROCK_DEFAULT_MAX_TOKENS

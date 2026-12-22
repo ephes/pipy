@@ -28,6 +28,7 @@ from pipy_harness.native.package_resources import (
     REASON_MISSING_SOURCE,
     resolve_package_roots,
 )
+from pipy_harness.native.settings import SettingsManager
 
 
 def _settings(tmp_path: Path, name: str) -> Path:
@@ -646,3 +647,145 @@ def test_cli_list_empty(tmp_path, monkeypatch, capsys) -> None:
     workspace.mkdir()
     assert main(["list", "--cwd", str(workspace)]) == 0
     assert "No packages installed." in capsys.readouterr().out
+
+
+def test_cli_remove_keeps_the_checkout_another_entry_uses(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    from pipy_harness.cli import main
+
+    config_home = tmp_path / "cfg"
+    monkeypatch.setenv("PIPY_CONFIG_HOME", str(config_home))
+    monkeypatch.chdir(tmp_path)
+    repo = _make_git_package(tmp_path)
+    _git("tag", "v1", cwd=repo)
+    (repo / "skills" / "two.md").write_text(
+        "---\nname: two\ndescription: d\n---\ntwo\n", encoding="utf-8"
+    )
+    _commit_all(repo, "second")
+    _git("tag", "v2", cwd=repo)
+    first, second = f"{repo.as_uri()}@v1", f"{repo.as_uri()}@v2"
+
+    def skills(source: str) -> list[str]:
+        roots = resolve_package_roots([source], tmp_path)
+        return [
+            path.name for root in roots.skills for path in sorted(root.path.iterdir())
+        ]
+
+    assert main(["install", first]) == 0
+    assert main(["install", second]) == 0
+    assert main(["remove", first]) == 0
+    assert skills(second) == ["one.md", "two.md"]
+
+    # Removing the newer one leaves the checkout at the entry still listed;
+    # when that entry's version cannot be fetched, nothing is removed.
+    assert main(["install", first]) == 0
+    assert main(["install", second]) == 0
+    away = repo.with_name("away")
+    repo.rename(away)
+    assert main(["remove", second]) == 1
+    assert "stays installed" in capsys.readouterr().err
+    assert _read(config_home / "settings.json")["packages"] == [second, first]
+    away.rename(repo)
+    assert main(["remove", second]) == 0
+    assert skills(first) == ["one.md"]
+
+    assert main(["remove", first]) == 0
+    assert skills(first) == []
+
+
+def test_cli_user_install_of_a_relative_path_loads_in_every_directory(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    from pipy_harness.cli import main
+
+    monkeypatch.setenv("PIPY_CONFIG_HOME", str(tmp_path / "cfg"))
+    here = tmp_path / "here"
+    (here / "mypkg" / "skills").mkdir(parents=True)
+    monkeypatch.chdir(here)
+
+    assert main(["install", "./mypkg"]) == 0
+    assert capsys.readouterr().out == "Installed ./mypkg\n"
+    settings = tmp_path / "cfg" / "settings.json"
+    (stored,) = _read(settings)["packages"]
+    assert Path(stored).is_absolute()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    assert resolve_package_roots([stored], elsewhere).packages[0].status == "loaded"
+
+    # The path as typed removes it, also an entry stored relative before.
+    install_package("./mypkg", settings)
+    assert main(["remove", "./mypkg"]) == 0
+    assert _read(settings)["packages"] == []
+
+    # What is stored is what was checked: the parent of a linked directory's
+    # target, not of the link.
+    (tmp_path / "far" / "target").mkdir(parents=True)
+    (tmp_path / "far" / "mypkg").mkdir()
+    (here / "link").symlink_to(tmp_path / "far" / "target")
+    assert main(["install", "./link/../mypkg"]) == 0
+    assert _read(settings)["packages"] == [str((tmp_path / "far" / "mypkg").resolve())]
+    assert main(["remove", "./link/../mypkg"]) == 0
+
+    # A project install stays relative to the project.
+    assert main(["install", "./mypkg", "-l", "--approve"]) == 0
+    assert _read(here / ".pipy" / "settings.json")["packages"] == ["./mypkg"]
+
+
+def test_cli_installs_a_single_python_extension(tmp_path, monkeypatch, capsys) -> None:
+    from pipy_harness.cli import main
+    from pipy_harness.native.extensions.packages import discover_extensions
+
+    monkeypatch.setenv("PIPY_CONFIG_HOME", str(tmp_path / "cfg"))
+    extension = tmp_path / "myext.py"
+    extension.write_text("def activate(api):\n    pass\n", encoding="utf-8")
+    (tmp_path / "notes.txt").write_text("", encoding="utf-8")
+
+    assert main(["install", str(extension)]) == 0
+    roots = resolve_package_roots([str(extension)], tmp_path)
+    assert [info.status for info in roots.packages] == ["loaded"]
+    (found,) = discover_extensions(
+        tmp_path, package_roots=roots.extensions, include_global_defaults=False
+    )
+    assert (found.name, found.status, found.kind) == (
+        "myext",
+        "loadable",
+        "single_file",
+    )
+    assert str(tmp_path) not in found.path_label
+
+    # A file nothing would load is refused instead of reported installed.
+    assert main(["install", str(tmp_path / "notes.txt")]) == 2
+    assert "no directory or Python file" in capsys.readouterr().err
+    for name in ("MyExtension.py", ".hidden.py"):
+        extension.rename(tmp_path / name)
+        assert main(["install", str(tmp_path / name)]) == 2
+        assert "no loadable extension" in capsys.readouterr().err
+        (tmp_path / name).rename(extension)
+    assert _read(tmp_path / "cfg" / "settings.json")["packages"] == [str(extension)]
+
+
+def test_a_relative_user_entry_never_names_a_file_of_the_project(
+    tmp_path, monkeypatch
+) -> None:
+    """An earlier ``pipy install ./ext.py`` stored the path as typed; the
+    project opened later has its own, untrusted file of that name."""
+    config_home, project = tmp_path / "cfg", tmp_path / "project"
+    monkeypatch.setenv("PIPY_CONFIG_HOME", str(config_home))
+    project.mkdir()
+    (project / "ext.py").write_text("def activate(api): pass\n", encoding="utf-8")
+    (project / "pkg" / "extensions").mkdir(parents=True)
+    for source in ("./ext.py", "./pkg"):
+        install_package(source, config_home / "settings.json")
+
+    manager = SettingsManager.for_workspace(project)
+
+    def loaded() -> list[Path]:
+        entries = manager.get_package_entries()
+        return [r.path for r in resolve_package_roots(entries, project).extensions]
+
+    assert loaded() == []
+    # The settings' own directory counts, not the environment's.
+    (config_home / "ext.py").write_text("def activate(api): pass\n", encoding="utf-8")
+    monkeypatch.setenv("PIPY_CONFIG_HOME", str(tmp_path / "other"))
+    assert loaded() == [(config_home / "ext.py").resolve()]

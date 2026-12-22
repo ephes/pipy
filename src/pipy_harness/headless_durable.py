@@ -529,7 +529,7 @@ def _open(
         catalog.start()
         # DE44za: ``/mcp``'s status and usage as in the ordinary prompt
         # mode, whose notices are dropped (no UI).
-        text = start.expander(
+        expand = start.expander(
             _NEXT,
             _stderr_line,
             # A form that changes a server would run before the store
@@ -538,7 +538,12 @@ def _open(
             mcp=lambda line: catalog.run_mcp(
                 line, lambda _kind, _text: None, changes=False
             ),
-        )(prompt)
+        )
+        # An extension command admits nothing and reads the session it runs
+        # in, so it runs once the store is open; every other prompt is
+        # expanded, and refused by name, before any session write.
+        command = start.hooks is not None and start.hooks.command(prompt) is not None
+        text = None if command else expand(prompt)
     except BaseException:
         catalog.close()
         raise
@@ -572,7 +577,8 @@ def _open(
             catalog=catalog,
             expand=as_given,
         )
-        return _named(memory, args.session_name), text
+        named = _named(memory, args.session_name)
+        return named, _expanded(named, expand, prompt) if command else text
     if selection.action in ("new", "fork"):
         from pipy_harness.native.session_children import publish_startup
 
@@ -608,7 +614,19 @@ def _open(
     )
     assert isinstance(session, DurableBackedProductSession)
     named = _named(session, args.session_name if selection.action == "open" else None)
-    return named, text
+    return named, _expanded(named, expand, prompt) if command else text
+
+
+def _expanded(
+    session: DurableBackedProductSession,
+    expand: Callable[[str], OrdinaryInput | None],
+    prompt: str,
+) -> OrdinaryInput | None:
+    try:
+        return expand(prompt)
+    except BaseException:
+        session.close()
+        raise
 
 
 def _named(

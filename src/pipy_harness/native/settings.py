@@ -980,24 +980,33 @@ class SettingsManager:
         survive into runtime composition. Entries are returned with an internal
         scope marker so managed git caches resolve from the configured scope,
         not whichever cache happens to exist first. Deduplicated by source
-        string (first occurrence — project scope — wins).
+        string (first occurrence — project scope — wins). A relative path in
+        the user settings, which only an earlier install or an edit wrote,
+        starts at their directory (as in Pi): it never names a project's file.
         """
 
-        from pipy_harness.native.package_manager import _raw_packages, _source_of
+        from pipy_harness.native.package_manager import (
+            _raw_packages,
+            _source_of,
+            anchored_source,
+        )
 
         ordered: list[object] = []
         seen: set[str] = set()
         for scope in (SCOPE_PROJECT, SCOPE_GLOBAL):
             for entry in _raw_packages(self.raw_scope(scope)):
                 source = _source_of(entry)
+                if source is not None and scope == SCOPE_GLOBAL:
+                    source = anchored_source(source, self.global_path.parent)
                 if source is not None and source not in seen:
                     seen.add(source)
                     if isinstance(entry, str):
                         ordered.append(
-                            {"source": entry, PACKAGE_ENTRY_SCOPE_KEY: scope}
+                            {"source": source, PACKAGE_ENTRY_SCOPE_KEY: scope}
                         )
                     elif isinstance(entry, dict):
                         scoped = copy.deepcopy(entry)
+                        scoped["source"] = source
                         scoped[PACKAGE_ENTRY_SCOPE_KEY] = scope
                         ordered.append(scoped)
                     else:

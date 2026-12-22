@@ -3143,9 +3143,9 @@ def _construction_options_for(
 ) -> ConstructionOptions:
     """Build the settings-derived :class:`ConstructionOptions` for a run.
 
-    The ``retry.*`` settings feed the provider HTTP retry policy and the
-    idle-timeout/transport/websocket-connect knobs feed the openai-codex
-    adapter. In normal REPL startup a settings manager is always present, so the
+    The ``retry.*`` settings feed the provider HTTP retry policy, the idle
+    timeout feeds every adapter's requests and the transport and
+    websocket-connect knobs feed the openai-codex adapter. In normal REPL startup a settings manager is always present, so the
     codex provider is built from the settings-derived ``RetryPolicy`` (its
     defaults honor the documented ``baseDelayMs``/``maxRetryDelayMs``). The
     ``None`` branch returns the default options (built-in provider field
@@ -3157,7 +3157,7 @@ def _construction_options_for(
         return ConstructionOptions()
     return ConstructionOptions(
         retry_policy=retry_policy_from_settings(settings_manager),
-        openai_codex_timeout_seconds=timeout_ms_to_seconds(
+        idle_timeout_seconds=timeout_ms_to_seconds(
             settings_manager.get_effective_provider_timeout_ms()
         ),
         openai_codex_transport=settings_manager.get_transport(),

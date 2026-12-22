@@ -226,7 +226,7 @@ class _JsonClient:
         *,
         headers: Any,
         body: Any,
-        timeout_seconds: float,
+        timeout_seconds: float | None,
         cancel_token: object = None,
     ) -> JsonResponse:
         self.requests.append({"headers": dict(headers), "body": dict(body)})

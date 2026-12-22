@@ -15,6 +15,7 @@ from pipy_harness.native._provider_helpers import (
 )
 from pipy_harness.native.cancellation import CancelToken
 from pipy_harness.native.http import (
+    DEFAULT_IDLE_TIMEOUT_SECONDS,
     ApiErrorField,
     JsonHTTPClient,
     ProviderHTTPError,
@@ -64,7 +65,7 @@ class MistralProvider:
     )
     http_client: JsonHTTPClient = field(default_factory=mistral_http_client)
     endpoint: str = MISTRAL_CHAT_COMPLETIONS_URL
-    timeout_seconds: float = 60.0
+    timeout_seconds: float | None = DEFAULT_IDLE_TIMEOUT_SECONDS
     supports_tool_calls: bool = True
     provider_name: str = "mistral"
     # Catalog-resolved request config (parity with the completions adapter).

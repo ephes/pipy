@@ -266,3 +266,74 @@ def test_unrepresentable_diagnostic_refuses_before_epoch_or_ack(field, text):
         assert value.thaw()["diagnostics"] == []
 
     asyncio.run(run())
+
+
+def test_a_partial_result_that_cannot_be_taken_is_dropped():
+    """The tool's result stands: a partial that is too large, or sent while
+    another thread's is being taken, is only left out; an error of the caller
+    is the caller's (``ctx.on_update`` of a wrong type)."""
+    import threading
+
+    from pipy_harness.native.agent.content import ToolPartialResult
+    from pipy_harness.native.extension_types import ToolResult
+    from pipy_harness.native.extensions.tool_port import _partial_update
+
+    async def run():
+        async def commit(value):
+            pass
+
+        reporter = RetainedToolProgress(initial(), commit, lambda: None)
+        flusher = asyncio.create_task(reporter.flush())
+        update = _partial_update(reporter)
+        update(ToolResult(content="first", details={"n": 1}))
+
+        capturing, release = threading.Event(), threading.Event()
+
+        def held():
+            capturing.set()
+            assert release.wait(5)
+            return ToolPartialResult("second", {"n": 2})
+
+        worker = asyncio.create_task(asyncio.to_thread(reporter.dispatch_partial, held))
+        assert await asyncio.to_thread(capturing.wait, 5)
+        update(ToolResult(content="at the same time"))
+        reporter(ToolPartialResult("at the same time", {}))
+        release.set()
+        await asyncio.wait_for(worker, 5)
+
+        update(ToolResult(content="large", details={"rows": ["x" * 1000] * 600}))
+        with pytest.raises(TypeError, match="on_update expects"):
+            update("text")  # type: ignore[arg-type]
+        await asyncio.to_thread(reporter.deactivate)
+        update(ToolResult(content="late"))
+        reporter.finish()
+        await flusher
+        value, failure = reporter.result()
+        assert failure is None
+        assert value.thaw()["output"] == "second"
+        assert value.thaw()["details"] == {"present": True, "value": {"n": 2}}
+
+    asyncio.run(run())
+
+
+def test_partial_results_past_the_callback_permits_are_dropped():
+    from pipy_harness.native.agent.content import ToolPartialResult
+
+    async def run():
+        async def commit(value):
+            pass
+
+        reporter = RetainedToolProgress(initial(), commit, lambda: None)
+        flusher = asyncio.create_task(reporter.flush())
+        with reporter._condition:
+            reporter._active_callbacks = reporter._permits
+        reporter(ToolPartialResult("one too many", {}))
+        with reporter._condition:
+            reporter._active_callbacks = 0
+        await asyncio.to_thread(reporter.deactivate)
+        reporter.finish()
+        await flusher
+        value, failure = reporter.result()
+        assert failure is None and value.thaw()["output"] == ""
+
+    asyncio.run(run())

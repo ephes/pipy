@@ -118,6 +118,7 @@ from pipy_harness.product_api import ProductSession
 if TYPE_CHECKING:
     from pipy_harness.native.resource_loading import RuntimeResourceOptions
     from pipy_harness.native.resources import WorkspaceResources
+    from pipy_harness.native.session_tree import NativeSessionTree
     from pipy_harness.ordinary_events import OrdinaryEvents
     from pipy_harness.ordinary_hooks import OrdinaryHooks
 
@@ -647,6 +648,8 @@ class DurableBackedProductSession(ProductSession):
         self._abort_pending: concurrent.futures.Future[None] | None = None
         self._projection: CommittedEventProjection | None = None
         self._observer = observer
+        if catalog is not None and catalog.hooks is not None:
+            catalog.hooks.read_session = self._session_tree
         self._bind_view()
         if catalog is not None:
             # DE44z: the lifetime opened (a no-op when the route already
@@ -702,6 +705,17 @@ class DurableBackedProductSession(ProductSession):
             finally:
                 self._close_catalog()
             raise
+
+    def _session_tree(self) -> NativeSessionTree:
+        """The committed session for a command's ``ctx.session_manager`` and
+        ``ctx.conversation``."""
+        from pipy_harness.durable_product_api import MEMORY_PATH
+        from pipy_harness.durable_tui_transfer import native_tree
+
+        sync, completed = self._sync, self._sync.completed()
+        product = sync._product
+        store = None if product._path == MEMORY_PATH else product._path
+        return sync._call(lambda: native_tree(product, completed, store)).tree
 
     def _close_catalog(self) -> None:
         if self._catalog is not None:

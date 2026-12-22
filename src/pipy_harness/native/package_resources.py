@@ -43,6 +43,7 @@ from pipy_harness.native.package_manager import (
     _is_remote_source,
     cached_git_source_path,
     canonical_local_source,
+    is_package_path,
     parse_git_source,
 )
 from pipy_harness.native.settings import (
@@ -69,7 +70,8 @@ _PACKAGE_LABEL_PREFIX = "<package>/"
 
 @dataclass(frozen=True, slots=True)
 class PackageRoot:
-    """A concrete package resource directory plus its per-package filters.
+    """A concrete package resource directory plus its per-package filters
+    (for a package that is a single Python extension, that file).
 
     `filters` are the Pi-shaped `+pattern`/`-pattern` entries scoping the
     *contributing package's* resources of this kind (from an object-form
@@ -205,6 +207,7 @@ def resolve_package_roots(
     update command has already populated it. Unsupported remote sources,
     missing sources/caches, and an invalid manifest fail closed: the package
     is recorded as ``disabled`` with a safe reason and contributes no roots.
+    A source that is a single Python file is one extension.
     A declared/convention dir that does not exist, is not a directory, or
     escapes the package directory is silently skipped with a safe diagnostic.
     """
@@ -272,7 +275,7 @@ def _resolve_package_source(
         )
         return None
     resolved = canonical_local_source(source, workspace_root)
-    if resolved is None or not resolved.is_dir():
+    if resolved is None or not is_package_path(resolved):
         _record_disabled_source(
             source,
             REASON_MISSING_SOURCE,
@@ -299,6 +302,14 @@ def _materialize_package(
     resolved: Path,
     accumulator: _PackageResolutionAccumulator,
 ) -> None:
+    if resolved.is_file():
+        # A single Python extension file is its own extension root.
+        name = _safe_label_component(resolved.name) or "package"
+        accumulator.per_kind["extensions"].append(
+            PackageRoot(resolved, spec.filter_for("extensions"))
+        )
+        accumulator.packages.append(PackageInfo(name, _label_for(name), "loaded", ""))
+        return
     try:
         manifest = _load_manifest(resolved)
     except _InvalidManifest:

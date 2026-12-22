@@ -227,7 +227,9 @@ def install_package_source(
 ) -> str:
     """Install/verify `source`, then persist it in settings.
 
-    Local paths must exist. Git sources are cloned or reconciled in the
+    Local paths must exist and name a directory or a Python extension. A user
+    install stores a local path as an absolute one, since the user settings
+    apply in every directory. Git sources are cloned or reconciled in the
     managed cache for the requested scope. Unsupported remote sources fail
     closed before settings are written.
     """
@@ -243,11 +245,63 @@ def install_package_source(
     elif _is_unsupported_remote_source(source):
         raise PackageSourceError(f"unsupported package source: {source}")
     elif is_local_path_source(source):
-        if canonical_local_source(source, workspace_root if local else None) is None:
+        resolved = canonical_local_source(source, workspace_root if local else None)
+        if resolved is None:
             raise PackageSourceError(f"package source not found: {source}")
+        if not is_package_path(resolved):
+            raise PackageSourceError(
+                f"package source is no directory or Python file: {source}"
+            )
+        if resolved.is_file() and (reason := _extension_problem(resolved)):
+            raise PackageSourceError(
+                f"package source is no loadable extension ({reason}): {source}"
+            )
     else:
         raise PackageSourceError(f"unsupported package source: {source}")
-    return install_package(source, settings_path)
+    install_package(_stored_source(source, local=local), settings_path)
+    return f"Installed {source}"
+
+
+def _stored_source(source: str, *, local: bool) -> str:
+    """``source`` as an install records it: a user install's relative path
+    becomes the absolute one that was checked, its symlinks followed (a
+    project's stays relative to the project)."""
+
+    return source if local else anchored_source(source, Path.cwd(), resolve=True)
+
+
+def anchored_source(source: str, base: Path, *, resolve: bool = False) -> str:
+    """``source`` with a relative local path made absolute from ``base``."""
+
+    if not source.strip() or not is_local_path_source(source):
+        return source
+    path = Path(source).expanduser()
+    if path.is_absolute():
+        return source
+    return str((base / path).resolve() if resolve else base / path)
+
+
+def _extension_problem(path: Path) -> str | None:
+    """Why discovery would not load a single Python extension file."""
+
+    from pipy_harness.native.extensions.packages import discover_extensions
+    from pipy_harness.native.package_resources import PackageRoot
+
+    for found in discover_extensions(
+        path.parent,
+        package_roots=(PackageRoot(path, ()),),
+        include_workspace_defaults=False,
+        include_global_defaults=False,
+    ):
+        return None if found.status == "loadable" else found.reason
+    return "hidden file"
+
+
+def is_package_path(path: Path) -> bool:
+    """Whether a local source can be loaded: a package directory or a
+    single Python extension file."""
+
+    return path.is_dir() or (path.is_file() and path.name.endswith(".py"))
 
 
 def remove_package(source: str, settings_path: Path) -> str | None:
@@ -275,20 +329,50 @@ def remove_package_source(
     config_home: Path,
     local: bool,
 ) -> str | None:
-    """Remove a configured package source and any managed git cache."""
+    """Remove a configured package source and any managed git cache.
 
-    message = remove_package(source, settings_path)
-    if message is None:
+    Entries of one repository share one checkout: it stays while another
+    entry of this scope names the repository, brought to that entry's ref
+    first. When that fails nothing is removed, so the checkout never holds a
+    version no entry names.
+    """
+
+    names = {source, _stored_source(source, local=local)}
+    configured = _package_sources(_read_settings_for_write(settings_path))
+    if names.isdisjoint(configured):
         return None
     git_source = parse_git_source(source)
-    if git_source is not None:
+    remaining = [
+        other
+        for entry in configured
+        if entry not in names
+        and git_source is not None
+        and (other := parse_git_source(entry)) is not None
+        and (other.host, other.path) == (git_source.host, git_source.path)
+    ]
+    if remaining:
+        try:
+            update_git_package(
+                remaining[-1],
+                workspace_root=workspace_root,
+                config_home=config_home,
+                local=local,
+            )
+        except PackageCommandError as exc:
+            raise PackageCommandError(
+                f"{source} stays installed; the checkout it shares could not be "
+                f"brought to the repository's other entry: {exc}"
+            ) from exc
+    for name in names:
+        remove_package(name, settings_path)
+    if git_source is not None and not remaining:
         remove_git_package(
             git_source,
             workspace_root=workspace_root,
             config_home=config_home,
             local=local,
         )
-    return message
+    return f"Removed {source}"
 
 
 def list_packages(*, user_path: Path, project_path: Path | None) -> PackageList:

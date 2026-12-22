@@ -16,6 +16,7 @@ from pipy_harness.native._provider_helpers import (
 )
 from pipy_harness.native.cancellation import CancelToken
 from pipy_harness.native.http import (
+    DEFAULT_IDLE_TIMEOUT_SECONDS,
     ApiErrorField,
     JsonHTTPClient,
     ProviderHTTPError,
@@ -99,7 +100,7 @@ class OpenAIResponsesProvider:
     # exact old request bytes. Ordinary construction uses SSE (stream:true).
     http_client: JsonHTTPClient | None = None
     endpoint: str = OPENAI_RESPONSES_URL
-    timeout_seconds: float = 60.0
+    timeout_seconds: float | None = DEFAULT_IDLE_TIMEOUT_SECONDS
     supports_tool_calls: bool = True
     provider_name: str = "openai"
     # Catalog-resolved request config (parity with the completions adapter).

@@ -97,6 +97,7 @@ if TYPE_CHECKING:
     from pipy_harness.native.durable.registry import Extension, Hook
     from pipy_harness.native.extension_types import UserBashDispatch
     from pipy_harness.native.extensions.contracts import _ExtensionRuntime
+    from pipy_harness.native.session_tree import NativeSessionTree
     from pipy_harness.ordinary_events import OrdinaryEvents
     from pipy_harness.ordinary_messages import NextTurnMessages
 
@@ -141,6 +142,12 @@ class OrdinaryHooks:
     events: OrdinaryEvents = field(init=False)
     # The next-turn custom messages waiting for a run (DE44zf).
     messages: NextTurnMessages = field(init=False)
+    # The route's committed session as a detached native tree, for a
+    # command's ``ctx.session_manager`` and ``ctx.conversation``; ``None``
+    # until the route has a session (the views are then empty).
+    read_session: Callable[[], NativeSessionTree] | None = field(
+        default=None, init=False
+    )
 
     def __post_init__(self) -> None:
         from pipy_harness.ordinary_events import OrdinaryEvents
@@ -401,6 +408,7 @@ class OrdinaryHooks:
                 send_message_fn=self._queue_message,
                 # DE44zi: held until the route commits it.
                 append_entry_fn=self._append_entry,
+                read_session_fn=self.read_session,
             ),
             notify_sink=context.sink,
             flags=context.flags,

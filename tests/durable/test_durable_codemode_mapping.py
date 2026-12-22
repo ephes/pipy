@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from codemode_driver import JumpClock
 from test_durable_codemode_tool import (
     Echo,
     codemode_result,
@@ -61,8 +62,14 @@ from pipy_harness.native.agent.content import (
 from pipy_harness.native.agent.loop_policy import AgentToolResultTransform
 from pipy_harness.native.agent.messages import AgentToolCall
 from pipy_harness.native.agent.tools import ToolExecutionOutcome, ToolExecutor
+from pipy_harness.native.codemode import host as codemode_host
 from pipy_harness.native.codemode import prelude
-from pipy_harness.native.codemode.deterministic import HostCall, Outcome, _reply_frame
+from pipy_harness.native.codemode.deterministic import (
+    HostCall,
+    Outcome,
+    ScriptRun,
+    _reply_frame,
+)
 from pipy_harness.native.codemode.outcome import ScriptLimits
 from pipy_harness.native.durable import codemode_journal
 from pipy_harness.native.durable.codemode_docs import CODEMODE_MODULE_VERSION
@@ -652,12 +659,22 @@ def test_a_timed_out_script_lists_its_queued_call_cancelled(
             stored_results.append(value) if event == "result" else None
         ),
     )
+    # The deadline passes once the host has taken the call.
+    clock = JumpClock()
+    monkeypatch.setattr(codemode_host, "time", clock)
+    take = ScriptRun._issued
+
+    def issued(run: ScriptRun, call: HostCall) -> None:
+        take(run, call)
+        clock.advance(60)
+
+    monkeypatch.setattr(ScriptRun, "_issued", issued)
     code = (
-        '// @options: {"timeout_ms": 1500}\n'
+        '// @options: {"timeout_ms": 60000}\n'
         'tools.echo.submit({"v": 1})\nwhile True:\n    pass\n'
     )
     result = run_live(session, tmp_path, code)
-    assert result.is_error
+    assert result.is_error and "timed out" in result.content.value
     (outcome,) = stored_results
     ((row),) = outcome["details"]["calls"]
     assert (row["id"], row["name"], row["status"]) == (1, "echo", "cancelled")

@@ -110,7 +110,7 @@ def stream_response(
     *,
     headers: Mapping[str, str],
     body: Mapping[str, Any],
-    timeout_seconds: float,
+    timeout_seconds: float | None,
     options: ResponsesStreamOptions,
     stream_sink: StreamChunkSink | None = None,
     reasoning_sink: StreamChunkSink | None = None,

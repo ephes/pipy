@@ -247,13 +247,24 @@ Pipy does not offer Pi's xAI OAuth login (SuperGrok or X Premium); use
 out of archives. Prefer environment variables or `models.json` env-name
 references for repeatable local setup.
 
-### OpenAI-Codex timeout and failure behavior
+### Request timeout
 
-OpenAI-Codex SSE requests and WebSocket receives use a five-minute (300000 ms) idle
-timeout by default, rather than a 60-second total-turn deadline. Configure
+Every provider's model requests use a five-minute (300000 ms) idle timeout by
+default, rather than a 60-second total-turn deadline. Configure
 `httpIdleTimeoutMs` in settings, or use `retry.provider.timeoutMs` as the
 provider override. Values are integer milliseconds; `0` disables the deadline.
-The timeout restarts naturally after successful socket activity.
+The timeout restarts naturally after successful socket activity. An adapter
+that does not stream (all but OpenAI Responses, Azure OpenAI Responses and
+OpenAI-Codex) receives nothing until the whole answer is written, so there the
+timeout covers the complete generation; raise it for a slow local model.
+
+### Tool arguments
+
+A tool call's arguments may have fewer than 1,048,576 characters. A call with
+more does not run: its result says the arguments are too large and asks for
+smaller calls.
+
+### OpenAI-Codex failure behavior
 
 Recognized connection/header failures and interrupted reads become sanitized
 provider failures. They do not expose raw socket messages, response bodies,

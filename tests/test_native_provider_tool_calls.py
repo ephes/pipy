@@ -16,6 +16,7 @@ without changing the runtime behavior of real adapters:
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -89,6 +90,50 @@ def test_provider_tool_call_enforces_max_lengths():
             tool_name="read",
             arguments_json="x" * (ProviderToolCall.ARGUMENTS_JSON_MAX_LENGTH + 1),
         )
+
+
+@pytest.mark.parametrize("family", ["chat", "responses", "anthropic", "gemini"])
+@pytest.mark.parametrize("size", [100_000, 2_000_000])
+def test_adapters_keep_large_arguments_and_bound_only_absurd_ones(family, size):
+    """A written file of 100 KB arrives whole; arguments past the limit are
+    cut there, which the executor reports as too large."""
+    from pipy_harness.native import _provider_helpers
+    from pipy_harness.native.providers import (
+        anthropic_messages_wire,
+        google_generate_content_wire,
+        responses_output,
+    )
+
+    arguments = {"content": "x" * size}
+    text = json.dumps(arguments)
+    calls: tuple[object, ...]
+    if family == "chat":
+        calls = _provider_helpers.extract_chat_completions_tool_calls(
+            [{"id": "c", "function": _named(arguments=text)}],
+            provider_prefix="p",
+        )
+    elif family == "responses":
+        item = {"type": "function_call", "call_id": "c", "id": "i"}
+        calls = responses_output.output_blocks(
+            [{**item, **_named(arguments=text)}], provider_prefix="p"
+        )
+    elif family == "anthropic":
+        calls = anthropic_messages_wire.extract_tool_calls(
+            [{"type": "tool_use", "id": "c", **_named(input=arguments)}],
+            tool_call_provider_prefix="p",
+        )
+    else:
+        calls = google_generate_content_wire.extract_tool_calls(
+            [{"functionCall": _named(args=arguments)}], tool_call_provider_prefix="p"
+        )
+    (call,) = calls
+    assert isinstance(call, ProviderToolCall)
+    limit = ProviderToolCall.ARGUMENTS_JSON_MAX_LENGTH
+    assert call.arguments_json == (text if size == 100_000 else text[:limit])
+
+
+def _named(**fields: object) -> dict[str, object]:
+    return {"name": "write", **fields}
 
 
 # --------------------- ProviderResult.tool_calls default --------------------

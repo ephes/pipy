@@ -297,9 +297,9 @@ answer `Extension command "/<name>" cannot be queued. …`), the SDK's
 the `input` hooks before it is queued and not again when it falls back to
 the next prompt, where it stays a prompt). In print and JSON a failed command writes
 `Extension error (command:<name>): <error>` on stderr. A prompt-mode
-command or `input` hook runs before the store is opened, so a handled
-first prompt still creates the session (an empty store), as the ordinary
-print still writes its session file. An RPC resend of a committed
+`input` hook runs before the store is opened, a command once it is open; a
+handled first prompt still creates the session (an empty store), as the
+ordinary print still writes its session file. An RPC resend of a committed
 request `id` is answered with its submission without running a command or
 a hook again or reading a file reference again, whatever (non-empty) text
 it carries. The terminal's line mode (DE44w) runs commands and `input`
@@ -327,7 +327,13 @@ terminal; a dialog returns its no-UI answer) and `ctx.ui.notify` on the
 route's notice line (stderr, the terminal's transcript). A blocked call's
 result reads `Tool call blocked: <reason>` (Pi durable's text) where the
 ordinary loop writes `blocked by extension: <reason>`, and a `ToolBlock`
-with `terminate=True` does not end the run. A command's session controls
+with `terminate=True` does not end the run. A command reads the session as
+in the ordinary loop: `ctx.session_manager` and `ctx.conversation` show
+what is committed when the handler first looks, as the native tree
+`/export` writes (`durable_tui_transfer.native_tree`: `durable-<entry ID>`
+entries on one branch, `get_session_file` the store; no recorded times,
+compaction summaries or model changes). What the same command appends
+commits after it. A command's session controls
 (`set_session_name`, `complete`,
 `set_model`, `set_active_tools`, ...) raise `ExtensionCapabilityError`,
 reported as the command's failure; `ctx.send_message` queues as
@@ -428,7 +434,8 @@ commit (a crash before it asks again, Pi durable's rule).
   answers as Pi durable's decline: RPC `compact` succeeds with `{}`, as
   for nothing to compact (the ordinary RPC answers `compaction refused`),
   the terminal shows `Nothing to compact.` after the extension's notice.
-- The contexts have no UI and no session controls (DE44v limits 2 and 4).
+- The contexts have no UI and no session controls (DE44v limits 2 and 4),
+  and only a command's reads the session, as in the ordinary loop.
 - `before_agent_start` and `mcp_servers_change` run since DE44zc (next
   section), `before_provider_request` and `before_provider_headers`
   since DE44ze ([below](#provider-request-and-header-hooks-de44ze)).

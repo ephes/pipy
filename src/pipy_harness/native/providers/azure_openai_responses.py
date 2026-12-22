@@ -29,6 +29,7 @@ from pipy_harness.native._provider_helpers import (
 )
 from pipy_harness.native.cancellation import CancelToken
 from pipy_harness.native.http import (
+    DEFAULT_IDLE_TIMEOUT_SECONDS,
     ApiErrorField,
     JsonHTTPClient,
     ProviderHTTPError,
@@ -230,7 +231,7 @@ class AzureOpenAIResponsesProvider:
     # Ordinary construction streams; explicit JSON injection preserves the
     # original buffered request bytes and response/error contract.
     http_client: JsonHTTPClient | None = None
-    timeout_seconds: float = 60.0
+    timeout_seconds: float | None = DEFAULT_IDLE_TIMEOUT_SECONDS
     supports_tool_calls: bool = True
     provider_name: str = "azure-openai"
     # Catalog-resolved request config (parity with the completions adapter).

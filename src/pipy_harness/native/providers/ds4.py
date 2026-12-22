@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass, field
 
 from pipy_harness.native.cancellation import CancelToken
-from pipy_harness.native.http import JsonHTTPClient
+from pipy_harness.native.http import DEFAULT_IDLE_TIMEOUT_SECONDS, JsonHTTPClient
 from pipy_harness.native.models import ProviderRequest, ProviderResult
 from pipy_harness.native.provider import StreamChunkSink
 from pipy_harness.native.provider_registry import (
@@ -38,7 +38,7 @@ class Ds4ChatCompletionsProvider:
     http_client: JsonHTTPClient = field(
         default_factory=lambda: openai_completions_http_client(provider_label="ds4 API")
     )
-    timeout_seconds: float = 60.0
+    timeout_seconds: float | None = DEFAULT_IDLE_TIMEOUT_SECONDS
     supports_tool_calls: bool = True
 
     @property

@@ -26,7 +26,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Generator, Iterator, Mapping
 from dataclasses import dataclass
-from typing import Any, ClassVar, Protocol, Self, TypeVar
+from typing import Any, ClassVar, Final, Protocol, Self, TypeVar
 
 from pipy_harness.capture import sanitize_text
 from pipy_harness.native.cancellation import (
@@ -34,6 +34,7 @@ from pipy_harness.native.cancellation import (
     ProviderCancelledError,
     _safe_close,
 )
+from pipy_harness.native.settings import DEFAULT_HTTP_IDLE_TIMEOUT_MS
 
 # Exceptions that a concurrent :meth:`CancelToken.cancel` can surface from a
 # blocked ``http.client`` read once it shuts the socket down. The expected
@@ -61,6 +62,12 @@ class JsonResponse:
     body: Mapping[str, Any]
 
 
+# The idle limit of a provider request a caller sets none for (settings
+# ``httpIdleTimeoutMs``): an adapter that does not stream waits this long for
+# the whole answer.
+DEFAULT_IDLE_TIMEOUT_SECONDS: Final = DEFAULT_HTTP_IDLE_TIMEOUT_MS / 1000.0
+
+
 class JsonHTTPClient(Protocol):
     """Minimal injectable JSON HTTP client used by every provider adapter."""
 
@@ -70,7 +77,7 @@ class JsonHTTPClient(Protocol):
         *,
         headers: Mapping[str, str],
         body: Mapping[str, Any],
-        timeout_seconds: float,
+        timeout_seconds: float | None,
         cancel_token: CancelToken | None = None,
     ) -> JsonResponse:
         """POST JSON and return parsed JSON metadata.
@@ -712,7 +719,7 @@ class UrllibJsonHTTPClient:
         *,
         headers: Mapping[str, str],
         body: Mapping[str, Any],
-        timeout_seconds: float,
+        timeout_seconds: float | None,
         cancel_token: CancelToken | None = None,
     ) -> JsonResponse:
         encoded = json.dumps(body).encode("utf-8")

@@ -158,8 +158,13 @@ counted budgets in `tests/durable/test_publication_budgets.py` (thawed tokens
 on the publishing thread, W = 1 and 16, H = 6,146 tokens per value, Memory,
 SQLite and a reopened file) allow each watch at most 64 tokens of a
 publication on another conversation, where one watch used to add about
-20,000. A relevant publication still makes each watch capture its snapshot
-off the line (consumer work, O(conversation) per watch). See [watch
+20,000. A relevant publication still makes each live watch capture its
+snapshot (O(conversation) per watch, coalesced while one runs): on a worker
+thread, so the publisher does not wait for it, but as a read on the Session
+line, so the next commit does. The watch a run executes under is not live
+(`observe_completed(..., live=False)`): it reads when it attaches and for the
+run's result, and `ProductWake` wakes the run on every commit; a tool's
+progress therefore costs one read per shown view, none for the run. See [watch
 evidence and budgets](durable-watches.md#evidence-and-publication-budgets-de28f).
 The supported load (16 watchers, 16 MiB of history per conversation, no
 silent history loss) and its measured values are DE45g's: see [supported

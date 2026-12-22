@@ -34,7 +34,7 @@ from pipy_harness.native.tools.base import (
     ToolExecutionResult,
     ToolOutputSink,
     ToolRequest,
-    dispatch_tool_output,
+    dispatch_partial_result,
     forward_tool_details,
     json_safe_details,
     json_safe_value,
@@ -106,7 +106,7 @@ def _partial_update(sink: ToolOutputSink) -> Callable[[ToolResult], None]:
         return ToolPartialResult(text, forward_tool_details(sink, partial.details))
 
     def update(partial: ToolResult) -> None:
-        dispatch_tool_output(sink, lambda: capture(partial))
+        dispatch_partial_result(sink, lambda: capture(partial))
 
     return update
 

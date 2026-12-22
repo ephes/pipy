@@ -17,6 +17,7 @@ from pipy_harness.native._provider_helpers import (
 from pipy_harness.native.agent.messages import AgentAssistantMessage
 from pipy_harness.native.cancellation import CancelToken, ProviderCancelledError
 from pipy_harness.native.http import (
+    DEFAULT_IDLE_TIMEOUT_SECONDS,
     ApiErrorField,
     JsonHTTPClient,
     ProviderHTTPError,
@@ -392,7 +393,7 @@ class AnthropicProvider:
     )
     http_client: JsonHTTPClient = field(default_factory=anthropic_http_client)
     endpoint: str = ANTHROPIC_MESSAGES_URL
-    timeout_seconds: float = 60.0
+    timeout_seconds: float | None = DEFAULT_IDLE_TIMEOUT_SECONDS
     supports_tool_calls: bool = True
     anthropic_version: str = "2023-06-01"
     max_tokens: int = ANTHROPIC_DEFAULT_MAX_TOKENS

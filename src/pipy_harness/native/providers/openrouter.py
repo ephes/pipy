@@ -14,6 +14,7 @@ from pipy_harness.native._provider_helpers import (
 )
 from pipy_harness.native.cancellation import CancelToken
 from pipy_harness.native.http import (
+    DEFAULT_IDLE_TIMEOUT_SECONDS,
     ApiErrorField,
     JsonHTTPClient,
     ProviderHTTPError,
@@ -63,7 +64,7 @@ class OpenRouterChatCompletionsProvider:
     )
     http_client: JsonHTTPClient = field(default_factory=openrouter_http_client)
     endpoint: str = OPENROUTER_CHAT_COMPLETIONS_URL
-    timeout_seconds: float = 60.0
+    timeout_seconds: float | None = DEFAULT_IDLE_TIMEOUT_SECONDS
     supports_tool_calls: bool = True
     requires_thinking_as_text: bool = False
     requires_reasoning_content: bool = False

@@ -80,6 +80,7 @@ if TYPE_CHECKING:
     from .native.durable.completed_values import CompletedSnapshot
     from .native.durable.product_values import DurableProviderProfile
     from .native.durable.reports import OnReport
+    from .native.session_tree import NativeSessionTree
     from .ordinary_session_transition import Operation
 
 _CREATE = "or set PIPY_DURABLE_DEFAULT=0 for a legacy session"
@@ -366,6 +367,8 @@ def _serve(
     server.start = start
     server.observe = catalog.observe()
     server.events = None if start.hooks is None else start.hooks.events
+    if start.hooks is not None:
+        start.hooks.read_session = server.session_tree
     server.refuse_model = catalog.refuse_agent_start
     server.mcp = _mcp(catalog)
     return server.run()
@@ -488,6 +491,20 @@ class OrdinaryRpcServer(DurableRpcServer):
             return
         self._respond(cid, ctype, {"entries": after, "leafId": leaf(rows)})
 
+    def session_tree(self) -> NativeSessionTree:
+        """The committed session for a command's ``ctx.session_manager`` and
+        ``ctx.conversation`` (read on the command's own thread)."""
+        from .durable_tui_transfer import native_tree
+
+        product = self._product
+        assert product is not None
+
+        async def read() -> NativeSessionTree:
+            snapshot = await self._view()
+            return (await native_tree(product, snapshot, self.store)).tree
+
+        return self._call(read)
+
     def _project(self, snapshot: CompletedSnapshot) -> None:
         if self._baseline:
             self._baseline = False
@@ -527,7 +544,7 @@ class OrdinaryRpcServer(DurableRpcServer):
 
         source = self._product
         assert source is not None and self._watch is not None
-        if any(not task.done() for task in self._compactions):
+        if self._inputs or any(not task.done() for task in self._compactions):
             raise DurableProductError("busy")
         if self._active is not None and not self._active.done():
             # The last event can reach the client before its resume finishes draining.

@@ -69,10 +69,15 @@ def _relevant(publication: CommitPublication, cid: int) -> bool:
 
 
 class CompletedWatch:
-    """One capture, one callback and one coalesced pending replacement."""
+    """One capture, one callback and one coalesced pending replacement.
 
-    def __init__(self, session: Session, conversation_id: int) -> None:
-        self._session, self._cid = session, conversation_id
+    ``live=False``: a commit captures nothing, only :meth:`drain` does.
+    """
+
+    def __init__(
+        self, session: Session, conversation_id: int, *, live: bool = True
+    ) -> None:
+        self._session, self._cid, self._live = session, conversation_id, live
         self._loop = asyncio.get_running_loop()
         self._lock = threading.Lock()
         # Only these fields are shared with publisher/read workers.
@@ -142,8 +147,10 @@ class CompletedWatch:
         with self._lock:
             if self._reason is not None:
                 return
-            self._requested += 1
             self._seq = publication.seq
+            if not self._live:
+                return
+            self._requested += 1
         self._signal()
 
     def _register(self) -> CompletedSnapshot:
@@ -352,12 +359,14 @@ class CompletedWatch:
             return await asyncio.shield(goal)
 
 
-async def observe_completed(session: Session, conversation_id: int) -> CompletedWatch:
+async def observe_completed(
+    session: Session, conversation_id: int, *, live: bool = True
+) -> CompletedWatch:
     """Attach baseline and notifications without a gap or execution on open."""
     # Preserve the caller's real async-line identity before moving the entire
     # synchronous read job to its own worker/ticket. No context impersonation.
     session._refuse_reentry("observe_completed")
-    watch = CompletedWatch(session, conversation_id)
+    watch = CompletedWatch(session, conversation_id, live=live)
     body = owned_call(lambda: watch._read(register=True))
     try:
         work = watch._loop.create_task(body)

@@ -9,7 +9,11 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
-from pipy_harness.native.agent.content import TextContent, ThinkingContent
+from pipy_harness.native.agent.content import (
+    TOOL_ARGUMENTS_MAX_LENGTH,
+    TextContent,
+    ThinkingContent,
+)
 from pipy_harness.status import HarnessStatus
 
 if TYPE_CHECKING:
@@ -226,7 +230,7 @@ class ProviderToolCall:
 
     PROVIDER_CORRELATION_ID_MAX_LENGTH: ClassVar[int] = 256
     TOOL_NAME_MAX_LENGTH: ClassVar[int] = 64
-    ARGUMENTS_JSON_MAX_LENGTH: ClassVar[int] = 64 * 1024
+    ARGUMENTS_JSON_MAX_LENGTH: ClassVar[int] = TOOL_ARGUMENTS_MAX_LENGTH
 
     def __post_init__(self) -> None:
         if (
