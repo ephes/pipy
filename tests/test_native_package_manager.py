@@ -694,6 +694,42 @@ def test_cli_remove_keeps_the_checkout_another_entry_uses(
     assert skills(first) == []
 
 
+def test_cli_an_entry_without_a_ref_uses_the_default_branch(
+    tmp_path, monkeypatch
+) -> None:
+    """Also over a checkout that an entry with a branch cloned first."""
+    from pipy_harness.cli import main
+
+    monkeypatch.setenv("PIPY_CONFIG_HOME", str(tmp_path / "cfg"))
+    monkeypatch.chdir(tmp_path)
+    repo = _make_git_package(tmp_path)
+    _git("checkout", "-b", "dev", cwd=repo)
+    (repo / "skills" / "two.md").write_text(
+        "---\nname: two\ndescription: d\n---\ntwo\n", encoding="utf-8"
+    )
+    _commit_all(repo, "dev only")
+    _git("checkout", "main", cwd=repo)
+    plain, dev = repo.as_uri(), f"{repo.as_uri()}@dev"
+
+    def skills() -> list[str]:
+        (root,) = resolve_package_roots([plain], tmp_path).skills
+        return sorted(path.name for path in root.path.iterdir())
+
+    assert main(["install", dev]) == 0
+    assert skills() == ["one.md", "two.md"]
+    assert main(["install", plain]) == 0
+    assert skills() == ["one.md"]
+    assert main(["install", dev]) == 0
+    assert skills() == ["one.md", "two.md"]
+    assert main(["remove", dev]) == 0
+    assert skills() == ["one.md"]
+    # The remote may change its default branch later.
+    _git("checkout", "dev", cwd=repo)
+    _git("branch", "-D", "main", cwd=repo)
+    assert main(["update", "--extensions"]) == 0
+    assert skills() == ["one.md", "two.md"]
+
+
 def test_cli_user_install_of_a_relative_path_loads_in_every_directory(
     tmp_path, monkeypatch, capsys
 ) -> None:

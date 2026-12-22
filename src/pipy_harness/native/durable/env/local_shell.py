@@ -356,7 +356,9 @@ class _Run:
 
     def pump(self) -> None:
         """Read both pipes until the command exited and its pipes closed or
-        stayed idle for the grace period."""
+        stayed idle for the grace period. Only an empty poll proves that a
+        pipe was idle: a reader that was held up itself (a loaded host, a slow
+        callback) reads what waits first."""
 
         assert self.proc.stdout is not None and self.proc.stderr is not None
         streams: dict[int, OutputStream] = {
@@ -364,6 +366,7 @@ class _Run:
             self.proc.stderr.fileno(): "stderr",
         }
         idle_since: float | None = None
+        settled = False
         with selectors.DefaultSelector() as selector:
             for fd, _ in streams.items():
                 selector.register(fd, selectors.EVENT_READ)
@@ -371,14 +374,21 @@ class _Run:
                 self.check_stop()
                 if idle_since is None and _exited(self.proc, self.groups):
                     idle_since = time.monotonic()
-                if idle_since is not None and (
-                    not streams or time.monotonic() - idle_since >= EXIT_STDIO_GRACE
-                ):
+                if idle_since is not None and (settled or not streams):
                     return
                 if not streams:
                     time.sleep(_POLL)
                     continue
-                for key, _ in selector.select(_POLL):
+                # What is left of the grace period; a poll that reaches its end
+                # and finds nothing proves the silence.
+                polled = time.monotonic()
+                left = (
+                    math.inf
+                    if idle_since is None
+                    else max(0.0, idle_since + EXIT_STDIO_GRACE - polled)
+                )
+                ready = selector.select(min(_POLL, left))
+                for key, _ in ready:
                     fd = int(key.fd)
                     data = os.read(fd, _READ_CHUNK)
                     if data == b"":
@@ -391,6 +401,9 @@ class _Run:
                     # did not reach must not hold the call.
                     if idle_since is not None and not self.killed:
                         idle_since = time.monotonic()
+                # A killed command does not wait for silence, only for one read
+                # after the grace period.
+                settled = (left <= _POLL and not ready) or (left == 0 and self.killed)
 
 
 def _argv(

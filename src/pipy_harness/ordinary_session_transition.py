@@ -214,6 +214,9 @@ async def _child(
         return "extension_refusal"
     child = child_selection(previous.session_path.parent, product._workspace)
     profile = product._config.profile
+    # A child goes on with what was set in its source (say, automatic
+    # compaction switched off); a switched-to session has its own.
+    settings = dict(product._config.stored)
     await asyncio.to_thread(
         lambda: publish(
             child,
@@ -222,6 +225,7 @@ async def _child(
             template=template,
             branch=branch,
             agent=product._config.agents[0],
+            settings=settings,
         )
     )
     assert child.path is not None and child.session_id

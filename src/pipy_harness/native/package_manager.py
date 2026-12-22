@@ -600,15 +600,11 @@ def update_git_package(
         )
     if not (target / ".git").exists():
         raise PackageCommandError(f"managed git cache is not a git checkout: {target}")
-    if git_source.ref:
-        _run_git(
-            ["fetch", "--prune", "--no-tags", "origin", git_source.ref], cwd=target
-        )
-        target_ref = "FETCH_HEAD"
-    else:
-        _run_git(["fetch", "--prune", "--no-tags", "origin"], cwd=target)
-        target_ref = _current_upstream_ref(target) or "origin/HEAD"
-    _run_git(["reset", "--hard", f"{target_ref}^{{commit}}"], cwd=target)
+    # Without a ref the remote's default branch, as it is now: the checkout's own
+    # branch may be the one another entry of this repository named (``@dev``).
+    wanted = git_source.ref or "HEAD"
+    _run_git(["fetch", "--prune", "--no-tags", "origin", wanted], cwd=target)
+    _run_git(["reset", "--hard", "FETCH_HEAD^{commit}"], cwd=target)
     _run_git(["clean", "-fdx"], cwd=target)
     return target
 
@@ -874,15 +870,6 @@ def _run_git(args: Sequence[str], *, cwd: Path | None) -> str:
         message = detail[-1] if detail else f"exit {completed.returncode}"
         raise PackageCommandError(f"git {' '.join(args[:2])} failed: {message}")
     return completed.stdout
-
-
-def _current_upstream_ref(target: Path) -> str | None:
-    try:
-        upstream = _run_git(["rev-parse", "--abbrev-ref", "@{upstream}"], cwd=target)
-    except PackageCommandError:
-        return None
-    trimmed = upstream.strip()
-    return trimmed if trimmed.startswith("origin/") else None
 
 
 def _prune_empty_parents(start: Path, root: Path) -> None:

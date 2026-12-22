@@ -62,6 +62,7 @@ from pipy_harness.durable_product_store import HistoryNotProjectable
 from pipy_harness.exit_signals import watch_interrupts
 from pipy_harness.native.agent.messages import AgentAssistantMessage
 from pipy_harness.native.coding.state import CodingSessionResultSnapshot
+from pipy_harness.native.diagnostics import emit_diagnostic
 from pipy_harness.native.durable.product_values import DurableProductError
 from pipy_harness.native.session_selection import Selection
 from pipy_harness.native.session_tree import CURRENT_SESSION_VERSION
@@ -266,7 +267,8 @@ def _stderr(message: str) -> None:
 
 
 def _stderr_line(line: str) -> None:
-    sys.stderr.write(f"{line}\n")
+    # An extension's error text may hold terminal sequences.
+    emit_diagnostic(None, sys.stderr, line)
 
 
 class _JsonEvents:

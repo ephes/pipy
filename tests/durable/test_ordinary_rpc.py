@@ -963,6 +963,50 @@ def test_rpc_clone_and_switch_rebind_the_view(tmp_path, monkeypatch, tools):
         assert rpc.close() == 0
 
 
+def test_a_child_session_keeps_what_was_set_in_its_source(tmp_path, monkeypatch):
+    """A client that switched paid summaries off does not get them back with
+    a new, forked or cloned session; a switched-to session has its own."""
+    monkeypatch.setenv(ENV, "1")
+    use_wire(TextWire(), tmp_path)
+    rpc = Ordinary(tmp_path, *BASE)
+
+    def state() -> tuple[bool, str, str]:
+        data = ask(rpc, {"id": f"s{time.monotonic_ns()}", "type": "get_state"})["data"]
+        return (
+            data["autoCompactionEnabled"],
+            data["steeringMode"],
+            data["followUpMode"],
+        )
+
+    try:
+        assert ask(rpc, {"id": "p", "type": "prompt", "message": "ROOT"})["success"]
+        rpc.until(ends(1))
+        first = ask(rpc, {"id": "f1", "type": "get_state"})["data"]["sessionFile"]
+        default = (True, "one-at-a-time", "one-at-a-time")
+        assert state() == default
+        assert ask(rpc, {"id": "c1", "type": "clone"})["success"]
+        assert state() == default
+        for key, command in {
+            "a": {"type": "set_auto_compaction", "enabled": False},
+            "b": {"type": "set_steering_mode", "mode": "all"},
+        }.items():
+            assert ask(rpc, {"id": key, **command})["success"]
+        changed = (False, "all", "one-at-a-time")
+        assert ask(rpc, {"id": "c2", "type": "clone"})["success"]
+        assert state() == changed
+        points = ask(rpc, {"id": "g", "type": "get_fork_messages"})["data"]["messages"]
+        fork = {"id": "f", "type": "fork", "entryId": points[0]["entryId"]}
+        assert ask(rpc, fork)["success"]
+        assert state() == changed
+        assert ask(rpc, {"id": "n", "type": "new_session"})["success"]
+        assert state() == changed
+        back = {"id": "w", "type": "switch_session", "sessionPath": first}
+        assert ask(rpc, back)["success"]
+        assert state() == default
+    finally:
+        assert rpc.close() == 0
+
+
 @pytest.mark.parametrize(
     ("command", "argv"),
     [

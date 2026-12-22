@@ -12,6 +12,7 @@ from __future__ import annotations
 import contextlib
 import math
 import os
+import selectors
 import signal
 import sys
 import tempfile
@@ -19,6 +20,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -500,6 +502,68 @@ def test_settles_when_a_background_descendant_keeps_stdio_open(
         os.kill(child, signal.SIGKILL)
 
 
+def test_a_reader_that_was_held_up_still_reads_what_waits(
+    env: LocalExecutionEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The reader itself stalls longer than the grace period between two
+    polls (a loaded host): output waiting in the pipe is no silence."""
+
+    class Stalled(threading.Event):
+        def is_set(self) -> bool:
+            time.sleep(local_shell.EXIT_STDIO_GRACE * 1.5)
+            return False
+
+    monkeypatch.setattr(local_shell, "_READ_CHUNK", 4)
+    result, output = collect(env, "printf 0123456789ab", cancel=Stalled())
+    assert get_or_throw(result).exit_code == 0
+    assert output == "0123456789ab"
+
+
+def test_a_descendant_writing_just_after_the_grace_period_does_not_hold_the_call(
+    env: LocalExecutionEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The last poll ends with the grace period, so a write shortly after it
+    does not start another one."""
+    waits: list[float | None] = []
+    original = selectors.DefaultSelector.select
+
+    def select(self: Any, timeout: float | None = None) -> Any:
+        waits.append(timeout)
+        return original(self, timeout)
+
+    monkeypatch.setattr(selectors.DefaultSelector, "select", select)
+    result = env.exec("sleep 5 & exit 0")
+    assert get_or_throw(result).exit_code == 0
+    assert waits[-1] is not None and waits[-1] < local_shell._POLL
+
+
+def test_an_abort_during_the_last_poll_still_stops_the_command(
+    env: LocalExecutionEnv, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The shell exited and a background process holds its pipes: a stop that
+    arrives while the last poll waits is not reported as a success."""
+    cancel = threading.Event()
+    original = selectors.DefaultSelector.select
+
+    def select(self: Any, timeout: float | None = None) -> Any:
+        ready = original(self, timeout)
+        if not ready and timeout is not None and timeout < local_shell._POLL:
+            cancel.set()
+        return ready
+
+    monkeypatch.setattr(selectors.DefaultSelector, "select", select)
+    result = env.exec("sleep 30 & echo $! > child.pid", cancel=cancel)
+    child = read_pid(root / "child.pid")
+    try:
+        assert error(result).code == "aborted"
+        # Without waitid the exited shell's group is no longer known.
+        if hasattr(os, "waitid"):
+            wait_for(gone(child))
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(child, signal.SIGKILL)
+
+
 # Spill
 
 
@@ -751,6 +815,15 @@ def test_a_stopped_command_settles_while_an_unkilled_descendant_writes(
     timer = threading.Timer(1, cancel.set)
     timer.start()
     started = time.monotonic()
+    polls: list[tuple[float | None, bool]] = []
+    original = selectors.DefaultSelector.select
+
+    def select(self: Any, timeout: float | None = None) -> Any:
+        ready = original(self, timeout)
+        polls.append((timeout, bool(ready)))
+        return ready
+
+    monkeypatch.setattr(selectors.DefaultSelector, "select", select)
     try:
         result = env.exec(
             WRITER if not waitid else ESCAPED,
@@ -759,6 +832,10 @@ def test_a_stopped_command_settles_while_an_unkilled_descendant_writes(
         )
         assert error(result).code == ("timeout" if stop == "timeout" else "aborted")
         assert time.monotonic() - started < 10
+        # The whole grace period was read: the last poll found nothing until
+        # its end or came after it.
+        timeout, found = polls[-1]
+        assert timeout == 0 or not found
     finally:
         timer.cancel()
         writer = read_pid(root / "writer.pid")

@@ -52,6 +52,7 @@ from .durable.inspection_read import entries, peek_document, tasks
 from .durable.legacy_import import CHILD_KIND, legacy_summary
 from .durable.product_activity import require_binding
 from .durable.product_binding import header
+from .durable.product_settings import SETTINGS
 from .durable.product_values import (
     IMPORTED_TOOLS,
     DurableProductError,
@@ -386,13 +387,15 @@ def publish(
     name: str | None = None,
     branch: Branch | None = None,
     agent: AgentSource | None = None,
+    settings: Mapping[str, Any] | None = None,
 ) -> None:
     """Snapshot an unopened fork source or use a branch from its writer.
 
     The child binds ``tools`` (``None``: the built-in tools) and the
     extension and MCP tools of ``agent`` (DE44l), and stores
     the branch's tool stops, or the ordinary ones without a branch or when
-    the branch's parent has none (see the module docstring)."""
+    the branch's parent has none (see the module docstring). ``settings``
+    are the stored product settings it takes over from a live source."""
     if selection.source is not None:
         branch = _snapshot(selection.source, agent=agent is not None)
     assert selection.session_id is not None and selection.path is not None
@@ -404,6 +407,8 @@ def publish(
             branch.write(tx)
         if name is not None:
             set_name(tx.doc(HEADER), name)
+        if settings:
+            tx.doc(SETTINGS).update(settings)
 
     create_session_store(
         selection.bucket,

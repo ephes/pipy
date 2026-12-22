@@ -3860,6 +3860,20 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Fixed
 
+- A session that RPC `new_session`, `fork` or `clone`, or the same change in the
+  terminal or SDK, starts from a durable session keeps what was set in its
+  source: automatic compaction and retry, queue modes and thinking level.
+  Automatic compaction switched off with `set_auto_compaction` came back on in
+  the new session, with its paid summaries.
+- A git package without a ref follows the repository's default branch, also
+  when an entry with a branch (`repo@dev`) was installed first. Installing the
+  plain entry over it, removing the `@dev` one and `pipy update` all left the
+  checkout on `dev`.
+- The error text of a failed extension command is stripped of control
+  characters in print and JSON mode too, before it reaches stderr.
+- The durable execution environment's shell no longer drops output that waits
+  in the pipe when its reader was held up for more than 100 ms after the
+  command's exit, as on a loaded host.
 - A durable session opens again while a background job of an earlier `bash` call
   is still running, such as a dev server. Print, JSON, RPC, terminal and SDK
   sessions used to refuse with `store_guard_held` until the job ended; now one

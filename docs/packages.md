@@ -114,7 +114,7 @@ ssh://git@github.com/user/repo@v1
   `GIT_TERMINAL_PROMPT=0` or `GIT_SSH_COMMAND` if you need git to fail fast.
 - Optional `@ref` suffixes pin a branch, tag, or commit. Updating reconciles the
   local checkout to the configured ref; it does not silently move a pinned ref to
-  a newer version.
+  a newer version. A source without a ref follows the remote's default branch.
 - Pipy clones managed git packages into a pipy-owned cache and resets/cleans the
   checkout during reconciliation.
 - Entries of one repository share one checkout. Removing one of them brings it

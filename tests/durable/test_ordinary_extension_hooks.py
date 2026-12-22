@@ -323,6 +323,22 @@ def test_a_command_that_calls_sys_exit_is_a_failed_command(root, monkeypatch):
     assert "The code ended with SystemExit: 2" in streams.stderr
 
 
+@pytest.mark.parametrize("mode", [("-p",), ("--mode", "json")], ids=["print", "json"])
+def test_a_failed_command_s_error_holds_no_terminal_sequence(root, monkeypatch, mode):
+    path = root / "PIPY_CONFIG_HOME" / "extensions" / "title.py"
+    path.write_text(
+        "def fail(ctx, args):\n"
+        "    raise RuntimeError('one\\x1b]0;TITLE\\x07\\ntwo')\n"
+        "def activate(api):\n"
+        "    api.register_command('fail', 'd', fail)\n"
+    )
+    monkeypatch.setenv(ENV, "1")
+    use_wire(root, monkeypatch, ())
+    _, streams = run(monkeypatch, root, *mode, "--no-mcp", "--no-session", "/fail")
+    assert "Extension error (command:fail): one ]0;TITLE \ntwo\n" in streams.stderr
+    assert "\x1b" not in streams.stderr and "\x07" not in streams.stderr
+
+
 def test_a_tool_that_calls_sys_exit_is_a_failed_call(root, monkeypatch):
     """``argparse`` ends the process on bad arguments."""
     _exits(root, tool=True)

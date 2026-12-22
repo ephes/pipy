@@ -547,9 +547,9 @@ precedence, persistence, or model-cycle behavior.
   (`true`→`websocket`, `false`→`sse`).
 - `httpIdleTimeoutMs`: HTTP header/body idle timeout in integer ms; unset
   resolves to 300000 (five minutes), `0` disables it, and invalid values raise a
-  clear error (Pi `getHttpIdleTimeoutMs`). The OpenAI-Codex SSE adapter applies
+  clear error (Pi `getHttpIdleTimeoutMs`). Every provider's model requests apply
   it to header wait and between-read socket idleness, not total turn duration.
-- `retry.provider.timeoutMs`: optional OpenAI-Codex provider override with the
+- `retry.provider.timeoutMs`: optional provider override with the
   same units/validation; it wins over `httpIdleTimeoutMs`. A disabled zero is
   converted to Python `None`, never passed to `urllib` as non-blocking mode.
 - `websocketConnectTimeoutMs`: WebSocket open-handshake timeout in integer ms;
@@ -605,8 +605,8 @@ actively *honored* today vs. accepted-and-reported-but-inert (because pipy's
 runtime has no matching surface yet) is:
 
 - **Honored:**
-  - `httpIdleTimeoutMs` and `retry.provider.timeoutMs` — resolve the
-    OpenAI-Codex header/body idle policy (300000 ms default, `0` disabled).
+  - `httpIdleTimeoutMs` and `retry.provider.timeoutMs` — resolve every
+    provider's header/body idle policy (300000 ms default, `0` disabled).
   - `retry.{enabled,maxRetries,baseDelayMs}` and
     `retry.provider.{maxRetries,maxRetryDelayMs}` — mapped onto the provider
     `RetryPolicy` via `settings.retry_policy_from_settings` and captured for each

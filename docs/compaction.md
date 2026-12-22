@@ -140,7 +140,8 @@ long is summarized and sent again once. Each summary is one more paid request.
   temporary provider errors are retried as `retry.*` says.
 - **Switching it off.** Set `compaction.enabled` to `false`; `/compact` still
   works. `/reload` applies a changed setting, and RPC `set_auto_compaction`
-  decides for its session.
+  decides for its session and the ones `new_session`, `fork` and `clone` start
+  from it.
 - **Small context windows.** Nothing is cut while the history holds less than
   `compaction.keepRecentTokens`. For a model with a window below about 32,000
   tokens, lower that setting (and `compaction.reserveTokens`).
