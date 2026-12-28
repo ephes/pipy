@@ -12,6 +12,7 @@ from typing import Any
 from .durable_product_configuration import ProductConfiguration
 from .durable_product_store import ProductStore
 from .native.durable.changed_frontier import changed_frontier
+from .native.durable.generation_run_end import waited_tasks
 from .native.durable.inspection_read import peek_document, round_facts, tasks
 from .native.durable.product_compaction import admitted_compaction, waited_compaction
 from .native.durable.product_values import DurableProductError
@@ -42,11 +43,8 @@ def check_ownership(
     waited = waited_compaction(root)
     # DE25c: a drained generation waits on its run-end tasks, which the
     # agent's afterRun hooks asked for; they are of any extension kind.
-    run_end = (
-        set(checkpoint.get("tasks", ()))
-        if checkpoint.get("phase") == "drain"
-        else set()
-    )
+    # The same holds for onYield and afterTools tasks (B33).
+    run_end = set(waited_tasks(checkpoint))
     if run_end:
         allowed.update(run_end)
     elif waited is None and (

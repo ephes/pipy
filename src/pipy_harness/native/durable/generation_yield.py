@@ -23,8 +23,11 @@ Native continuations are text.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
+
+from .hook_tasks import Prepared, prepare_all, requests, start_yield
 
 if TYPE_CHECKING:
     from pipy_harness.native.agent.messages import AgentAssistantMessage
@@ -41,20 +44,44 @@ ON_YIELD = "onYield"
 TURN_BASE = "turnBase"
 
 
-def _continuation(value: object) -> str | None:
-    """A hook's ``continue`` text, or ``None``; anything else raises, and
-    ``each`` reports it with the hook's extension."""
+@dataclass(slots=True)
+class Decision:
+    """What the hooks decided about an answer, before its commit."""
+
+    text: str | None = None
+    # Whether the phase's agent selects ``afterRun`` (Pi ``asksAfterRun``).
+    after_run: bool = False
+    # Tasks that decide instead (B33, ``hook_tasks``).
+    tasks: list[Prepared] = field(default_factory=list)
+
+
+def _decide(value: object, registry: Any, decision: Decision) -> bool:
+    """Take a hook's result: whether it decided. Anything but ``None``,
+    ``{"continue": text}`` and ``{"tasks": [...]}`` raises, and ``each``
+    reports it with the hook's extension."""
+    if value is None:
+        return False
+    if type(value) is dict and set(value) == {"tasks"}:
+        asked = requests(value, ON_YIELD)
+        # Pi: asking for tasks decides, also when every request is rejected.
+        prepare_all(registry, asked, decision.tasks, ON_YIELD)
+        return True
+    if type(value) is not dict or set(value) != {"continue"}:
+        raise TypeError(
+            "An onYield hook returns None, {'continue': text} or {'tasks': [...]}"
+        )
+    decision.text = continuation_text(value["continue"])
+    return True
+
+
+def continuation_text(text: object) -> str:
+    """``text`` as a continuation, bounded as the user message it becomes."""
     from pipy_harness.native.agent.content import ProductContent
     from pipy_harness.native.agent.messages import AgentUserMessage
 
-    if value is None:
-        return None
-    if type(value) is not dict or set(value) != {"continue"}:
-        raise TypeError("An onYield hook returns None or {'continue': text}")
-    text = value["continue"]
     if type(text) is not str:
         raise TypeError("An onYield continuation is text")
-    AgentUserMessage(ProductContent(text))  # bounded as the user message it becomes
+    AgentUserMessage(ProductContent(text))
     return text
 
 
@@ -89,11 +116,10 @@ async def answer_hooks(
     context: TaskContext,
     outcome: ProviderTurnOutcome,
     settings: PreparedProviderSettings | None,
-) -> tuple[str | None, bool]:
-    """Pi ``answer``: for a final answer, the first ``continue`` of the
-    selected ``onYield`` hooks, asked before the answer's commit, and
-    whether the phase's agent selects ``afterRun`` (Pi ``asksAfterRun``).
-    The agent is resolved once for both."""
+) -> Decision:
+    """Pi ``answer``: for a final answer, what the first deciding ``onYield``
+    hook says, asked before the answer's commit, and whether the phase's
+    agent selects ``afterRun``. The agent is resolved once for both."""
     from pipy_harness.status import HarnessStatus
 
     from .generation_tasks import GENERATION_NAME
@@ -106,28 +132,53 @@ async def answer_hooks(
         or result.status is not HarnessStatus.SUCCEEDED
         or result.tool_calls
     ):
-        return None, False
+        return Decision()
     source = driver._source(runtime)
     if source is None:
-        return None, False
+        return Decision()
     hooks = await phase_hooks(source, runtime, context, GENERATION_NAME)
-    after_run = hooks.has("afterRun")
+    decision = Decision(after_run=hooks.has("afterRun"))
     if not hooks.has(ON_YIELD):
-        return None, after_run
+        return decision
     answer = await _answer(runtime, settings)
     if answer is None:
-        return None, after_run
-    found: list[str] = []
+        return decision
+    decided = False
 
     async def ask(handler: Any) -> None:
-        if found:
+        nonlocal decided
+        if decided:
             return
-        text = _continuation(await hooks.call(handler, answer))
-        if text is not None:
-            found.append(text)
+        value = await hooks.call(handler, answer)
+        # Pi: tasks decide even when their requests are rejected (reported).
+        decided = type(value) is dict and set(value) == {"tasks"}
+        decided = _decide(value, hooks.registry, decision)
 
     await hooks.each(ON_YIELD, ask)
-    return (found[0] if found else None), after_run
+    return decision
+
+
+async def settle_yield(
+    driver: _Generation,
+    tx: TaskTx,
+    current: Tree,
+    decision: Decision,
+    draft: Tree,
+    snapshot: AgentProviderRequestSnapshot,
+    record_usage: Callable[[int], None],
+) -> Tree | None:
+    """What an answer's commit does when the hooks keep the run going: wait
+    for their tasks, or take the continuation. ``None``: the answer stands."""
+    if decision.tasks:
+        answer, state = await start_yield(driver, tx, current, draft, decision.tasks)
+        record_usage(answer)
+        return state
+    # Pi takesContinuation, decided from the inbox before any write.
+    yielded = await take_continuation(driver, tx, current, decision.text)
+    if yielded is None:
+        return None
+    record_usage((await tx.append_entry(draft)).id)
+    return await continue_run(driver, tx, current, yielded, snapshot)
 
 
 @dataclass(slots=True)

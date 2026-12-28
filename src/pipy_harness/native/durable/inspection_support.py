@@ -9,7 +9,7 @@ from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
 from .canonical_codec import decode_canonical
 from .checkpoint_codec import decode_checkpoint
 from .codec import OwnedJson
-from .generation_run_end import RUN_END_PHASES, read_run_end
+from .generation_run_end import PLAIN_PHASES, read_run_end
 from .generation_tasks import (
     GENERATION_NAME,
     TOOL_NAME,
@@ -114,7 +114,7 @@ def _narrowed(storage: Storage, row: Tree, current: Tree) -> bool:
 
 def _generation(row: Tree, current: Tree) -> bool:
     phase = row["state"]["checkpoint"]["phase"]
-    if phase in RUN_END_PHASES:
+    if phase in PLAIN_PHASES:
         # An answered run holds no provider material (DE22d2).
         read_run_end(row["state"]["checkpoint"], row["version"])
         seed = decode_canonical(row["input"])

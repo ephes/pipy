@@ -18,15 +18,23 @@ once ``drain`` is stored they are never asked again.
 
 from __future__ import annotations
 
-import inspect
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from .codec import OwnedJson
 from .generation_tasks import GENERATION_VERSION, generation_row
+from .hook_tasks import (
+    HOOK_WAIT_PHASES,
+    Prepared,
+    admitted,
+    create_all,
+    prepare_all,
+    read_hook_wait,
+    requests,
+    waiting,
+)
 from .records import safe_integer
-from .tasks import Task, define_task
 
 if TYPE_CHECKING:
     from .generation import _Generation
@@ -38,25 +46,12 @@ Tree = dict[str, Any]
 FINISH = "finish"
 DRAIN = "drain"
 RUN_END_PHASES = frozenset({FINISH, DRAIN})
+# Every phase whose checkpoint is plain JSON, not a canonical frame.
+PLAIN_PHASES = RUN_END_PHASES | HOOK_WAIT_PHASES
+# The phases that wait for tasks a hook asked for.
+WAIT_PHASES = HOOK_WAIT_PHASES | {DRAIN}
 # Pi ``RunSummary.reason``.
 REASONS = frozenset({"answer", "terminate"})
-
-
-@dataclass(frozen=True, slots=True)
-class RunEndTask:
-    """A task an ``afterRun`` hook asks for (Pi ``RunEndTask``).
-
-    Only ``task.name`` selects what is created: the task is created from the
-    definition its extension installed in the phase's registry snapshot.
-    """
-
-    task: Task[Any, Any, Any]
-    input: object
-
-
-def run_end_task(task: Task[Any, Any, Any], input: object) -> RunEndTask:
-    """Pi ``runEndTask(task, input)``."""
-    return RunEndTask(task, input)
 
 
 def _invalid(message: str = "Run-end checkpoint is incompatible") -> ValueError:
@@ -96,7 +91,7 @@ def read_drain(checkpoint: object) -> tuple[int, list[int]]:
 
 
 def read_run_end(checkpoint: object, version: object = GENERATION_VERSION) -> None:
-    """Validate a stored ``finish`` or ``drain`` checkpoint of a record of
+    """Validate a stored checkpoint of one of ``PLAIN_PHASES`` in a record of
     ``version``; only version 2 has these phases."""
     if version != GENERATION_VERSION:
         raise _invalid()
@@ -105,6 +100,8 @@ def read_run_end(checkpoint: object, version: object = GENERATION_VERSION) -> No
         read_finish(checkpoint)
     elif phase == DRAIN:
         read_drain(checkpoint)
+    elif type(checkpoint) is dict and phase in HOOK_WAIT_PHASES:
+        read_hook_wait(checkpoint)
     else:
         raise _invalid()
 
@@ -172,77 +169,6 @@ async def run_first(tx: TaskTx, task_id: int) -> int | None:
     return first
 
 
-@dataclass(frozen=True, slots=True)
-class _Prepared:
-    definition: Task[Any, Any, Any]
-    input: object
-
-
-def _requests(value: object) -> tuple[RunEndTask, ...]:
-    if value is None:
-        return ()
-    if type(value) is not dict or set(value) != {"tasks"}:
-        raise TypeError("An afterRun hook returns None or {'tasks': [...]}")
-    tasks = value["tasks"]
-    if type(tasks) not in (list, tuple) or any(
-        type(task) is not RunEndTask for task in tasks
-    ):
-        raise TypeError("afterRun tasks are run_end_task() values")
-    return tuple(tasks)
-
-
-def _prepare(registry: Any, request: RunEndTask) -> _Prepared:
-    """Pi ``prepareRunEndTasks`` for one request, off the line."""
-    name = request.task.name if type(request.task) is Task else None
-    if type(name) is not str:
-        raise TypeError("An afterRun task request names a task definition")
-    if name.startswith("pi."):
-        raise ValueError(f"An afterRun hook cannot start the built-in task {name}")
-    installed = None if registry is None else registry.task(name)
-    if installed is None:
-        raise ValueError(f"Task {name} is not installed")
-    input = OwnedJson(request.input).thaw()
-    checkpoint = installed.initial(OwnedJson(input).thaw())
-    if inspect.iscoroutine(checkpoint):
-        checkpoint.close()
-        raise TypeError(f"Task {name} initial() must return synchronous JSON")
-    owned = OwnedJson(checkpoint).thaw()
-    phase = owned.get("phase") if type(owned) is dict else None
-    if type(phase) is not str or phase not in installed.phases:
-        raise ValueError(f"Task {name} starts at the unknown phase {phase}")
-    # Created from the installed definition with this checkpoint, so its
-    # initial() runs once, off the line.
-    definition: Task[Any, Any, Any] = define_task(
-        installed.name,
-        installed.version,
-        lambda _input: OwnedJson(owned).thaw(),
-        dict(installed.phases),
-        installed.abort,
-        support=installed.support,
-        migrate=installed.migrate,
-    )
-    return _Prepared(definition, input)
-
-
-def _prepare_all(
-    registry: Any, requests: tuple[RunEndTask, ...], prepared: list[_Prepared]
-) -> None:
-    """Add the requests that pass; raise the rejections, which ``each``
-    reports against the hook's extension."""
-    rejected: list[Exception] = []
-    for request in requests:
-        try:
-            prepared.append(_prepare(registry, request))
-        except Exception as error:  # noqa: BLE001 - reported with the hook's extension
-            rejected.append(error)
-    if len(rejected) == 1:
-        raise rejected[0]
-    if rejected:
-        raise ExceptionGroup(
-            f"{len(rejected)} afterRun task requests were rejected", rejected
-        )
-
-
 async def finish(
     driver: _Generation, record: Tree, runtime: TaskRuntime, context: TaskContext
 ) -> None:
@@ -260,11 +186,11 @@ async def finish(
     hooks: HookRunner = await phase_hooks(
         driver._source(runtime), runtime, context, GENERATION_NAME
     )
-    prepared: list[_Prepared] = []
+    prepared: list[Prepared] = []
 
     async def ask(handler: Any) -> None:
         asked = await hooks.call(handler, dict(run))
-        _prepare_all(hooks.registry, _requests(asked), prepared)
+        prepare_all(hooks.registry, requests(asked, "afterRun"), prepared, "afterRun")
 
     await hooks.each("afterRun", ask)
     if context.signal.cancelled:
@@ -278,16 +204,10 @@ async def finish(
 
         _same(current, checkpoint)
         held = None if driver.catalog is None else await held_run(tx, current)
-        tasks = [await tx.create_task(item.definition, item.input) for item in prepared]
+        tasks = await create_all(tx, prepared)
         if held is not None:
             held["afterRun"] = {"tasks": list(tasks)}
-        drained = {"phase": DRAIN, "answer": run["answer"], "tasks": tasks}
-        return {
-            "status": "waiting",
-            "checkpoint": drained,
-            "on": list(tasks),
-            "policy": "allSettled",
-        }
+        return waiting({"phase": DRAIN, "answer": run["answer"], "tasks": tasks})
 
     await runtime.commit(create)
 
@@ -377,8 +297,9 @@ def run_end_wait(
     staged_conversations: list[Tree],
 ) -> bool:
     """Admit ``finish`` → ``drain``: the generation waits on new run-end
-    children it owns; and ``prepare`` → its blocking compaction (DE29f1).
-    ``False`` for any other transition."""
+    children it owns; ``settle`` → ``yield`` and ``tools`` → ``afterTools``,
+    which wait on hook tasks likewise (B33); and ``prepare`` → its blocking
+    compaction (DE29f1). ``False`` for any other transition."""
     if type(state) is not dict or state.get("status") != "waiting":
         return False
     checkpoint = state.get("checkpoint")
@@ -388,7 +309,7 @@ def run_end_wait(
         return blocking_wait(
             current, state, tasks, conversations, staged, staged_conversations
         )
-    if type(checkpoint) is not dict or checkpoint.get("phase") != DRAIN:
+    if type(checkpoint) is not dict or checkpoint.get("phase") not in WAIT_PHASES:
         return False
     from .scheduler import UnsupportedTaskExecution, _owned
 
@@ -402,14 +323,9 @@ def run_end_wait(
             or set(state) != {"status", "checkpoint", "on", "policy"}
         ):
             raise _invalid()
-        run = read_finish(current["state"]["checkpoint"])
-        answer, ids = read_drain(checkpoint)
+        ids = _new_wait(current, checkpoint)
         existing = {task["id"] for task in tasks}
-        if (
-            answer != run["answer"]
-            or state["on"] != ids
-            or ids != [child["id"] for child in staged]
-        ):
+        if state["on"] != ids or ids != [child["id"] for child in staged]:
             raise _invalid()
         for child in staged:
             if (
@@ -431,9 +347,30 @@ def run_end_wait(
     return True
 
 
+def _new_wait(current: Tree, checkpoint: Tree) -> list[int]:
+    """The task IDs of a wait ``current`` may move to."""
+    if checkpoint["phase"] != DRAIN:
+        return admitted(current, checkpoint)
+    run = read_finish(current["state"]["checkpoint"])
+    answer, ids = read_drain(checkpoint)
+    if answer != run["answer"]:
+        raise _invalid()
+    return ids
+
+
+def waited_tasks(checkpoint: Tree) -> list[int]:
+    """The hook tasks a ``drain``, ``yield`` or ``afterTools`` checkpoint
+    waits for; none for any other phase."""
+    if checkpoint.get("phase") == DRAIN:
+        return read_drain(checkpoint)[1]
+    if checkpoint.get("phase") in HOOK_WAIT_PHASES:
+        return read_hook_wait(checkpoint)
+    return []
+
+
 def reconcile_run_end(tx: Any, rows: list[Tree]) -> list[Tree]:
-    """Wake each drained generation whose run-end tasks are all terminal,
-    and each one whose blocking compaction is (DE29f1)."""
+    """Wake each generation whose hook tasks (``drain``, ``yield``,
+    ``afterTools``) are all terminal, and each one whose blocking compaction is (DE29f1)."""
     from .tool_graph import overlay
 
     rows = overlay(rows, tx)
@@ -457,10 +394,10 @@ def reconcile_run_end(tx: Any, rows: list[Tree]) -> list[Tree]:
                 tx.set_task({**row, "state": woken})
                 rows = overlay(rows, tx)
             continue
-        if checkpoint.get("phase") != DRAIN:
+        if checkpoint.get("phase") not in WAIT_PHASES:
             continue
         try:
-            _, ids = read_drain(checkpoint)
+            ids = waited_tasks(checkpoint)
         except (ValueError, TypeError):
             continue
         children = [by_id.get(id) for id in ids]

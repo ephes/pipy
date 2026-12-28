@@ -33,7 +33,7 @@ from test_submission_admission import legacy_admission
 
 from pipy_harness import durable_product_api as api
 from pipy_harness.native.durable import inbox, product_hold
-from pipy_harness.native.durable.generation_run_end import run_end_task
+from pipy_harness.native.durable.hook_tasks import hook_task
 from pipy_harness.native.durable.inspection import inspect_task
 from pipy_harness.native.durable.registry import Extension, Hook, Registry
 from pipy_harness.native.durable.tasks import define_task
@@ -50,7 +50,7 @@ def after_run_agent(probe, task=None):
 
     async def asks(run, api_, context):
         probe.asked.append(run)
-        return {"tasks": [run_end_task(task, {"label": f"run {len(probe.asked)}"})]}
+        return {"tasks": [hook_task(task, {"label": f"run {len(probe.asked)}"})]}
 
     registry: Registry = Registry()
     registry.install(

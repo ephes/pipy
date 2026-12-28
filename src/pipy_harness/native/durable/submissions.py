@@ -9,13 +9,22 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any, Literal, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
 from .documents import Doc, DocFamily, define_doc, define_doc_family
 from .generation_transport import owned_call
-from .records import OMITTED, EntryRecord, SubmissionId, SubmissionRecord
+from .records import (
+    OMITTED,
+    EntryRecord,
+    SubmissionId,
+    SubmissionRecord,
+    safe_integer,
+)
 from .session_core import AsyncTx, CommitPublication, Session, SyncTx
 from .storage import EntryQuery, Storage, StorageWrite, TaskQuery
+
+if TYPE_CHECKING:
+    from .run_ends import RunCut
 
 Tree = dict[str, Any]
 T = TypeVar("T")
@@ -315,6 +324,7 @@ async def end_run(
     settlement: Tree | None = None,
     end: int | None = None,
     last: int | None = None,
+    cut: RunCut | None = None,
 ) -> None:
     """Pi endRun: settle every input; without an answer record runFailure.
 
@@ -333,7 +343,7 @@ async def end_run(
         for sid in list(run["inputs"]):
             tx.settle_submission(sid, {"status": "done", "answer": answer})
         run["active"] = False
-        run_ends.answered(tx, cid, run, answer, last)
+        run_ends.answered(tx, cid, run, answer, last, cut)
         return
     assert reason is not None
     live = await tx.doc(LIVE, conversation_id=cid)
@@ -409,6 +419,9 @@ class Failure:
     # A run held for its afterRun tasks (DE25c): it answered, so it ends
     # without a run failure, its inputs stay done and the queue stays.
     held: bool = False
+    # A run whose answer waited for its onYield tasks (B33): it ends with that
+    # answer, its inputs done, and the queue stays.
+    answer: int | None = None
 
 
 async def prepare_failure(
@@ -434,7 +447,13 @@ async def prepare_failure(
         if attempt.controls and "afterRun" in attempt.run:
             # DE25c2: a retry holding the run it was handed answered already.
             return Failure(cid, attempt.run, None, held=True)
-        return Failure(cid, attempt.run, None, attempt=attempt)
+        return Failure(
+            cid,
+            attempt.run,
+            None,
+            attempt=attempt,
+            answer=yield_answer(attempt.run) if attempt.controls else None,
+        )
     found = await tx.doc(RUN, conversation_id=cid, key=str(task_id), seed=None)
     if found["active"] is not True:
         return None
@@ -444,6 +463,8 @@ async def prepare_failure(
             raise ValueError("Incompatible held run")
         return Failure(cid, found, None, held=True)
     run = await active_run(tx, cid, task_id)
+    if "yield" in run:
+        return Failure(cid, run, None, answer=yield_answer(run))
     boundary = None
     if policy == "continue" and modes is not None:
         boundary = await prepare_boundary(tx, cid, queue_modes(modes))
@@ -452,6 +473,20 @@ async def prepare_failure(
     )
     tail = newest.items[0].id if newest.items else None
     return Failure(cid, run, policy, boundary, tail=tail)
+
+
+def yield_answer(run: Any) -> int | None:
+    """The answer a run waits with in ``yield`` (Pi ``LiveRun.yield``)."""
+    if "yield" not in run:
+        return None
+    return safe_integer(run["yield"]["answer"])
+
+
+def _run_cut(reason: str) -> RunCut:
+    """Pi ``RunCut`` of an answered run's ending."""
+    if reason == "aborted":
+        return "aborted"
+    return "restart_limit" if reason == "restart_limit" else "faulted"
 
 
 async def end_failed_run(
@@ -481,6 +516,9 @@ async def end_failed_run(
         held_ended(
             tx, cid, failure.run, "aborted" if reason == "aborted" else "faulted"
         )
+        return
+    if failure.answer is not None:
+        await _end_yielding(tx, failure, _run_cut(reason))
         return
     if failure.attempt is not None:
         await record_attempt(
@@ -513,6 +551,17 @@ async def end_failed_run(
     placed = await apply_boundary(tx, failure.boundary, "final")
     if placed.users:
         await start_successor(tx, cid, placed.users, placed.first, keep_failure=True)
+
+
+async def _end_yielding(tx: AsyncTx, failure: Failure, cut: RunCut) -> None:
+    """End a run in ``yield`` with its answer (Pi ``answerOf``)."""
+    run, answer, cid = failure.run, failure.answer, failure.conversation_id
+    assert answer is not None
+    del run["yield"]
+    if failure.attempt is not None:
+        await record_attempt(tx, cid, failure.attempt, answer=answer, cut=cut)
+        return
+    await end_run(tx, cid, run, answer=answer, end=answer, cut=cut)
 
 
 async def retry_link(tx: AsyncTx, cid: int, task_id: int) -> Tree | None:
@@ -578,6 +627,7 @@ async def record_attempt(
     settlement: Tree | None = None,
     end: bool = True,
     last: int | None = None,
+    cut: RunCut | None = None,
 ) -> None:
     """Record a retry generation's outcome as an attempt on its run (DE19c).
 
@@ -613,6 +663,7 @@ async def record_attempt(
             detail=detail,
             settlement=settlement,
             last=last,
+            cut=cut,
         )
 
 

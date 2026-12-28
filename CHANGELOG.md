@@ -93,6 +93,10 @@ what is ported and what is missing.
   checkpoint=...)` and runs again when it wakes. No thread waits meanwhile, and
   the sleep survives a restart. Its optional `cancel` cleans up when the call
   is aborted.
+- An `onYield` hook can let tasks decide whether a durable run's answer stands,
+  and an `afterTools` hook can start tasks after a round of tool calls that may
+  end the run: both return `{"tasks": [hook_task(task, input), ...]}`.
+  `hook_task` (in `hook_tasks`) replaces `run_end_task`.
 - `ConversationTranscript` shows one gap for one run of missing entries and
   keeps the `earlier` marker.
 

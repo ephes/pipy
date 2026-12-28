@@ -85,6 +85,7 @@ ADAPTED_HOOKS: Mapping[str, frozenset[str]] = MappingProxyType(
             {
                 "beforeProviderRequest",
                 "onYield",
+                "afterTools",
                 "afterRun",
                 "onRunEnd",
                 "prepareRequest",

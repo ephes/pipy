@@ -38,7 +38,7 @@ from tool_support import CountedWire, counts
 from pipy_harness import durable_product_api as api
 from pipy_harness.native.agent.messages import AgentAssistantMessage
 from pipy_harness.native.durable.agent import AgentChange
-from pipy_harness.native.durable.generation_run_end import run_end_task
+from pipy_harness.native.durable.hook_tasks import hook_task
 from pipy_harness.native.durable.registry import Extension, Hook
 from pipy_harness.native.durable.session_core import Session
 
@@ -180,7 +180,7 @@ def test_a_taken_continuation_asks_no_after_run_for_its_answer(backend, tmp_path
 
     async def asks(run, api_, context):
         probe.asked.append(run)
-        return {"tasks": [run_end_task(task, {"label": "run"})]}
+        return {"tasks": [hook_task(task, {"label": "run"})]}
 
     rig, _ = yield_rig(
         tmp_path,

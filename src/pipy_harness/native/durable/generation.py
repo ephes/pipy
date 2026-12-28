@@ -171,7 +171,18 @@ from .generation_transport import (
     execute_provider,
     owned_call,
 )
-from .generation_yield import answer_hooks, continue_run, take_continuation
+from .generation_yield import answer_hooks, settle_yield
+from .hook_tasks import (
+    AFTER_TOOLS,
+    ask_after_tools,
+    decide_yield,
+    read_after_tools,
+    round_checkpoint,
+    round_of,
+    round_row,
+    tasks_terminate,
+    wait_after_tools,
+)
 from .hooks import HookRunner, UnadaptedHook, phase_hooks
 from .legacy_import import legacy_summary
 from .provider_checkpoint import (
@@ -189,6 +200,7 @@ from .provider_settings import (
 from .recovery_catalog import HEADER, RecoveryCatalog
 from .restart_policy import cut_off_count
 from .round_settlement import (
+    RoundAgent,
     Settlement,
     apply_controls,
     prepare_settlement,
@@ -281,7 +293,9 @@ def _read(record: Tree, phase: str, role: str) -> CanonicalCheckpoint:
 
 
 def _current(current: Tree, frame: CanonicalCheckpoint) -> None:
-    if OwnedJson(current["state"]["checkpoint"]) != OwnedJson(frame.to_tree()):
+    # A round whose afterTools tasks ended is still the round they waited in.
+    saved = round_checkpoint(current["state"]["checkpoint"])
+    if OwnedJson(saved) != OwnedJson(frame.to_tree()):
         _fail()
 
 
@@ -1465,8 +1479,8 @@ class _Generation:
                 await end_held(self, tx, current, boundary=False, cut="aborted")
             if frame is not None:
                 await _convert_partial(tx, frame)
-            if phase in ("tools", "blocked"):
-                await _close_aborted_round(tx, current)
+            if phase in ("tools", "blocked", AFTER_TOOLS):
+                await _close_aborted_round(tx, round_row(current))
             from .submissions import end_failed_run
 
             await end_failed_run(tx._tx, ending, "aborted")
@@ -1479,11 +1493,9 @@ class _Generation:
     ) -> None:
         frame = _read(record, "settle", "provider_outcome")
         outcome = cast(ProviderTurnOutcome, frame.payload)
-        # DE25c2: the first onYield continue, asked before the commit; and
+        # DE25c2: the first onYield decision, asked before the commit; and
         # (DE22d2) whether an answer's agent selects afterRun (to finish).
-        continuation, after_run = await answer_hooks(
-            self, runtime, context, outcome, frame.settings
-        )
+        decision = await answer_hooks(self, runtime, context, outcome, frame.settings)
         if context.signal.cancelled:
             return
         mode = await _round_mode(self, runtime, outcome)
@@ -1499,14 +1511,17 @@ class _Generation:
                 and outcome.result.status is HarnessStatus.SUCCEEDED
             )
             ordinary_answer = succeeded and not assistant.tool_calls
-            # Pi takesContinuation, decided from the inbox before any write.
-            yielded = await take_continuation(
-                self, tx, current, continuation if ordinary_answer else None
+
+            def usage(id: int) -> None:
+                _record_usage(ledger, frame.identity["request"], id, assistant)
+
+            going = (
+                await settle_yield(self, tx, current, decision, draft, snapshot, usage)
+                if ordinary_answer
+                else None
             )
-            if yielded is not None:
-                entry = await tx.append_entry(draft)
-                _record_usage(ledger, frame.identity["request"], entry.id, assistant)
-                return await continue_run(self, tx, current, yielded, snapshot)
+            if going is not None:
+                return going
             identified = ordinary_answer and await self._run_of(tx, current)
             # A linked retry's run, read before the first table write (DE19c).
             retried = (
@@ -1516,7 +1531,9 @@ class _Generation:
             )
             # A failed response ends the run (Pi failModelError).
             ending = None if succeeded else await self._failure(tx, current)
-            held = await hold_run(tx, current, self, ordinary_answer and after_run)
+            held = await hold_run(
+                tx, current, self, ordinary_answer and decision.after_run
+            )
             entry = (
                 await tx._append_run_answer(
                     draft, self.queue_modes, boundary=self._consumes_inbox()
@@ -1535,7 +1552,7 @@ class _Generation:
                     answer=entry.id,
                     end=held is None,
                 )
-            _record_usage(ledger, frame.identity["request"], entry.id, assistant)
+            usage(entry.id)
             if held is not None:
                 held.apply(tx, entry.id, entry.id)
                 return held.finish(entry.id)
@@ -1560,19 +1577,54 @@ class _Generation:
     async def tools(
         self, record: Tree, runtime: TaskRuntime, context: TaskContext
     ) -> None:
-        from .tool_history import ORDER_DOC, PREPARE_DOC
-
         frame = _read(record, "tools", "provider_outcome")
         if runtime.cut_off_too_often(record):
             await _end_cut_off(self, record, runtime, frame)
             return
         # DE25b: the phase's agent, read before the settling commit (Pi).
         agent = await round_agent(self._source(runtime), runtime)
+        if agent.after_tools:
+            asked = await ask_after_tools(self, runtime, context)
+            if context.signal.cancelled:
+                return
+            if asked:
+                await wait_after_tools(runtime, record["state"]["checkpoint"], asked)
+                return
+        await self._close_round(record, runtime, frame, agent)
+
+    async def after_tools(
+        self, record: Tree, runtime: TaskRuntime, context: TaskContext
+    ) -> None:
+        """The ``afterTools`` tasks are terminal: end the round (B33)."""
+        _, ids = read_after_tools(record["state"]["checkpoint"])
+        frame = _read(round_row(record), "tools", "provider_outcome")
+        if runtime.cut_off_too_often(record):
+            await _end_cut_off(self, record, runtime, frame)
+            return
+        terminate = await tasks_terminate(self, runtime, context, ids)
+        agent = await round_agent(self._source(runtime), runtime)
+        agent = replace(agent, terminate=terminate)
+        await self._close_round(record, runtime, frame, agent)
+
+    async def yielded(
+        self, record: Tree, runtime: TaskRuntime, context: TaskContext
+    ) -> None:
+        await decide_yield(self, record, runtime, context)
+
+    async def _close_round(
+        self,
+        record: Tree,
+        runtime: TaskRuntime,
+        frame: CanonicalCheckpoint,
+        agent: RoundAgent,
+    ) -> None:
+        from .tool_history import ORDER_DOC, PREPARE_DOC
+
         initial = _seed(record["input"])
 
         async def closed(tx: TaskTx, current: Tree) -> Tree:
             _current(current, frame)
-            round_value, assistant, snapshot, results = await tx.tool_round()
+            round_value, assistant, snapshot, results = await round_of(tx, current)
             # DE25: a sequential round starts its next call first.
             started = await start_next(tx, frame)
             if started is not None:
@@ -2001,6 +2053,8 @@ def _generation_definition(driver: _Generation) -> Task[Any, Any, Any]:
         "tools": _safe(driver.tools),
         "finish": _safe(driver.finish),
         "drain": _safe(driver.drain),
+        "yield": _safe(driver.yielded),
+        "afterTools": _safe(driver.after_tools),
     }
     abort = _safe(driver.abort)
     task = define_task(

@@ -240,14 +240,22 @@ def _note(tx: AsyncTx, scheduler: TaskScheduler, cid: int, end: Tree) -> None:
 
 
 def answered(
-    tx: AsyncTx, cid: int, run: Mapping[str, Any], answer: int, last: int | None
+    tx: AsyncTx,
+    cid: int,
+    run: Mapping[str, Any],
+    answer: int,
+    last: int | None,
+    cut: RunCut | None = None,
 ) -> None:
     """The run ends in this commit with ``answer`` (Pi ``kind: "answered"``).
     ``last`` is its newest entry: the answer, or for a round whose calls all
     asked to terminate the newest result or its handoff's reset."""
     scheduler = _scheduler(tx)
     if scheduler is not None:
-        _note(tx, scheduler, cid, _answered(run, answer, last))
+        end = _answered(run, answer, last)
+        if cut is not None:
+            end["cut"] = cut
+        _note(tx, scheduler, cid, end)
 
 
 def _answered(run: Mapping[str, Any], answer: int, last: int | None) -> Tree:

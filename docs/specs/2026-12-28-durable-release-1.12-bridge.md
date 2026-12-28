@@ -73,7 +73,7 @@ features. **State** is `open`, `landed`, `present` (pipy already behaved so) or
 | B30 | Signals, sleeps on signals, wait policy `any`, `notify` (1.6) | landed; [how it works](../durable-task-runtime.md#signals-and-waits-for-any-task-pi-16). The built-in generation and compaction tasks record no `wake` |
 | B31 | Tools that park; nested calls without waiting (1.6) | landed for sleeps on signals and times; [how it works](../durable-tools.md#tools-that-sleep-pi-16). Open: parks that wait for tasks, and nested calls without waiting. pipy's tools own no tasks but their nested calls |
 | B32 | Gates: a `beforeTool` hook holds a call for an answer (1.6) | landed; [how it works](../durable-hooks.md#holding-a-call-for-an-answer-pi-16) |
-| B33 | Tasks started by `afterTools` and `onYield` hooks (1.6) | open |
+| B33 | Tasks started by `afterTools` and `onYield` hooks (1.6) | landed; [what differs](../durable-hooks.md#tasks-that-decide-aftertools-and-onyield) |
 | B34 | `onRunEnd` hook (1.11) | landed; [what differs](../durable-hooks.md#seeing-every-run-end-onrunend) |
 | B35 | Code mode: `api()`, short section and description, any spelling of a tool name, namespaces from extensions (1.6, 1.9) | landed; [how it works](../durable-tools.md#code-mode-api-pi-19). Left out: namespaces that an extension declares; pipy groups tools by name prefix. The changed guest ends scripts that are in flight during the upgrade, once |
 | B36 | A tool's `subject` in nested results and code mode rows (1.11) | landed; [what differs](../durable-tools.md#ended-nested-calls-aborts-and-the-per-call-signal-de25d) |

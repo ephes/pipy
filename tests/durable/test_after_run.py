@@ -32,7 +32,7 @@ from report_routes import (
 from test_agent_generation import Rig, entries
 from test_tool_boundaries import isolated, run_idle
 
-from pipy_harness.native.durable.generation_run_end import run_end_task
+from pipy_harness.native.durable.hook_tasks import hook_task
 from pipy_harness.native.durable.inbox import _busy
 from pipy_harness.native.durable.inspection import inspect_task
 from pipy_harness.native.durable.inspection_values import InspectionSupport
@@ -102,7 +102,7 @@ def install(rig: Rig, probe: Probe, after_run=None, name="after-run"):
 
     async def default(run, api, context):
         probe.asked.append(run)
-        return {"tasks": [run_end_task(task, {"label": f"run {len(probe.asked)}"})]}
+        return {"tasks": [hook_task(task, {"label": f"run {len(probe.asked)}"})]}
 
     rig.registry.install(
         Extension(
@@ -277,14 +277,14 @@ def test_broken_requests_and_hooks_are_reported_and_the_rest_created(backend, tm
     def asks(run, api, context):
         return {
             "tasks": [
-                run_end_task(rig.generation, {}),
-                run_end_task(missing, {"label": "x"}),
-                run_end_task(good, {"label": "kept"}),
+                hook_task(rig.generation, {}),
+                hook_task(missing, {"label": "x"}),
+                hook_task(good, {"label": "kept"}),
             ]
         }
 
     def asks_one_broken(run, api, context):
-        return {"tasks": [run_end_task(wrong, {"label": "w"})]}
+        return {"tasks": [hook_task(wrong, {"label": "w"})]}
 
     def asks_badly(run, api, context):
         return {"tasks": "not a list"}
@@ -446,7 +446,7 @@ def test_a_cut_in_finish_asks_the_hooks_again(backend, tmp_path):
 
     async def replays(run, api, context):
         seen.append(await api.memo("decision", "second"))
-        return {"tasks": [run_end_task(task, {"label": "replayed"})]}
+        return {"tasks": [hook_task(task, {"label": "replayed"})]}
 
     rig.registry.install(
         Extension(
@@ -612,7 +612,7 @@ def test_sigkill_in_after_run_asks_again_with_the_memo(tmp_path, monkeypatch):
         winner = await api.memo("decision", "second")
         with open(effects, "a") as out:
             out.write(f"parent {winner}\n")
-        return {"tasks": [run_end_task(task_holder[0], {"label": winner})]}
+        return {"tasks": [hook_task(task_holder[0], {"label": winner})]}
 
     task_holder.append(install(rig, probe, replays))
     session = Session(

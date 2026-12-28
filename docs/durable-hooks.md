@@ -44,7 +44,7 @@ or skipped silently, in a fresh run or in recovery.
 
 | Task | Adapted | Refused (not adapted yet) |
 | --- | --- | --- |
-| `pi.generation` | `beforeProviderRequest`, `onYield`, `afterRun`, `onRunEnd` ([run ends](#seeing-every-run-end-onrunend)); pipy's own `prepareRequest` and `providerHeaders` ([DE44ze](#provider-request-and-header-hooks-de44ze)) | `beforeRequest`, `afterResponse`, `afterTools` |
+| `pi.generation` | `beforeProviderRequest`, `onYield`, `afterTools`, `afterRun`, `onRunEnd` ([run ends](#seeing-every-run-end-onrunend)); pipy's own `prepareRequest` and `providerHeaders` ([DE44ze](#provider-request-and-header-hooks-de44ze)) | `beforeRequest`, `afterResponse`, `afterTools` |
 | `pi.tool` | `beforeTool`, `afterTool` | none |
 | `pi.compaction` | `beforeCompact` (DE29d, see [compaction](durable-compaction.md#hooks-retries-and-recovery-de29d)); pipy's own `providerHeaders` (DE44ze) | none |
 
@@ -252,8 +252,8 @@ selects an `afterRun` hook. `run` is a fresh dict per handler with
 `reason` (`"answer"`), `first`, `answer` and `last` (entry IDs; read the
 run's history with `api.entries({"minEntryId": run["first"],
 "maxEntryId": run["last"]}, limit)`). A handler returns `None` or
-`{"tasks": [run_end_task(task, input), ...]}`
-(`generation_run_end.run_end_task`, Pi `runEndTask`).
+`{"tasks": [hook_task(task, input), ...]}`
+(`hook_tasks.hook_task`, Pi `hookTask`).
 
 | Step | Behaviour |
 | --- | --- |
@@ -283,6 +283,46 @@ of terminate results ends holds the same way, with `reason`
 result as `last` (DE25b1, [round settlement](durable-tools.md#round-settlement-de25b1));
 a run the turn limit ends does not run `afterRun`. [Comparison](specs/2026-12-02-durable-de22-slices.md#de22d2-acceptance-and-pi-comparison)
 
+## Tasks that decide (`afterTools` and `onYield`)
+
+Like `afterRun`, these two hooks may start tasks (Pi 1.6). Their results
+decide how the run goes on, for example a review of an answer or a test run
+after a round of edits:
+
+```python
+async def after_tools(assistant, results, api, context):
+    return {"tasks": [hook_task(run_tests, {"round": assistant})]}
+
+async def on_yield(answer, api, context):
+    return {"tasks": [hook_task(review, None)]}
+```
+
+| | `afterTools(assistant, results, api, context)` | `onYield(answer, api, context)` |
+| --- | --- | --- |
+| Asked | When every call of a round has ended. `assistant` is the round's answer entry, `results` its result entries in call order. | For a final answer, before its commit. |
+| Which hooks | Every one; their tasks are collected in extension order. | The first that decides, also when all its requests are rejected. |
+| While the tasks run | The generation waits in `afterTools`; the round is not closed yet. | The answer is stored and the generation waits in `yield`. The run's inputs stay open. |
+| A task completes with | `{"terminate": True}` ends the run, as if every call had asked to terminate. `None` or `{}` decides nothing. Another result is reported as `extension_error` and decides nothing. | `{"continue": text}` continues the run with that text. The first valid one in creation order counts; anything else is ignored. |
+| Otherwise | The round ends as usual. | The answer ends the run; `afterRun` applies. |
+
+A task that fails or is aborted decides nothing. Requests are checked and
+created as for `afterRun`. A message or reset queued while `onYield` tasks run
+wins over their continuation, as it does over a hook's own `continue`.
+
+Replay: a crash before the tasks exist asks the hooks again; after that they
+are never asked again for the same round or answer. A run whose answer waits
+in `yield` has answered. If it is aborted, faults or reaches the restart limit
+there, its inputs are `done` with that answer, no failure is recorded and the
+queue stays; `onRunEnd` sees `cut`. In `afterTools` the run ends as it would
+in the `tools` phase.
+
+Differences from Pi: a decision has no `kind` key, and a continuation is
+text. Pi raised its generation version for the two phases; pipy keeps version
+2. An older pipy refuses a generation that waits in one of them; open the
+store with this version again to let it finish. Code:
+`src/pipy_harness/native/durable/hook_tasks.py`. Tests:
+`tests/durable/test_hook_tasks.py`.
+
 ## Seeing every run end (`onRunEnd`)
 
 `onRunEnd(end, api, context)` (Pi 1.11) observes each run's end, however it
@@ -307,7 +347,7 @@ Extension("status", hooks=(Hook("pi.generation", {"onRunEnd": on_run_end}),))
 | `first` | The run's first entry | The run's first entry, if it has one |
 | `answer` | The answer's entry | – |
 | `last` | The answer, or the terminating round's newest result (or its handoff's reset) | The conversation's newest entry when the run ended, without what the ending commit placed for a later run |
-| `cut` | Only when the `afterRun` tasks the run waited for did not finish: `aborted`, `faulted` or `restart_limit` | – |
+| `cut` | Only when the `afterRun` or `onYield` tasks the run waited for did not finish: `aborted`, `faulted` or `restart_limit` | – |
 
 - **When.** Once the commit that ends the run is stored and has left the
   Session line, before a run that commit started sends its request. A run
@@ -344,7 +384,8 @@ left without an end. Code: `src/pipy_harness/native/durable/run_ends.py`.
 `onYield(answer, api, context)` runs for a successful final answer (no tool
 calls) of a generation whose agent selects it, before the answer's commit
 and off the Session line. `answer` is the stored `AgentAssistantMessage`.
-A handler returns `None` or `{"continue": text}`; the first `continue` in
+A handler returns `None`, `{"continue": text}` or `{"tasks": [...]}`
+([below](#tasks-that-decide-aftertools-and-onyield)); the first decision in
 extension order wins and later handlers are not asked. Anything else (a
 non-text continuation, other keys, text beyond the user message bound) is
 reported with the hook's extension and the next handler runs.

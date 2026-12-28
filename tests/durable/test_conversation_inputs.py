@@ -869,7 +869,7 @@ def test_a_run_end_task_admits_a_follow_up_for_a_fix_run(tmp_path):
         AgentSource,
         DurableTool,
     )
-    from pipy_harness.native.durable.generation_run_end import run_end_task
+    from pipy_harness.native.durable.hook_tasks import hook_task
     from pipy_harness.native.durable.registry import Extension, Hook, Registry
 
     probe = Probe()
@@ -910,7 +910,7 @@ def test_a_run_end_task_admits_a_follow_up_for_a_fix_run(tmp_path):
     async def asks(run, _api, _context):
         probe.asked.append(run)
         if len(probe.asked) == 1:
-            return {"tasks": [run_end_task(tests_task, {"label": "run 1"})]}
+            return {"tasks": [hook_task(tests_task, {"label": "run 1"})]}
         return None
 
     registry_tools = tools(tmp_path)

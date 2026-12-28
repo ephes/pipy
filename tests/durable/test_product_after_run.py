@@ -26,7 +26,7 @@ from tool_support import CountedWire, counts
 from pipy_harness import durable_product_api as api
 from pipy_harness.native.durable.agent import AgentChange, configure
 from pipy_harness.native.durable.generation_agent import AgentSource, DurableTool
-from pipy_harness.native.durable.generation_run_end import run_end_task
+from pipy_harness.native.durable.hook_tasks import hook_task
 from pipy_harness.native.durable.registry import Extension, Hook, Registry
 from pipy_harness.native.tools.base import ToolDefinition
 from pipy_harness.sdk import UnsupportedDurableCapability
@@ -52,7 +52,7 @@ def agent_source(
         async def asks(run, api, context):
             probe.asked.append(run)
             label = f"run {len(probe.asked)}"
-            return {"tasks": [run_end_task(task, {"label": label})]}
+            return {"tasks": [hook_task(task, {"label": label})]}
 
         if hook is None:
             hook = asks

@@ -7,7 +7,8 @@ Mario Zechner; see UPSTREAM-LICENSE.txt.
 When every call of a round has a result, the generation settles the
 round, in this order (Pi ``finishToolRound``):
 
-- **terminate**: every result of the round asks to terminate (a result
+- **terminate**: every result of the round, or an ``afterTools`` task (B33,
+  ``hook_tasks``), asks to terminate (a result
   the harness wrote, such as an unoffered call's ``tool_unavailable``,
   never does). The run ends with the round's tool-calling answer, at the
   final boundary, without another request. When the agent selects
@@ -61,6 +62,9 @@ class RoundAgent:
 
     max_turns: int | None = None
     after_run: bool = False
+    after_tools: bool = False
+    # An ``afterTools`` task asked to end the run (B33).
+    terminate: bool = False
 
 
 async def round_agent(source: AgentSource | None, runtime: TaskRuntime) -> RoundAgent:
@@ -73,7 +77,9 @@ async def round_agent(source: AgentSource | None, runtime: TaskRuntime) -> Round
 
     agent, _ = await _resolve(source, runtime)
     return RoundAgent(
-        agent.max_turns, agent_selects(agent, GENERATION_NAME, "afterRun")
+        agent.max_turns,
+        agent_selects(agent, GENERATION_NAME, "afterRun"),
+        agent_selects(agent, GENERATION_NAME, "afterTools"),
     )
 
 
@@ -135,7 +141,7 @@ async def prepare_settlement(
     last = max([assistant, *(id for id, _ in results if id is not None)])
     following = (await tx.doc(PREPARE_DOC)).snapshot().thaw()
     turns = run_turns(snapshot, initial, turn_base(following))
-    if terminates(results):
+    if agent.terminate or terminates(results):
         settlement = Settlement("terminate", assistant, last, turns)
         settlement.held = await hold_run(tx, current, driver, agent.after_run)
         if settlement.held is not None:

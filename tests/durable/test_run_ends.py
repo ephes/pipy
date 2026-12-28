@@ -26,7 +26,7 @@ from tool_support import CountedWire
 from pipy_harness import durable_product_api as api
 from pipy_harness.native.durable.agent import AgentChange, configure
 from pipy_harness.native.durable.generation_agent import AgentSource
-from pipy_harness.native.durable.generation_run_end import run_end_task
+from pipy_harness.native.durable.hook_tasks import hook_task
 from pipy_harness.native.durable.registry import Extension, Hook, Registry
 from pipy_harness.sdk import DurableRunSelection
 
@@ -239,7 +239,7 @@ def test_a_held_run_ends_with_its_after_run_tasks_not_at_its_answer(tmp_path, ab
     ends = []
 
     async def asks(run, api_, context):
-        return {"tasks": [run_end_task(task, {"label": "run"})]}
+        return {"tasks": [hook_task(task, {"label": "run"})]}
 
     holding = Extension(
         "after-run",

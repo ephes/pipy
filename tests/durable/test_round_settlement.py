@@ -31,7 +31,7 @@ from test_tool_rounds import (
 )
 
 from pipy_harness.native.durable.agent import AgentChange
-from pipy_harness.native.durable.generation_run_end import run_end_task
+from pipy_harness.native.durable.hook_tasks import hook_task
 from pipy_harness.native.durable.registry import Extension, Hook
 from pipy_harness.native.durable.tool_execution import (
     ToolRegistration,
@@ -141,7 +141,7 @@ def install_after_run(rig, probe):
 
     async def hook(run, api, context):
         probe.asked.append(run)
-        return {"tasks": [run_end_task(task, {"label": "terminated"})]}
+        return {"tasks": [hook_task(task, {"label": "terminated"})]}
 
     rig.registry.install(
         Extension(
