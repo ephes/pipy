@@ -25,6 +25,9 @@ Decision 3's mask applies only to the cases in ``VALUE_CASES``: their file
 lines and read values compare as JavaScript values (numbers as binary64,
 ``-0`` as ``0``, escaped surrogate pairs joined, JavaScript key order).
 
+Native also flushes the store directory with ``fsync`` (Pi 1.8; the pinned
+1.5.0 has no such operation). The runner passes it through without recording it.
+
 Every other difference is declared in ``DECLARED`` with its reason and the
 SHA-256 of the exact value each side shows, and every declaration must
 match, so one disappears when its difference does:

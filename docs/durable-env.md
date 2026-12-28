@@ -173,8 +173,8 @@ of DE33d keys files by id and canonical path).
   URL Node refuses stays an ordinary path), an absolute path is
   normalized lexically, a relative one is joined to `cwd`. Symbolic links
   are not resolved; `canonical_path` resolves them (`realpath`).
-  `join_path` is Node's `path.join`. Stripping `@` and Unicode spaces is
-  the coding tools' business (DE33c), not the environment's.
+  `join_path` is Node's `path.join`. The environment takes a path as
+  written; trying its other spellings is the coding tools' business (DE33c).
 - **Text** reads as Node reads it: `read_text_file` replaces invalid
   UTF-8 and keeps a leading U+FEFF; the text line reader drops only a
   byte-order mark at the start of the file, keeps carriage returns and

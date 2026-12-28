@@ -29,6 +29,10 @@ What the projection maps, each a declared difference of an earlier slice:
 * Images the processor re-encoded (Photon in Pi, Pillow here) differ in
   their bytes (decision 2): for cases with a processor whose image is not
   the file's own, only the MIME type and the dimensions are compared.
+
+``SINCE_THE_PIN`` declares, with their exact observation, the cases where
+pipy follows a later Pi than the pinned 1.5.0 (docs/specs/
+2026-12-28-durable-release-1.12-bridge.md). They leave when the pin moves.
 """
 
 from __future__ import annotations
@@ -508,6 +512,36 @@ def pi_observation(name) -> dict[str, Any]:
     return found
 
 
+def _at_is_a_name_read(found) -> None:
+    """B02, Pi 1.11: a leading ``@`` is part of the name, so ``@a.txt`` is
+    not ``a.txt``."""
+    found["result"] = {
+        "thrown": "ENOENT: no such file or directory, open '/work/@a.txt'"
+    }
+
+
+def _at_is_a_name_written(found) -> None:
+    """B02, Pi 1.11: the write creates ``@a.txt`` and leaves ``a.txt``."""
+    files = found["files"]
+    files["/work/@a.txt"] = files["/work/a.txt"]
+    files["/work/a.txt"] = {"sha256": sha(b"old\n"), "bytes": 4}
+
+
+SINCE_THE_PIN = {
+    "read-at-path": _at_is_a_name_read,
+    "write-overwrite-at": _at_is_a_name_written,
+}
+
+
+def expected_observation(name) -> dict[str, Any]:
+    """The pinned Pi's observation, or what a later Pi changed about it."""
+    found = pi_observation(name)
+    if name in SINCE_THE_PIN:
+        SINCE_THE_PIN[name](found)
+        assert found != pi_observation(name)
+    return found
+
+
 def reencoded(case, observation):
     """Decision 2: an image the processor re-encoded keeps only its MIME
     type and dimensions."""
@@ -535,7 +569,7 @@ def test_each_case_observes_what_pis_tool_does(name):
     if case.get("images") and PILLOW is None:
         pytest.skip("Pillow (the images extra) is not installed")
     assert reencoded(case, native_observation(case)) == reencoded(
-        case, pi_observation(name)
+        case, expected_observation(name)
     )
 
 

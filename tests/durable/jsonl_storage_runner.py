@@ -132,6 +132,13 @@ class Instrumented:
             lambda: self.inner.flush_file(path, **kwargs),
         )
 
+    def flush_dir(self, path: str, **kwargs: Any) -> Any:
+        """Not recorded: the directory flush came with Pi 1.8, and the pinned
+        Pi 1.5.0's environment has none to record. ``test_durable_jsonl``
+        checks where it runs and what its failure does."""
+
+        return self.inner.flush_dir(path, **kwargs)
+
     def truncate_file(self, path: str, size: int, **kwargs: Any) -> Any:
         return self._plain(
             "truncate",

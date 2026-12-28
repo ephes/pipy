@@ -429,7 +429,8 @@ the product cases and the SIGKILL after the intent on SQLite).
 
 ## The pinned comparison (DE33g)
 
-Phase `coding-tools-v1` runs Pi durable 1.5.0's `createCodingTools` tools
+Two cases (a path with a leading `@`) follow Pi 1.12 instead of the pin; the
+test declares their exact observations. Phase `coding-tools-v1` runs Pi durable 1.5.0's `createCodingTools` tools
 and `createPowerShellTool` and pipy's over the same 70 cases
 (`scripts/durable_reference/coding_tools_cases.py`): text reads (offsets,
 fractions, negative and huge offsets, truncation by lines and bytes, BOM,

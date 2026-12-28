@@ -119,7 +119,9 @@ puts every listed sidecar's name on disk, and by a commit that appends to a
 sidecar whose name is not known to be there (a new one, or one a reclamation
 replaced), after the sidecars and before the marker. So a marker never survives
 a power failure that lost the name of a sidecar it confirms, which made the
-next open refuse the store. A flush that fails poisons the storage. The names
+next open refuse the store. A flush that fails poisons the storage. The pinned
+Pi 1.5.0 has no such operation, so the comparison leaves it out of the recorded
+order. The names
 of the store directory, of missing parents and of `main.jsonl` are flushed when
 a store is created, with or without `fsync`.
 
