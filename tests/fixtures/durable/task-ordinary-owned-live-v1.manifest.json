@@ -3,10 +3,10 @@
   "phase": "task-ordinary-owned-live-v1",
   "reference_commit": "145f6b3a1f9239e82e587ad60a17290227ae1b55",
   "parents": {
-    "orphan_missing_migration": "1da48ed5432b72443c3e014abaee69c2713580ce5832b271d4fa22ea229be266"
+    "orphan_missing_migration": "4ebf78fece890e45c017f89f4181f97d8a21efef0ea62a20a988eaa883b050ea"
   },
   "closure": {
-    "CHANGELOG.md": "a16b9007cc424de1f3fe0fbe1920fb9027cb316374c816d7884d439e60195cda",
+    "CHANGELOG.md": "7686b682688879210e2395f5a5aae9fbc605a585678850c3604ccb7317326884",
     "docs/architecture.md": "d60e045d0c1f7e30b6fcd42f8a765e07f8239bcfd33411b3db5b4eb3720f241d",
     "docs/backlog.md": "48d5366f4ab8cb92fb107b5993600ff126cf61d2c8586b5ad772878a0271a6fb",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",

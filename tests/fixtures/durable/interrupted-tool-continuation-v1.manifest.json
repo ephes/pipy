@@ -3,10 +3,10 @@
   "phase": "interrupted-tool-continuation-v1",
   "reference_commit": "145f6b3a1f9239e82e587ad60a17290227ae1b55",
   "parents": {
-    "retained_reporting": "936175a7b9daa0003f061fecebc9b0ba0e16fbc1db58f139dfa9d9b11b223841"
+    "retained_reporting": "00222ad61dfd57058a2cf70f61171a46eb06f03fc7c03c0814873422fd35379e"
   },
   "closure": {
-    "CHANGELOG.md": "a16b9007cc424de1f3fe0fbe1920fb9027cb316374c816d7884d439e60195cda",
+    "CHANGELOG.md": "7686b682688879210e2395f5a5aae9fbc605a585678850c3604ccb7317326884",
     "docs/architecture.md": "d60e045d0c1f7e30b6fcd42f8a765e07f8239bcfd33411b3db5b4eb3720f241d",
     "docs/backlog.md": "48d5366f4ab8cb92fb107b5993600ff126cf61d2c8586b5ad772878a0271a6fb",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",

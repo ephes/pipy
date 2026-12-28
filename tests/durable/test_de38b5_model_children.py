@@ -47,6 +47,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from codemode_driver import JumpClock
 from test_durable_codemode_models import (
     MARK,
     assert_unmarked,
@@ -69,6 +70,7 @@ from test_durable_codemode_tool import (
 from test_durable_tool_search import DONE, Host, call
 from test_tool_boundaries import isolated
 
+from pipy_harness.native.codemode import host as codemode_host
 from pipy_harness.native.codemode.deterministic import HostCall
 from pipy_harness.native.codemode.host_globals import CodemodeGlobal
 from pipy_harness.native.durable import codemode_journal, tool_nested
@@ -800,12 +802,13 @@ ENDS = ("end", "timeout", "abort", "divergence")
 class Ending:
     """Ends a script one of :data:`ENDS` ways from inside ``hold()``, a
     declared global: ``end`` returns so the script finishes, ``timeout``
-    waits for the script's deadline, ``abort`` marks the codemode call
+    lets the script's deadline pass, ``abort`` marks the codemode call
     aborted, ``divergence`` makes the attempt diverge."""
 
     def __init__(self, session: Session, how: str, ready: Callable[[], bool]) -> None:
         self.session, self.how, self.ready = session, how, ready
         self.attempts: list[CodemodeCall] = []
+        self.clock = JumpClock()
         self.global_ = CodemodeGlobal("hold", self.hold)
 
     def hold(self, _args: Any, call_: Any) -> Any:
@@ -815,6 +818,8 @@ class Ending:
             time.sleep(0.01)
         if self.how == "end":
             return None
+        if self.how == "timeout":
+            self.clock.advance(60)
         if self.how == "abort":
             (caller,) = [
                 r for r in tool_rows(self.session) if r["input"].get("kind") != "nested"
@@ -837,10 +842,11 @@ class Ending:
             return await real(attempt, *args, **kwargs)
 
         monkeypatch.setattr(CodemodeCall, "execute", execute)
+        monkeypatch.setattr(codemode_host, "time", self.clock)
 
     def code(self, body: str) -> str:
         if self.how == "timeout":
-            return '// @options: {"timeout_ms": 3000}\n' + body
+            return '// @options: {"timeout_ms": 60000}\n' + body
         return body
 
 

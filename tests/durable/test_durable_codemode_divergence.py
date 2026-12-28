@@ -42,6 +42,7 @@ from typing import Any
 import pytest
 import test_durable_codemode_closing as closing
 import test_durable_codemode_replay as replay
+from codemode_driver import JumpClock
 from test_durable_codemode_closing import (
     Hooks,
     closing_host,
@@ -82,6 +83,7 @@ from test_durable_codemode_tool import (
 )
 from test_tool_boundaries import isolated
 
+from pipy_harness.native.codemode import host as codemode_host
 from pipy_harness.native.durable import codemode_journal, tool_execution
 from pipy_harness.native.durable.codemode_docs import stored_result
 from pipy_harness.native.durable.codemode_journal import describe
@@ -513,7 +515,7 @@ def test_a_call_still_running_when_the_script_ends_is_aborted_in_its_outcome(
 @needs_runtime
 @pytest.mark.parametrize("ending", ["returns", "times out"])
 def test_a_call_made_before_the_end_but_not_launched_is_never_launched(
-    session, tmp_path, hooks, ending
+    session, tmp_path, hooks, monkeypatch, ending
 ):
     """Pi "admits no call once the script has ended, even one it made
     before ending": a call whose count was never committed (the script
@@ -524,14 +526,19 @@ def test_a_call_made_before_the_end_but_not_launched_is_never_launched(
         code = 'h = tools.echo.submit({"v": 1})\ntext("done")\n'
     else:
         code = (
-            '// @options: {"timeout_ms": 4000}\n'
+            '// @options: {"timeout_ms": 60000}\n'
             'h = tools.echo.submit({"v": 1})\nsearch_tools("echo")\n'
         )
+
+        # The deadline passes once the count is about to be committed.
+        clock = JumpClock()
+        monkeypatch.setattr(codemode_host, "time", clock)
 
         def commit(real: Callable[..., Any], change: Any) -> Any:
             if kind(change) == "journal":
                 run = hooks.attempt._run
                 assert run is not None
+                clock.advance(60)
                 assert run.outcome.exception(timeout=WAIT) is None
                 held.append(run.outcome.result().error)
             return real(change)

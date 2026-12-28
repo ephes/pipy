@@ -137,6 +137,8 @@ what is ported and what is missing.
   of its worker, which can take seconds there. Limits that only end a hang are
   60 s now, and a test of a deadline or an abort lets it pass once the script
   has got that far.
+- The same holds for three durable tests of what a script's deadline does to its
+  calls: they let the deadline pass by hand.
 - The stopped-command shell test without `os.waitid` no longer fails on a busy
   machine. Its writing process can wait more than 100 ms for the CPU, which the
   shell rightly takes for silence, so the test uses a longer grace period.

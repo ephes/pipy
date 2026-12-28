@@ -32,6 +32,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from codemode_driver import JumpClock
 from test_durable_codemode_replay import (
     SUBMITTED,
     Attempts,
@@ -57,6 +58,7 @@ from test_durable_tool_search import DONE, Host, call, entries
 from test_tool_boundaries import isolated
 
 from pipy_harness.native.codemode import deterministic
+from pipy_harness.native.codemode import host as codemode_host
 from pipy_harness.native.durable import (
     codemode_journal,
     codemode_tool,
@@ -483,13 +485,18 @@ def test_the_guests_finish_stops_a_launch_before_it_admits(
     if ending == "returns":
         code += 'text("done")\n'
     else:
-        code = '// @options: {"timeout_ms": 4000}\n' + code + "while True:\n    pass\n"
+        code = '// @options: {"timeout_ms": 60000}\n' + code + "while True:\n    pass\n"
     entered, finished, launched = (threading.Event() for _ in range(3))
     stop_at_finish: list[bool] = []
+    # The deadline passes once the launch is paused.
+    clock = JumpClock()
+    monkeypatch.setattr(codemode_host, "time", clock)
 
     def seam(at: str, _call_id: str) -> None:
         if at == "lock":
             entered.set()
+            if ending == "times out":
+                clock.advance(60)
             assert finished.wait(WAIT), "the run never finished"
 
     def after_finish() -> None:
