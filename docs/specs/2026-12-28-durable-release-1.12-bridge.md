@@ -78,7 +78,7 @@ features. **State** is `open`, `landed`, `present` (pipy already behaved so) or
 | B35 | Code mode: `api()`, short section and description, any spelling of a tool name, namespaces from extensions (1.6, 1.9) | landed; [how it works](../durable-tools.md#code-mode-api-pi-19). Left out: namespaces that an extension declares; pipy groups tools by name prefix. The changed guest ends scripts that are in flight during the upgrade, once |
 | B36 | A tool's `subject` in nested results and code mode rows (1.11) | landed; [what differs](../durable-tools.md#ended-nested-calls-aborts-and-the-per-call-signal-de25d) |
 | B37 | Code mode parks (1.11) and pending namespaces (1.10) | open, after B31. pipy's MCP tools never arrive mid-session today |
-| B38 | Images fitted before they are stored (1.6) | open, optional |
+| B38 | Images fitted before they are stored (1.6) | landed for tool results; [what differs](../durable-tools.md#images-fitted-before-they-are-stored) |
 
 ### Left out
 

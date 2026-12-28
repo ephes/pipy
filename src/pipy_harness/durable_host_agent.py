@@ -493,6 +493,28 @@ def _bind_hooks(
     chosen: Mapping[str, ToolRegistration],
     builtin: bool,
 ) -> bool:
+    """The ordinary hooks (:func:`_bind_ordinary_hooks`), then the hook that
+    fits the images of tool results. It is last, so it sees what the others
+    leave (B38). The built-in ``read`` fits its images itself."""
+    from pipy_harness.native.durable.fit_images import fit_images_extension
+
+    installed = _bind_ordinary_hooks(
+        host, ordinary, registry, inputs, installed, chosen, builtin
+    )
+    if installed:
+        registry.install(fit_images_extension(inputs[1].get_image_auto_resize))
+    return installed
+
+
+def _bind_ordinary_hooks(
+    host: HostAgent,
+    ordinary: bool,
+    registry: Registry[DurableTool],
+    inputs: tuple[Path, SettingsManager, Callable[[str], None], Mapping[str, object]],
+    installed: bool,
+    chosen: Mapping[str, ToolRegistration],
+    builtin: bool,
+) -> bool:
     """The ordinary routes' hooks and commands (DE44v; the explicit hosts,
     not ``ordinary``, bind none): the extensions' tool hooks become the
     ``pipy.hooks`` registry extension when any tool may be called
@@ -526,10 +548,12 @@ def _bind_hooks(
 def _refuse_reserved(activated: set[object], mcp_extension: str) -> None:
     """The ordinary routes' own groups: an extension of their names is
     refused, not replaced."""
+    from pipy_harness.native.durable.fit_images import FIT_IMAGES_EXTENSION
     from pipy_harness.native.durable.tool_search import TOOL_SEARCH_EXTENSION
     from pipy_harness.ordinary_hooks import HOOKS_EXTENSION
 
     reserved_names = (
+        FIT_IMAGES_EXTENSION,
         BUILTIN_EXTENSION,
         mcp_extension,
         TOOL_SEARCH_EXTENSION,

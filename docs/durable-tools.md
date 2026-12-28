@@ -2152,6 +2152,29 @@ the image transport (DE38b3); tests inject a recording fake. Tests:
 `tests/test_native_system_one_classifier.py`. See the
 [work order](specs/2026-12-09-durable-de38-slices.md#de38b2-decisions-2026-12-11).
 
+## Images fitted before they are stored
+
+Bridge row B38, Pi 1.6 `createFitImagesExtension`. An image that is too large
+or damaged makes a provider refuse the request, and since it stays in the
+conversation, every later request too. A product session therefore changes a
+tool result before its commit: the `pipy.fit-images` group has one `afterTool`
+hook that prepares the images of every result the model gets (MCP servers,
+extension tools, a script's `image()`), with the Pillow steps of the ordinary
+session (`native/image_process.py`): converted, turned upright, and resized to
+2000 x 2000 pixels and 4.5 MB. An image that cannot be prepared is replaced by
+a note. The hook is installed last, so other hooks see the image as the tool
+returned it, and the stored transcript never changes afterwards. The built-in
+`read` fits its images itself; the result of a nested call goes to its script
+unchanged.
+
+Differences from Pi: the limits are Pi's defaults, because pipy's models
+declare none; the notes are text behind the image, not a diagnostic;
+`images.autoResize: false` turns only the resizing off; and without Pillow
+(the `images` extra) images are stored as they come. An embedding host with its
+own registry installs `fit_images_extension()`
+(`native/durable/fit_images.py`) itself. Tests:
+`tests/durable/test_fit_images.py`.
+
 ## Image transport (DE38b3)
 
 The host's model operations port generates images through OpenRouter's

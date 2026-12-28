@@ -41,6 +41,7 @@ from test_host_agent import (
 
 from pipy_harness import durable_cli
 from pipy_harness.durable_host_agent import open_host_agent
+from pipy_harness.native.durable.fit_images import FIT_IMAGES_EXTENSION
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import _decode, open_sqlite_storage
@@ -84,7 +85,10 @@ def host_agent(root: Path, monkeypatch):
 def installed(host) -> list[tuple[str, list[str]]]:
     assert host.agent is not None
     snapshot = host.agent.registry.snapshot()
-    return [(e.name, [t.name for t in e.tools]) for e in snapshot.installed()]
+    *tools, last = snapshot.installed()
+    # The hooks that fit images come last (B38).
+    assert last.name == FIT_IMAGES_EXTENSION and not last.tools
+    return [(e.name, [t.name for t in e.tools]) for e in tools]
 
 
 # -- the host's registry -------------------------------------------------------------
