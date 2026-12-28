@@ -23,8 +23,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "tests/fixtures/durable"
 DRIVER = ROOT / "scripts/durable_pi_reference.mts"
-PIN = "f9a26365568127461c47a07a37dcb42c140a3ac5"
-TREE = "b7734e15f2c1a10846284f77034a2214746a4da6"
+PIN = "145f6b3a1f9239e82e587ad60a17290227ae1b55"
+TREE = "c7f3243975e004348e8e9e9fb9fa6f6084110c14"
 RESOLVER = "packages/coding-agent/src/experimental/source-resolver.ts"
 SAFE_INTEGER = 2**53 - 1
 # npm 11.20 copies these four already-extraneous pinned lock records into
@@ -192,7 +192,7 @@ def manifest(fixtures: Path = FIXTURES, driver: Path = DRIVER) -> dict[str, Any]
         PIN,
         TREE,
         "@earendil-works/pi-durable",
-        "1.5.0",
+        "1.12.0",
     ):
         raise EvidenceError("Reference identity drift")
     sources = ref["source_sha256"]
@@ -537,7 +537,10 @@ def install_reference(
     dump(output / "source-sha256.json", originals)
     verify_sources(snapshot, config["reference"]["source_sha256"])
     package = load(snapshot / "packages/durable/package.json")
-    if (package["name"], package["version"]) != ("@earendil-works/pi-durable", "1.5.0"):
+    if (package["name"], package["version"]) != (
+        "@earendil-works/pi-durable",
+        "1.12.0",
+    ):
         raise EvidenceError("Pinned package metadata drift")
     execute(
         ["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"],

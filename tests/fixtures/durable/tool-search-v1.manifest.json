@@ -14,7 +14,7 @@
     "packages/durable/test/tool-search.test.ts": "228174069bea809e7a008c4d6f8bd245447f9f669909fd1bad79e41a1d8f42f4"
   },
   "closure": {
-    "scripts/durable_pi_comparison.py": "dff7851979a327a2d8d853984923e092875a462ebbf81a65ab6940ae81fc39b7",
+    "scripts/durable_pi_comparison.py": "c8a40b2e05425b803a6c06fe853bc169fd9e70f937d68a768a0463a68dc590fc",
     "scripts/durable_reference/cases/tool-search.mts": "41bbf04947e8e103b7f0b79dc8f3de22739d091bd36690002577a3bbf35d3a7e",
     "scripts/durable_reference/search_capture.mts": "135463826bf4ba4ffcca5a55aebd4f6e176f2ce86d573d0a8dd61090d06706e6",
     "scripts/durable_reference/search_cases.py": "0a7566f776f44f4583d30d640d6cb19a436389f227c77b46044e68d983d220a1",
@@ -29,6 +29,6 @@
     "tests/durable/test_tool_search_phase.py": "649163020c0d961a13ab78dbeefe267eac31a089ea9140468964d339ba500c54",
     "tests/fixtures/durable/tool-search-rank-v1.expected.json": "f6a0384cbd57ba697ba150e3e166729a691bcc09367ed9baacd460f2c3820657",
     "tests/fixtures/durable/tool-search-v1.expected.json": "c01a46d568bf82cfb4b57ea0d4bab24dabaa3d8dc169faf7ca9bf83ec5765bf3",
-    "scripts/durable_pi_current.py": "d4b773e99ed11bb1ffa7b15b3efe4b80886d38ddc4436160e99c949ef183a472"
+    "scripts/durable_pi_current.py": "8dc7fd20464eac3d90ab6e8be5ece3e0b6ffb2f01c312f9ac4e74d926fd9944c"
   }
 }

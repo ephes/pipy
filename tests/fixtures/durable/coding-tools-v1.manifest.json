@@ -26,7 +26,7 @@
   },
   "closure": {
     "scripts/durable_coding_tools_comparison.py": "492748c766bf6b1f06e1214a742317e28ed61cb8eb20d12b3a4424afb4eac778",
-    "scripts/durable_pi_comparison.py": "dff7851979a327a2d8d853984923e092875a462ebbf81a65ab6940ae81fc39b7",
+    "scripts/durable_pi_comparison.py": "c8a40b2e05425b803a6c06fe853bc169fd9e70f937d68a768a0463a68dc590fc",
     "scripts/durable_reference/coding_tools_capture.mts": "b552358e0883acc77ae7d5b72018443014446bd8c0f8170099921b1f4710d08a",
     "scripts/durable_reference/coding_tools_cases.py": "5a5ba938603609c170c6c477af649c3df66af7dba67478bd2aa15a840f093b60",
     "scripts/durable_reference_acceptance.py": "f616f596730c685c8c509df93f4e213df7ea8a446de70c9dbe583ab8a9d929a5",
@@ -53,6 +53,6 @@
     "tests/durable/test_coding_tools_comparison.py": "e0f5fe5c9f9ba0d97ea1c071e084b3a587fa1e7536cf1f62f47bf3682139f56e",
     "tests/durable/test_coding_tools_phase.py": "70b297aa68cf921a50eab24607e7ed29d7a17e49635ed7cabc7c7d7c13af692a",
     "tests/fixtures/durable/coding-tools-v1.expected.json": "f45327174dc3b7f17f477b74b2f85615811802549900d82a1b46b1bd30f80fb6",
-    "scripts/durable_pi_current.py": "d4b773e99ed11bb1ffa7b15b3efe4b80886d38ddc4436160e99c949ef183a472"
+    "scripts/durable_pi_current.py": "8dc7fd20464eac3d90ab6e8be5ece3e0b6ffb2f01c312f9ac4e74d926fd9944c"
   }
 }

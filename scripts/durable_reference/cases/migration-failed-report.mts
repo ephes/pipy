@@ -1,4 +1,4 @@
-// Run from the Pi 1.5.0 snapshot root. Pi-derived MIT (c) 2025 Mario Zechner.
+// Run from the Pi 1.12.0 snapshot root. Pi-derived MIT (c) 2025 Mario Zechner.
 // See tests/fixtures/durable/UPSTREAM-LICENSE.txt.
 // The `migration_failed` host report (scheduler.ts `#resolve`) on Node SQLite:
 // its shape (task, extension, the error), its place among the commits a

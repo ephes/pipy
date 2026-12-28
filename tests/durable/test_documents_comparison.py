@@ -23,8 +23,8 @@ spec = importlib.util.spec_from_file_location("documents_comparator_tests", SCRI
 assert spec and spec.loader
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
-RAW_BYTES = 2_428_093
-RAW_SHA = "8e3082d83bcea61ee0ac93689a6402ebc6546d1c067114b85c4a29b81fc7b3ef"
+RAW_BYTES = 2_428_833
+RAW_SHA = "7a989bf9872324471428b38977b1dd28c77a541ef7183a6c84c5dc6798e9966e"
 
 
 def captured():
@@ -305,7 +305,7 @@ def _synthetic_sqlite_predecessor(folder, parent, modules, *, misplaced=False):
         "mutants": controls,
         "scripted_scenarios_per_backend": 34,
         "scripted_operations_per_backend": 258,
-        "exported_cases_per_reference_backend": 21,
+        "exported_cases_per_reference_backend": 20,
         "reference_backends": list(m.d.REFERENCE),
         "native_backends": list(m.d.NATIVE),
         "product_integration": False,

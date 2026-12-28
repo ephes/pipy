@@ -1,4 +1,4 @@
-// Run from the Pi 1.5.0 snapshot root. Pi-derived MIT (c) 2025 Mario Zechner.
+// Run from the Pi 1.12.0 snapshot root. Pi-derived MIT (c) 2025 Mario Zechner.
 // See tests/fixtures/durable/UPSTREAM-LICENSE.txt.
 // harness-sleep wake activity over parked owners, a sleeper's abort and a task
 // without a definition, each across Node SQLite close and reopen.

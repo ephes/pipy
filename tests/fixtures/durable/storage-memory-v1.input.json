@@ -19,7 +19,6 @@
     "stores passive write submissions without input-only lifecycle states",
     "keeps one global record ID namespace and rejects exhausted ID minting",
     "rejects every operation after close",
-    "keeps indexed string identities lossless",
     "indexes logical addresses and exact-scope scans independently",
     "keeps document lifecycle failures atomic and gives create-plus-retire an empty lifetime",
     "rolls back record tables and secondary indexes when a document command fails"

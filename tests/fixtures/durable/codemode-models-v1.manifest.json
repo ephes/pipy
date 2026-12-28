@@ -17,7 +17,7 @@
   },
   "closure": {
     "scripts/durable_codemode_models_comparison.py": "735729869228679c9573a046fc1a8c9227699927c8bc7d2f01a6c8a282f250b2",
-    "scripts/durable_pi_comparison.py": "dff7851979a327a2d8d853984923e092875a462ebbf81a65ab6940ae81fc39b7",
+    "scripts/durable_pi_comparison.py": "c8a40b2e05425b803a6c06fe853bc169fd9e70f937d68a768a0463a68dc590fc",
     "scripts/durable_reference/cases/codemode-models.mts": "a3f43006ce6f750db3c5652f5dc1e30f4740de00c8731283810958704b4c93ee",
     "scripts/durable_reference_acceptance.py": "f616f596730c685c8c509df93f4e213df7ea8a446de70c9dbe583ab8a9d929a5",
     "scripts/durable_reference_contract.py": "d67d997afa327e70f60276ac16540537440f8ad4aa5ca0d5beb03726394e5bdd",
@@ -35,7 +35,7 @@
     "tests/durable/test_codemode_models_comparison.py": "a5c1ee4d8b7a5ab73a3538c0cb3c6c5364fdcadc877cd2bbe8ebc687360108f2",
     "tests/durable/test_codemode_models_phase.py": "3f0a19bd7cc1d6704f2f81cc3103747c8225e2d0b1aa89da0a2e26c3008e2ddb",
     "tests/fixtures/durable/codemode-models-v1.expected.json": "32ceb5bb47b4cc22167ea6f8260ab7eada33ec6f79bc52c50fe5029cc0eda3f9",
-    "scripts/durable_pi_current.py": "d4b773e99ed11bb1ffa7b15b3efe4b80886d38ddc4436160e99c949ef183a472"
+    "scripts/durable_pi_current.py": "8dc7fd20464eac3d90ab6e8be5ece3e0b6ffb2f01c312f9ac4e74d926fd9944c"
   },
   "declared_differences": [
     {

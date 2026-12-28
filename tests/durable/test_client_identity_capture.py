@@ -459,6 +459,8 @@ def test_reconstructed_model_receives_pi_fixture_options(tmp_path, monkeypatch, 
     )
     (row,) = (row for row in json.loads(fixture.read_text()) if row["case"] == case)
     options = row["options"]
+    # Pi's own token for pi.dev, which pipy never calls (1.12 bridge, "Left out").
+    assert set(options["identity"]) == {"attribution", "client"}
     attribution = options["identity"]["attribution"]
     expected = ClientIdentity(
         attribution=None if attribution is None else ClientAttribution(**attribution)

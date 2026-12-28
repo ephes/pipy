@@ -117,11 +117,11 @@ what is ported and what is missing.
   `hook_task` (in `hook_tasks`) replaces `run_end_task`.
 - `ConversationTranscript` shows one gap for one run of missing entries and
   keeps the `earlier` marker.
-- The comparison with Pi moves to 1.12.0 phase by phase. A second verified
-  reference (`scripts/durable_pi_current.py`) runs tool search, code mode
-  output and models, the coding tools, the environment and JSONL storage
-  against the real 1.12.0; the other phases still run 1.5.0. The durable
-  `powershell` tool switches PowerShell's telemetry off, as Pi 1.12 does.
+- The comparison with Pi runs against the real 1.12.0 in every phase
+  (`docs/durable-reference.md` names the older parts that stay). The durable `powershell` tool
+  switches PowerShell's telemetry off, as Pi 1.12 does.
+- The cost of output tokens is computed in the order Pi 1.12 uses, which
+  changes at most its last digits.
 
 ### Tests
 

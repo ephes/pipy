@@ -516,7 +516,7 @@ def turn_cost_parts(
     long_write = min(cache_write_1h_tokens, cache_write_tokens)
     short_write = cache_write_tokens - long_write
     input_cost = (rates.input_per_million / 1_000_000.0) * uncached_input_tokens
-    output_cost = (rates.output_per_million / 1_000_000.0) * output_tokens
+    output_cost = rates.output_per_million * output_tokens / 1_000_000.0
     cache_read_cost = (rates.cache_read_per_million / 1_000_000.0) * cache_read_tokens
     cache_write_cost = (
         rates.cache_write_per_million * short_write

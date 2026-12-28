@@ -1,7 +1,7 @@
 """Pinned telemetry comparison, phase ``telemetry-v1`` (DE39f): 0 equal,
 1 mismatch, 2 invalid.
 
-Over a verified Pi 1.5.0 reference (``durable_pi_comparison.py reference``),
+Over a verified Pi 1.12.0 reference (``durable_pi_comparison.py reference``),
 in the pinned Node, this runs Pi durable's own ``harness-telemetry``,
 ``harness-telemetry-options`` and ``harness-reports`` test files with
 Vitest and the recording setup file

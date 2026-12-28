@@ -51,6 +51,7 @@ from pipy_harness.native.durable.generation import (
     define_generation,
     message_entry,
 )
+from pipy_harness.native.durable.generation_tasks import TOOL_VERSION  # noqa:E402
 from pipy_harness.native.durable.memory import MemoryStorage  # noqa:E402
 from pipy_harness.native.durable.scheduler import TaskScheduler  # noqa:E402
 from pipy_harness.native.durable.session_core import (
@@ -72,6 +73,9 @@ from pipy_harness.native.tools.base import ToolDefinition
 importlib.import_module("pipy_harness.native.providers.openai_completions")
 
 PHASE = "generation-b-v1"
+# pipy numbers the versions of its pi.tool task itself: its current one stands
+# for the one Pi 1.12.0 admits.
+PI_TOOL_VERSION = 5
 MANIFEST = o.FIXTURES / "generation-v1.manifest.json"
 DRIVER = ROOT / "scripts/durable_reference/cases/generation.mts"
 DESTINATION = "generation.mts"
@@ -435,7 +439,9 @@ async def native_case(case, backend, folder):
                 "children": [
                     {
                         "kind": row["kind"],
-                        "version": row["version"],
+                        "version": PI_TOOL_VERSION
+                        if row["version"] == TOOL_VERSION
+                        else row["version"],
                         "owner": row.get("owner") == task_id,
                         "conversation": row["conversationId"] == conversation,
                         "assistant": row["input"]["assistant"] == answer["id"],

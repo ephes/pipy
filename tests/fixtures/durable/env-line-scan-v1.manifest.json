@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
-  "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
+  "reference_commit": "145f6b3a1f9239e82e587ad60a17290227ae1b55",
   "sources": {
-    "package.json": "68ae3efd35d534ee791d0c3c9a0ca59984806bd7754dce9823decc8ab053f2f7",
+    "package.json": "55fea2a59a1ace8092fabb0f7d09d30bad58a54129155b8fab623fcec9141d69",
     "packages/coding-agent/src/experimental/source-resolver.ts": "c584d52fb68860c0c6ae5dfbbcb6052fa104d6e34c7ef231b9e6eb7e0ec5b2a6",
     "packages/durable/src/env/decode.ts": "3db30eae71f612b015b95e83b28d64b5330498a517119b5a01e210666cb5b032",
-    "packages/durable/src/env/index.ts": "b7a2a551648ec08f0f3a87cf9cb74df1ace2522a86c95b1a8982efd6ff60822c",
+    "packages/durable/src/env/index.ts": "31ca0010af2aef898bad095dae3098571af1130cdb63d8468203aa599891eaa9",
     "packages/durable/src/env/line-scan.ts": "eb60f69745262ffd55b1054fc3d63247a5aed95ff502332d093945345b244603",
     "packages/durable/test/env-line-scan.test.ts": "177b8fd52d5392bb4de4a81fe54e49c583a34d3e25a4b7d57b2a31a063fdb5e8",
-    "tsconfig.json": "d412113387c1503a6372bb9911cc314e6b5242f56aa1abdb1a089bb0f050e46f"
+    "tsconfig.json": "d4d5645e0bc531e4aba4a9931a93d23269ad6acceafcc568d0387eecc5c39027"
   },
   "closure": {
     "scripts/durable_env_line_scan_comparison.py": "041ffa47da41820e1628063d77a2c8ef3889c29d2fe853f7b5d1b2dced90590e",
-    "scripts/durable_pi_comparison.py": "dff7851979a327a2d8d853984923e092875a462ebbf81a65ab6940ae81fc39b7",
+    "scripts/durable_pi_comparison.py": "c8a40b2e05425b803a6c06fe853bc169fd9e70f937d68a768a0463a68dc590fc",
     "scripts/durable_reference/cases/env-line-scan.mts": "0b7e75c90d368eb5df97113fdf458148eb9053cac38b93c036416fd52f585f12",
     "scripts/durable_reference_acceptance.py": "f616f596730c685c8c509df93f4e213df7ea8a446de70c9dbe583ab8a9d929a5",
     "scripts/durable_reference_contract.py": "d67d997afa327e70f60276ac16540537440f8ad4aa5ca0d5beb03726394e5bdd",

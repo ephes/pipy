@@ -114,11 +114,10 @@ The Session-commit schema/CLI test fixture remains relabelled native test data,
 not Node evidence. Actual pinned source executions are still required by its gate.
 
 The new `session-documents-deltas-v1.expected.json` is a compressed capture of
-actual pinned Node execution of the migrated 24-recipe document driver. R15-1b
-re-captured it from the release 1.5.0 run: its raw size is 2,428,093 bytes and
-raw SHA-256 is
-`8e3082d83bcea61ee0ac93689a6402ebc6546d1c067114b85c4a29b81fc7b3ef` (the 1.4
-capture was `e592dcf85c2e5a1329436e0f1f62936eb8cfce60cca242eac89b552c315608fd`).
+actual pinned Node execution of the migrated 24-recipe document driver. It
+comes from the release 1.12.0 run: its raw size is 2,428,833 bytes and raw
+SHA-256 is
+`7a989bf9872324471428b38977b1dd28c77a541ef7183a6c84c5dc6798e9966e`.
 Two of its Storage read counts are lower than native's because Pi serves those
 records from its Session cache; they are declared divergences (bridge U18).
 The original `session-documents-v1.expected.json` remains byte-for-byte historical

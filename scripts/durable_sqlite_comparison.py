@@ -70,7 +70,10 @@ SOURCES = (
             "storage/memory.ts",
             "storage/scan.ts",
             "storage/sqlite/index.ts",
+            "storage/sqlite/commit.ts",
             "storage/sqlite/node.ts",
+            "storage/sqlite/rows.ts",
+            "storage/sqlite/statements.ts",
             "storage/sqlite/storage.ts",
             "storage/sqlite/schema.ts",
             "storage/sqlite/migrations.ts",
@@ -108,7 +111,6 @@ MODULES = sorted(
         "packages/durable/src/storage/sqlite/index.ts",
         "packages/durable/src/testing/storage-benchmark.ts",
         "packages/durable/src/testing/types.ts",
-        "packages/chord/src/sqlite/database.ts",
     }
 )
 

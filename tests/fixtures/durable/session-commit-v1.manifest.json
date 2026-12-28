@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "phase": "session-commit-b3-v1",
-  "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
-  "baseline_manifest_sha256": "a88395e2000dedca504eb09972f8a307d2fec37dd706d739902f80f8ac7706e0",
-  "a1_manifest_sha256": "8369f40df4ee5aa8ef2f0e88c88b203aa12f931cbfa9553470a9c51f6933a682",
-  "a2b_manifest_sha256": "5ac0e830fb1f19006e88478f477d62c9a5a5d4793c8c5b84b161c443a7e88db6",
-  "b1b_manifest_sha256": "6d1a9a944f340d590afa3cc32fcd46fca078e14f1cd219d00312b75cd0f0c8be",
+  "reference_commit": "145f6b3a1f9239e82e587ad60a17290227ae1b55",
+  "baseline_manifest_sha256": "4419e3705b9a228b76c05d00b880e6c373f35e25e255fbb1d72eb40eba939792",
+  "a1_manifest_sha256": "83f4572ce81b88f320a55fd8774a0a4fa030e16de045c8224fd38bcb3180452a",
+  "a2b_manifest_sha256": "82547613877d245154b136aefd14eb2cb9d08af1c5543d508d02d89d006b127f",
+  "b1b_manifest_sha256": "ea9ba1605868e9f51433db762b817ef587ccd0a6b48c8ea57c71c1bfb02f3791",
   "closure": {
-    "scripts/durable_memory_comparison.py": "ded065542d011ac28b754a086737f347e28ca685aa2bf53f6ab11e575f099a46",
+    "scripts/durable_memory_comparison.py": "f5dd3f443781d933758cc98847aaf70b56357a4c963055da7854edbee1e49e21",
     "scripts/durable_reference/cases/session-commit.mts": "99889d33db6019331c480211a4080e00b64f6bde878dbcb7e638beb81da2acda",
     "scripts/durable_reference/cases/session-guard.mts": "c6ad448159d4aa3326f379174ed84cf5ca9046d0b0e837b822f3845e74c3e3d0",
     "scripts/durable_reference/cases/storage-memory.mts": "98419e03157975c37cac3d84c91aaed11ef9bab789394e3269aba46e08a06207",
@@ -43,7 +43,7 @@
     "tests/durable/test_storage_contract.py": "f3bc323bd3bc40d92ed6f1d457c3416473edea4cb65d92724847bd7138a65f2b",
     "tests/fixtures/durable/session-commit-v1.input.json": "1b5fdffd495e4ce6009acc73d9078cc4172d662d2b8145e312c9b268efab5d23",
     "tests/fixtures/durable/session-guard-v1.input.json": "6e420df9fe0508ed3156fb00022c1e6d6ca5ddb008e2e8767ac9f720c6d71b48",
-    "tests/fixtures/durable/storage-memory-v1.input.json": "28c1d6342195e50c0f4df954ebe519ecbab410e4793d55cdc3fdbadf5c6e765c",
+    "tests/fixtures/durable/storage-memory-v1.input.json": "723b1a9b7fee183924a828ac5483c18c56e30689afcd6a669701415d37592d20",
     "tests/fixtures/durable/storage-records-v1.input.json": "ec4b33e0e105944863a75f9183fa2c117ffc6bbd762fa3ae379a5bb935ca9adc",
     "tests/fixtures/durable/session-commit-v1.divergences.json": "b252411308278fac03605329de05e1c41713ee1dbf4c852310f6f19387ec2802",
     "tests/fixtures/durable/session-guard-v1.divergences.json": "9ebd6156839d97cce5db1ed224f9826aa00b32b21483cb78ce9cbc8f050c7204",
@@ -58,24 +58,24 @@
     "src/pipy_harness/native/telemetry/types.py": "8876e191f6b0eba40d42fdb89039517734de7e1a48526d48889757ea32e662ec"
   },
   "reference_sources": {
-    "packages/chord/src/context/index.ts": "fb68a9ad4d1d894b215148eb151cd86415dde8d12fc126d2783c28143b12f126",
-    "packages/chord/src/delta/index.ts": "c91aac8552fc685ab4b665208dca9f440ab1ee7f929199c0594a45de1baa44ae",
+    "packages/chord/src/context/index.ts": "5a3002016d4c1a3404fed8ec9f5c4ec01b2f7c1f3490ce7ad4205b2f965bd5b7",
+    "packages/chord/src/delta/index.ts": "0ef1d4fbd2e00fe60cba23a1ed91ba71bef445bd020b4aa1010f833b87b8e57b",
     "packages/chord/src/delta/tracker.ts": "26afccb6fc63af8f92aac31f267803956f2e8bf60080f06fbfe8367f89d1d68b",
-    "packages/durable/src/documents.ts": "f968de48d8322f59cc6b45e7fbf769110623e68552ea3b1df7cbcdde2f9648c8",
+    "packages/durable/src/documents.ts": "2e8e40ca0d75b7bc923a426caeb0eeec1e2f5138f91a2b638d5d8b4c2b047103",
     "packages/durable/src/errors.ts": "69e92283781e2cccbb0d5f567b3b2213c862a429a1ca2e9a3c991344a492b52b",
-    "packages/durable/src/ids.ts": "bbeede57cfc771208d6d333ea1d29a03690be8c039479841572570decfbaf228",
-    "packages/durable/src/session/session.ts": "85d360ee99864db1ed6cc23138bd6b0f2652de71ac3bb1b18abc670b4088ef11",
-    "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",
-    "packages/durable/src/storage/memory.ts": "f50981ee99bdf2a516dc0926a32dfaa3785ce88283d910ebad8abe2056abcd07",
+    "packages/durable/src/ids.ts": "f6ccba0ac5b007bf9dd2a3a0e207089086fdcd06afcd17a2171313ae762400a7",
+    "packages/durable/src/session/session.ts": "0b61d56a164a9a62ff603e53c2f076217027161a350f694c8d3f6f34654bfbbc",
+    "packages/durable/src/session/transaction.ts": "48e1c91038894eac4d4e6e76823a4549e65009b7ee4198bf0189fc95864660ce",
+    "packages/durable/src/storage/memory.ts": "84237c575bf0e02abb804063271a707a923174f83d4ec43ca1ebf9eb71461bdc",
     "packages/durable/src/storage/scan.ts": "5982cf5a390987c196d074bef35f170c7d3fb6b552b0bba056792d661eb2b881",
     "packages/durable/src/timers.ts": "b267ff1239dbeb6e5fef298d984e04818328957524878aa0a883e79195d63d07",
-    "packages/durable/src/types.ts": "514bc5d2ab4acf583adb05646e448839c800c3ad9750136bd451ada0d58e3e49"
+    "packages/durable/src/types.ts": "138f0cdde0e7aba0f5147f4b46371c4c7c7f0f6d30164fac1fbb3ebcf574a3a0"
   },
   "upstream_tests": {
-    "packages/durable/test/harness-storage-failure.test.ts": "cbbcb8dca65ff8fd97abd51afe8298760fe407dac9f9ef97cc8aa577e937fd2c",
-    "packages/durable/test/session-documents.test.ts": "81a40b5b1e9fb2b314d8dc05971a8aa0519e7f4fa88766dc25e3778b24a8bab4",
-    "packages/durable/test/session-support.ts": "bfa32d6f0cf7427c94b0933fdca72cfe95cdc40b8616e913aca19e133a6e428b",
-    "packages/durable/test/session-tables.test.ts": "f6076806f5edd08fb30601352eb5a54dd8e3401813e0ed8b28d7f04a63789105"
+    "packages/durable/test/harness-storage-failure.test.ts": "f4c1922d9e535d84242bfc35cff145854f4ec2cd134d40df06d56d0d7035a4f7",
+    "packages/durable/test/session-documents.test.ts": "0fdbef87e9a65600f81a7df30d755a5448331e141869448285e51995bc5c951c",
+    "packages/durable/test/session-support.ts": "aa88deaa41a100c5b99e2d40ef4cebbcae82a34040efb75ed2e76fd78ba5e673",
+    "packages/durable/test/session-tables.test.ts": "6dfcc36e83a4695131c7d015f304bbc92f1b2ae6f5923a54b028d55e71b6b99d"
   },
   "scope": "Bounded paired Session comparison only: pinned SessionImpl through a driver subclass (guarded getter, recorded report) versus the private native session_core.Session in sync commit() and async acommit() modes, each over its real Memory backend; 41 closed scenarios and a closed DE02/DE02b cell map. Definitions omit checkpointWhen, so loaded nonempty changes persist actual deltas. Oracle adaptation: createTask receives a structural task-definition stub. Native-only, never paired: adoption failure, reentry, every Task.cancel row, Tx/draft affinity, coroutine listeners, bulk queued-rejection timing, background-close reporter routing, a sync commit settling while its own inline backend close is held, process-control exceptions and sync callbacks returning awaitables. Not exercised: a caller mutating an entry draft's top-level keys while the append is pending (Pi reads them after its awaits, native at the call). Not compared at all: typed documents, migrations, families, task-scope documents and terminal-task document retirement, checkpoint callbacks, forks/copies, documentState/watchDoc, retention/eviction, unloadDocuments, telemetry and listener context, Harness hooks, SQLite. No product, factory, full Session parity or P-row closure."
 }

@@ -17,7 +17,7 @@
     "packages/durable/test/jsonl-storage.test.ts": "5edb219cfc2ebbafd55a426db95af62c3a537b9c61fe9a3aea5cb01fd9d9a094"
   },
   "closure": {
-    "scripts/durable_pi_comparison.py": "dff7851979a327a2d8d853984923e092875a462ebbf81a65ab6940ae81fc39b7",
+    "scripts/durable_pi_comparison.py": "c8a40b2e05425b803a6c06fe853bc169fd9e70f937d68a768a0463a68dc590fc",
     "scripts/durable_reference/jsonl_storage_capture.mts": "d3d1787a822f15cbe7d9f71ad3581879f1a677a808aecdad843057b5b0f8ee42",
     "scripts/durable_reference/jsonl_storage_cases.py": "3c346c90047dbb74d16e47296f070161414fed7b91d6ad240ce4c4bbf3699982",
     "scripts/durable_reference_acceptance.py": "f616f596730c685c8c509df93f4e213df7ea8a446de70c9dbe583ab8a9d929a5",
@@ -57,6 +57,6 @@
     "tests/fixtures/durable/storage-jsonl-v1.declared.json": "28f16dd2bc75554c6017b7913ee2ee6fec7ec9dd38a79ce6eda534761e2f25a3",
     "tests/fixtures/durable/storage-jsonl-v1.expected.json": "16782f5c6a4f81853638d60d20daf227608e4201c375a89c5a2dc975f6ef0140",
     "tests/fixtures/durable/storage-jsonl-v1.native.json": "c84e483f5c3cd55410376c2c656c3218ae7b7ad7a8d32ef587997ceffb7f6983",
-    "scripts/durable_pi_current.py": "d4b773e99ed11bb1ffa7b15b3efe4b80886d38ddc4436160e99c949ef183a472"
+    "scripts/durable_pi_current.py": "8dc7fd20464eac3d90ab6e8be5ece3e0b6ffb2f01c312f9ac4e74d926fd9944c"
   }
 }

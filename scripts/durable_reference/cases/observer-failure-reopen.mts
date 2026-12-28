@@ -1,4 +1,4 @@
-// Run at the root of the literal Pi 1.5.0 reference snapshot.
+// Run at the root of the literal Pi 1.12.0 reference snapshot.
 // Pi-derived MIT (c) 2025 Mario Zechner. See tests/fixtures/durable/UPSTREAM-LICENSE.txt.
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";

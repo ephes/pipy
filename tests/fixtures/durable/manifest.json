@@ -1,42 +1,42 @@
 {
   "schema_version": 3,
   "reference": {
-    "commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
-    "tree": "b7734e15f2c1a10846284f77034a2214746a4da6",
+    "commit": "145f6b3a1f9239e82e587ad60a17290227ae1b55",
+    "tree": "c7f3243975e004348e8e9e9fb9fa6f6084110c14",
     "package": "@earendil-works/pi-durable",
-    "version": "1.5.0",
+    "version": "1.12.0",
     "source_sha256": {
-      "package-lock.json": "802adbf0a5e093830226723f37b8971ce42eee442181a1471e0b70b1396b244a",
-      "LICENSE": "0457f5bcec3b3b211605dfb5d1a49042fd638f3686a410fe099c24a25af13c48",
-      "packages/durable/package.json": "63f2c3f3af7795aed20b6bf427917324db16129898c918fd6e7074c3df252d1b",
-      "packages/durable/src/session/session.ts": "85d360ee99864db1ed6cc23138bd6b0f2652de71ac3bb1b18abc670b4088ef11",
-      "packages/durable/src/storage/memory.ts": "f50981ee99bdf2a516dc0926a32dfaa3785ce88283d910ebad8abe2056abcd07",
-      "packages/durable/src/documents.ts": "f968de48d8322f59cc6b45e7fbf769110623e68552ea3b1df7cbcdde2f9648c8",
-      "packages/durable/src/testing/storage-conformance.ts": "933ec774e906daed3a8e7325855ee67492190b8bf0960e3e85e9fde31e5d0c72",
+      "package-lock.json": "ec717e40a1aa401510974284312aa78271a23d3aecc56fef0623cbd31c6742c4",
+      "LICENSE": "4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7",
+      "packages/durable/package.json": "62963d1abaf615612ac316eb5f6ad437625ffbbcab524b4f09c1f0827f1898be",
+      "packages/durable/src/session/session.ts": "0b61d56a164a9a62ff603e53c2f076217027161a350f694c8d3f6f34654bfbbc",
+      "packages/durable/src/storage/memory.ts": "84237c575bf0e02abb804063271a707a923174f83d4ec43ca1ebf9eb71461bdc",
+      "packages/durable/src/documents.ts": "2e8e40ca0d75b7bc923a426caeb0eeec1e2f5138f91a2b638d5d8b4c2b047103",
+      "packages/durable/src/testing/storage-conformance.ts": "33c91e9f45553fcb172140d5de9fcfece1e400deef51551cc144bda5b839b779",
       "packages/coding-agent/src/experimental/source-resolver.ts": "c584d52fb68860c0c6ae5dfbbcb6052fa104d6e34c7ef231b9e6eb7e0ec5b2a6",
-      "packages/durable/src/harness/harness.ts": "d5c514c2cf0ab89d6411a1968ec4b14bd14b6732a19db2408166f3e52e66c149",
-      "packages/durable/src/harness/tool.ts": "4f9e3f815cc02ff377fdfff3bc1192d7563a0ccf79bada390cd8b20d2b757852",
-      "packages/ai/src/providers/faux.ts": "80ed6d9e760d1cc1bce6a894ffe1a35bd814a60762e3a8c6f3d4b09730afaf88",
-      "packages/durable/test/harness-tools.test.ts": "89d0a43dd115af1b1c7f61adb1cb350e285a3834656de7ec03efdc1c3fc01b5b",
-      "packages/durable/src/harness/context.ts": "160a047b022725ec799f4581ef7e52798632015dcd908755c3df6cd1e9f35fc8",
-      "packages/durable/test/harness-context.test.ts": "432a9684c21f3ca48fa2625c812fd2c39fa952f77b8b9042615bdda29969fca5",
-      "packages/durable/docs/spec.md": "c2423778524c1cbd70f9ab0efb8f781e13128f893b8ab7cc4254f75f64d3c3ed",
-      "packages/durable/test/task-support.ts": "e62db7f773113df23b62fa0d6c653559d7b7333de8181ffdd84709ccdf31393d",
-      "packages/durable/test/harness-sleep.test.ts": "f0bca60a45161e19eeb01c4870a6dc5c84dbedd907cbd4624800617d94819cc8",
+      "packages/durable/src/harness/harness.ts": "d887e2c590bccfb8f6a7eb08b0733f3ad01e9c31c7cec9bbb0ef534e70df4cfb",
+      "packages/durable/src/harness/tool.ts": "76c253766161cd46e14d40fef857a647da84eab43110e707fdf636f2fedca6ed",
+      "packages/ai/src/providers/faux.ts": "8b79c7b87c0fad2d73ed22209f137d164bc8745c215160b99b4ac4b924029fcf",
+      "packages/durable/test/harness-tools.test.ts": "854fd106d0937b9b3147437a206f7c6443b1ef8e7eb8128ca44156fc92a73c19",
+      "packages/durable/src/harness/context.ts": "58518a5a0223cc26dd7ae32e7c6116b9f1fede1000244a2aa4573a39c17f5235",
+      "packages/durable/test/harness-context.test.ts": "ddb45ba6d40d139f20bd9d5b31ecf0e6614c1b94614c9ddebb799bb06bc908c2",
+      "packages/durable/docs/spec.md": "15ecc18366ecc65c0d38b3b0ff0173af9795e5b785511db89694888488ec021d",
+      "packages/durable/test/task-support.ts": "ad8d5243f74c2c9afecd82750b9b1eee23a5913f670fd86d56e37b120f5b5834",
+      "packages/durable/test/harness-sleep.test.ts": "9f3e962ee464908dd48e28267a8bf6801d8d1fabded1879bd79b8bf52821ff0c",
       "packages/durable/src/timers.ts": "b267ff1239dbeb6e5fef298d984e04818328957524878aa0a883e79195d63d07",
       "packages/chord/src/output.ts": "2f0ed25c6488e8cc85cf88323c5af0fdd72cee958f36f13c5926409047cd1f28",
       "packages/durable/src/testing/types.ts": "7de2ad01a01b0448215b9b1e891d01e5cb9c9197cc3b36c558223ea3917c8dab",
       "packages/durable/src/storage/sqlite/node.ts": "a71180a69e8d9225ccdba50f8eb7e908a3454b6b537657ba18a964d891f29e1c",
-      "packages/durable/src/storage/sqlite/storage.ts": "19d65e13cb64a5a1be8462ad7d6ff0922501543c025945f6cc9f4148cedb206b",
-      "packages/chord/src/sqlite/node.ts": "83b24baaa127f8b24adba495491a70eaff9b70cc3ad73f99055905395b12e986",
-      "packages/durable/test/harness-tools-recovery.test.ts": "d6f9275c1ee35d36bb667a64f9e4766f12cc8ad6b494249d0321ef6fcd0e8c73",
-      "packages/durable/src/harness/scheduler.ts": "2742e3a645aed8064d8073b5a1921c4b8c39bad7b41271bf2ffb3471bfe66678",
-      "packages/durable/src/tasks.ts": "08ed979b5ae25122aca620952deeb0cde4956c41869ae5a51d47fc7aaf2627d9",
-      "packages/durable/test/harness-tasks.test.ts": "2b3cc4ab1ff948675e4b5269af867008e8ee61e207743cc55b963497bb854915",
-      "packages/durable/src/env/node.ts": "93f82a28f73221b2b57dcf103161fc817a9431c11bc7254ff02e92d23fea26b1",
-      "packages/durable/src/env/index.ts": "b7a2a551648ec08f0f3a87cf9cb74df1ace2522a86c95b1a8982efd6ff60822c",
-      "packages/durable/src/testing/env-conformance.ts": "571c5cf03e4852462334077b9962687af5451b85759d3cb088c9e91885eaf924",
-      "packages/durable/src/testing/storage-benchmark.ts": "247cb9d7758e88cb2ed3c659c9399f5cdd57e2867328cf3b59015a39ce00a751",
+      "packages/durable/src/storage/sqlite/storage.ts": "b38f20d291f6047cc4cb3a18c7f941656a29c8de43a392e033729f9088322738",
+      "packages/chord/src/sqlite/node.ts": "754f3e921e76ce990951b419791853b4d7a57cf1fc74e1fa697e2dea4cfa1a47",
+      "packages/durable/test/harness-tools-recovery.test.ts": "73a8fc473b398463c50dbba0a9efc0cf1f251a37a0a0b7c6f40dc7978e48d230",
+      "packages/durable/src/harness/scheduler.ts": "6887905d0e55e5b70cd209817fda8a630760bde7a82346d4c2a77a2100184309",
+      "packages/durable/src/tasks.ts": "6e353de15a5b4d13d2d5664e13a41119ce5858c90594f4004f318f7f18faa0c4",
+      "packages/durable/test/harness-tasks.test.ts": "6b3c61985a68d9a96af0613a18e84a3ae30e914a7397caeae0f66e384e429f00",
+      "packages/durable/src/env/node.ts": "9f5af5037576373be8dcc5a57d4ed685c24017c0e7586ca9683b5483cd47182b",
+      "packages/durable/src/env/index.ts": "31ca0010af2aef898bad095dae3098571af1130cdb63d8468203aa599891eaa9",
+      "packages/durable/src/testing/env-conformance.ts": "c1deadac2bc45a9a6b044ef50efbcf91653530c58d67a4350e82f23fbb46d6da",
+      "packages/durable/src/testing/storage-benchmark.ts": "49f66460b983ec30432a8a45dfb67183df3adbcf9cd4ae3fc656f4720d42a8ce",
       "packages/durable/src/testing/index.ts": "08b00f61c6242deda4672221b7a102b4a83fd9b20a92e8af2e5e1f3c7f5ba175",
       "packages/durable/test/storage.bench.ts": "5d22ae573eb89444815dcbf12f866770bb50ca75cc9368b4fe74eb89ce82fa6c",
       "packages/durable/test/storage-memory.ts": "b631e461c76ededcf43c367cc2cef3272777c503bb4c8b9851b5998f38b1b366"
@@ -81,7 +81,7 @@
     }
   },
   "comparison": {
-    "scripts/durable_pi_comparison.py": "dff7851979a327a2d8d853984923e092875a462ebbf81a65ab6940ae81fc39b7",
+    "scripts/durable_pi_comparison.py": "c8a40b2e05425b803a6c06fe853bc169fd9e70f937d68a768a0463a68dc590fc",
     "scripts/durable_reference_acceptance.py": "f616f596730c685c8c509df93f4e213df7ea8a446de70c9dbe583ab8a9d929a5",
     "scripts/durable_reference_contract.py": "d67d997afa327e70f60276ac16540537440f8ad4aa5ca0d5beb03726394e5bdd"
   },
@@ -108,7 +108,7 @@
         {
           "path": "packages/durable/src/testing/storage-conformance.ts",
           "name": "source-derived atomic commit/document probe",
-          "sha256": "933ec774e906daed3a8e7325855ee67492190b8bf0960e3e85e9fde31e5d0c72"
+          "sha256": "33c91e9f45553fcb172140d5de9fcfece1e400deef51551cc144bda5b839b779"
         }
       ]
     },
@@ -120,7 +120,7 @@
       },
       "expected": {
         "path": "harness-round-v1.json",
-        "sha256": "44611a354d1fa1aa22bd9c9a4a8f7b5c13ecf9cb46339b1d564dcf5e4edd4d7a"
+        "sha256": "702f7f34328a28770b979d2f838b439bdee7fb2428fa323b7b6b6bd9f884cf9f"
       },
       "trace_schema": 2,
       "normalization": "harness-identity-v1",
@@ -135,12 +135,12 @@
         {
           "path": "packages/durable/test/harness-tools.test.ts",
           "name": "runs input, tool call, tool result, and answer, and settles the input",
-          "sha256": "89d0a43dd115af1b1c7f61adb1cb350e285a3834656de7ec03efdc1c3fc01b5b"
+          "sha256": "854fd106d0937b9b3147437a206f7c6443b1ef8e7eb8128ca44156fc92a73c19"
         },
         {
           "path": "packages/durable/test/harness-tools.test.ts",
           "name": "uses explicit null details instead of the last reported value",
-          "sha256": "89d0a43dd115af1b1c7f61adb1cb350e285a3834656de7ec03efdc1c3fc01b5b"
+          "sha256": "854fd106d0937b9b3147437a206f7c6443b1ef8e7eb8128ca44156fc92a73c19"
         }
       ]
     },
@@ -166,7 +166,7 @@
         {
           "path": "packages/durable/test/harness-context.test.ts",
           "name": "resolves self heads and uses the newest head marker",
-          "sha256": "432a9684c21f3ca48fa2625c812fd2c39fa952f77b8b9042615bdda29969fca5"
+          "sha256": "ddb45ba6d40d139f20bd9d5b31ecf0e6614c1b94614c9ddebb799bb06bc908c2"
         }
       ]
     },
@@ -178,7 +178,7 @@
       },
       "expected": {
         "path": "tool-recovery-v1.json",
-        "sha256": "3a20f89779e3ef73dcf1b8e03f7996178837d0cc037e80ecbac297b33f24ec67"
+        "sha256": "3d6e96f2af3b3f86b94b5ae72511583ee05e15ad8b6aeccedb11bcf161ab04cd"
       },
       "trace_schema": 2,
       "normalization": "recovery-identity-v1",
@@ -195,12 +195,12 @@
         {
           "path": "packages/durable/test/harness-tools-recovery.test.ts",
           "name": "answers an unsafe tool interrupted after intent with its durable partial output",
-          "sha256": "d6f9275c1ee35d36bb667a64f9e4766f12cc8ad6b494249d0321ef6fcd0e8c73"
+          "sha256": "73a8fc473b398463c50dbba0a9efc0cf1f251a37a0a0b7c6f40dc7978e48d230"
         },
         {
           "path": "packages/durable/test/harness-tools-recovery.test.ts",
           "name": "reruns a tool only when both the stored and the current replay policy are safe",
-          "sha256": "d6f9275c1ee35d36bb667a64f9e4766f12cc8ad6b494249d0321ef6fcd0e8c73"
+          "sha256": "73a8fc473b398463c50dbba0a9efc0cf1f251a37a0a0b7c6f40dc7978e48d230"
         }
       ]
     },
@@ -228,7 +228,7 @@
         {
           "path": "packages/durable/test/harness-tasks.test.ts",
           "name": "rejects the run's commits and memo writes after the mark, and settles through a fresh abort invocation",
-          "sha256": "2b3cc4ab1ff948675e4b5269af867008e8ee61e207743cc55b963497bb854915"
+          "sha256": "6b3c61985a68d9a96af0613a18e84a3ae30e914a7397caeae0f66e384e429f00"
         }
       ]
     },
@@ -254,12 +254,12 @@
         {
           "path": "packages/durable/src/testing/env-conformance.ts",
           "name": "binary reader reads byte ranges of the opened file",
-          "sha256": "571c5cf03e4852462334077b9962687af5451b85759d3cb088c9e91885eaf924"
+          "sha256": "c1deadac2bc45a9a6b044ef50efbcf91653530c58d67a4350e82f23fbb46d6da"
         },
         {
           "path": "packages/durable/src/testing/env-conformance.ts",
           "name": "argv exec passes arguments to the program without shell parsing",
-          "sha256": "571c5cf03e4852462334077b9962687af5451b85759d3cb088c9e91885eaf924"
+          "sha256": "c1deadac2bc45a9a6b044ef50efbcf91653530c58d67a4350e82f23fbb46d6da"
         }
       ]
     }

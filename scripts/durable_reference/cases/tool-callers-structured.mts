@@ -1,4 +1,4 @@
-// Run from the Pi 1.5.0 snapshot root. Pi-derived MIT (c) 2025 Mario Zechner.
+// Run from the Pi 1.12.0 snapshot root. Pi-derived MIT (c) 2025 Mario Zechner.
 // See tests/fixtures/durable/UPSTREAM-LICENSE.txt.
 // DE24e2b: who may call a registry tool (harness-callers), the structured output
 // a nested caller gets and the model's view of it (harness-structured-output),

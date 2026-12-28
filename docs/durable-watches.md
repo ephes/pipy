@@ -378,7 +378,7 @@ whatever created them.
 
 ## Evidence and publication budgets (DE28f)
 
-The pinned Pi 1.5.0 comparison phase for P28 is
+The pinned Pi 1.12.0 comparison phase for P28 is
 `scripts/durable_reference/cases/watches-views.mts`, captured in
 `tests/fixtures/durable/watches-views.expected.json` and compared by
 `tests/durable/test_watches_views_comparison.py` on Memory, SQLite and a
@@ -401,7 +401,7 @@ publication on another conversation costs each of 16 completed projections,
 document observers and view observers at most 64 thawed tokens, and one on
 the watched conversation costs the view mount its new entry once. The
 supported load is DE45g's (below). Reproduce the Pi
-capture from the pipy root, with `snapshot` the verified Pi 1.5.0 snapshot
+capture from the pipy root, with `snapshot` the verified Pi 1.12.0 snapshot
 ([reference runner](durable-reference.md#reproduction)):
 
 ```sh

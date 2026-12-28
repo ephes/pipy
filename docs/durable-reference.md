@@ -1,21 +1,20 @@
 # Pinned durable reference verification
 
-The verification tools execute Pi durable **release1.5.0**, commit
-`f9a26365568127461c47a07a37dcb42c140a3ac5`, tree
-`b7734e15f2c1a10846284f77034a2214746a4da6`. DE01a introduced actual Session,
+The verification tools execute Pi durable **release 1.12.0**, commit
+`145f6b3a1f9239e82e587ad60a17290227ae1b55`, tree
+`c7f3243975e004348e8e9e9fb9fa6f6084110c14`. DE01a introduced actual Session,
 MemoryStorage and document execution; landed DE01b1 added real faux-provider/tool
 and context-head scenarios. Landed DE01b2 added SQLite recovery, durable abort and two
 exported Node environment scenarios. These verify reference reproducibility and the oracle.
 The full campaign remains **OPEN**, as do all P01–P43 parent rows; bounded
 native Storage/Session and Product slices have landed. The separate DE02a1 value/record comparison below now imports native
 value DTOs; the six-family DE01 scripts remain verification-only. Product code
-never imports a reference runner. Earlier dated1.3 and1.4 evidence is historical, not a release1.5 rerun; see the [1.4 bridge](specs/2026-10-29-durable-release-1.4-bridge.md).
+never imports a reference runner. Earlier dated 1.3, 1.4 and 1.5 evidence is historical, not a rerun on 1.12.0; see the [1.4 bridge](specs/2026-10-29-durable-release-1.4-bridge.md).
 
 Since 2026-12-28 pipy durable ports Pi 1.12.0
-([1.12 bridge](specs/2026-12-28-durable-release-1.12-bridge.md)); the
-phases move there one by one. Phases on 1.12.0 run over
-[the current reference](#the-current-reference-pi-1120); all others still
-execute 1.5.0.
+([1.12 bridge](specs/2026-12-28-durable-release-1.12-bridge.md)), and since
+2026-12-29 the runner and every phase execute that release
+([dispositions](#release-112-dispositions)).
 
 On 2026-11-03 the owner moved the campaign target to literal release 1.5.0.
 Bridge sub-slice R15-1a moved the runtime pin from Node v26.12.0 to v26.13.0
@@ -28,9 +27,9 @@ one recorded [disposition](#release-15-dispositions-r15-1b); see the
 
 ## The current reference (Pi 1.12.0)
 
-`scripts/durable_pi_current.py` builds a second verified reference, release
-1.12.0 (commit `145f6b3a1f9239e82e587ad60a17290227ae1b55`), beside the 1.5.0
-one of `durable_pi_comparison.py`. With Node 26.13.0 first on `PATH`:
+`scripts/durable_pi_current.py` builds a verified reference of the same release
+as `durable_pi_comparison.py`, but runs no case, so it is quicker. Six phases
+need no more than that. With Node 26.13.0 first on `PATH`:
 
 ```sh
 uv run python scripts/durable_pi_current.py reference \
@@ -57,9 +56,46 @@ These captures were taken from it on 2026-12-28:
 | `storage-jsonl-v1` | flushes of the directory, recorded since the move, and an empty append to `main.jsonl` when a store is opened with `fsync` ([declared](durable-storage-jsonl.md#comparison-with-pi-storage-jsonl-v1)) |
 | `coding-edit-v1`, `coding-read-v1`, `jsonl-format-v1`, `pi-schema-arguments-v1`, `telemetry-schema-v1` (no phase script) | no value changed |
 
+## Release 1.12 dispositions
+
+The baseline acceptance and all 38 phases passed against release 1.12.0 on
+2026-12-29. Expected values come only from those runs. What changed against
+1.5.0 beyond the table above:
+
+- `harness-round-v1` and `tool-recovery-v1` (baseline traces): the versions of
+  `pi.generation` (3) and `pi.tool` (5), new IDs, and a call's `durationMs`.
+  The other four traces match the 1.5.0 ones.
+- `generation-b-v1`: the version of `pi.tool`. pipy numbers its own, so the
+  phase maps pipy's current version to Pi's.
+- Every trace with a paid answer: Pi multiplies the output tokens by the rate
+  before it divides by a million. The cost differs in the last bit, and pipy
+  now computes it in the same order.
+- `storage-sqlite-d2-v1`: Pi's SQLite no longer finds a name with a lone
+  surrogate. Eight more declared points; pipy finds it, as in bridge row B07.
+  Pi removed the exported conformance case for it, so 20 of the 21 remain.
+- `session-documents-a-v1` and `session-checkpoints-j-v1`: Pi refuses an empty
+  document key (B07). The recipes use another key and are captured again.
+- `telemetry-v1` and the phases not named here: no value changed. Module lists
+  follow Pi's new files.
+
+- The 25 small captures without a phase script (four `de17-*`, and 21 from the
+  drivers in `scripts/durable_reference/cases/`, from `answer-thinking` to
+  `watches-views`) were run again on 1.12.0. Only `model-identity` changed: Pi
+  adds `"client": "pi-durable"` to the identity, which it sends to pi.dev only.
+  pipy never calls pi.dev and
+  [leaves it out](specs/2026-12-28-durable-release-1.12-bridge.md#left-out).
+
+Still at 1.5.0: the [frozen parity inventory](#frozen-parity-inventory-de45a),
+whose newer changes the 1.12 bridge lists, the group-commit probe
+(`scripts/durable_group_commit_probe.py`, evidence for deviation D1), and the
+one-time probes outside `cases/` (`cascade`, `fail_fast`, `held_mark`,
+`owner_mark`, `public_abort`, `restart_abandonment`, `waits`). They were not run
+again. To repeat one of the last, use a checkout of pipy from before 2026-12-29:
+its runner still builds the 1.5.0 snapshot.
+
 ## Release 1.5 dispositions (R15-1b)
 
-Expected values come only from actual release 1.5.0 runs: the six baseline
+History, of the release 1.5.0 pin. Expected values came only from actual release 1.5.0 runs: the six baseline
 traces, the session-checkpoint fixture and the typed-document unit capture are
 1.5 captures, and a 1.5 run reproduced the SQLite unit capture byte for byte.
 No expected value comes from native output. The chain is now the baseline
@@ -249,7 +285,7 @@ such record fails.
 
 `kernel-memory-v1.json` keeps the DE01a envelope: `schema_version: 1`,
 `case_id`, `normalization: "finite-json-v1"` and ordered `steps`, each with
-`op`/`value`. Its release 1.5.0 capture has eleven steps: absent read,
+`op`/`value`. Its capture has eleven steps: absent read,
 conversation creation, full commit publications (tagged `kind: "stored"`, their
 document changes `kind: "change"`) with Chord operations, document
 commit/rollback error, detached earlier/current history, storage read, the
@@ -580,9 +616,9 @@ child alone can complete DE03 or any P row.
 
 The `Durable pinned reference acceptance` job runs on every main push, pull
 request and manual CI dispatch, alongside the existing ten jobs. It anonymously
-fetches only commit `f9a26365568127461c47a07a37dcb42c140a3ac5` (the runner's
+fetches only commit `145f6b3a1f9239e82e587ad60a17290227ae1b55` (the runner's
 pin) from `https://github.com/earendil-works/pi.git` into a private new Git
-repository and checks tree `b7734e15f2c1a10846284f77034a2214746a4da6`. The official Linux x64
+repository and checks tree `c7f3243975e004348e8e9e9fb9fa6f6084110c14`. The official Linux x64
 Node26.13.0 archive is checked against SHA256
 `d28a96af6c38596f6d9d97c0ee531c13d238d757742387d1928de822d959e997`
 (`RUNTIME_ARCHIVE_SHA256` in the reference contract, which the evidence
@@ -1420,7 +1456,7 @@ leg is a driver-local reconstruction of pinned Pi test `ReopeningStorage`, with
 call-time delegation and reopen in `finally` after every commit, including failed
 and nested helper commits; it does not import or execute that test helper. It executes the
 existing11 scripted scenarios/128 operations and23 valid D2(a)–(f) scenarios/
-130 operations on each backend, plus21 exported conformance cases per Pi
+130 operations on each backend, plus 20 exported conformance cases per Pi
 backend. Native SQLite and reopen execute the same34/258 scripted inventory;
 the exported TypeScript conformance is reported separately, not claimed as
 native TypeScript execution. Each scenario owns a separate private store.
@@ -1431,8 +1467,10 @@ map only known language/backend error spellings. Pi declarations must match the
 exact current raw Pi error; canonical drift or projected Pi EXPECTED is invalid
 evidence.
 Native entries are a conditional spelling dictionary and may go unused; an
-unexpected native error remains a mismatch.126 exact divergence pointers bind current Pi Memory and SQLite
-observations, with no missing, stale or unused declaration admitted. Native
+unexpected native error remains a mismatch. 134 exact divergence pointers bind current Pi Memory and SQLite
+observations, with no missing, stale or unused declaration admitted. Eight of
+them are new in Pi 1.12.0: its SQLite no longer finds a document or a task by a
+name with a lone surrogate, which its Memory storage and both of pipy's do. Native
 values must retain Memory semantics at these points, including signed zero,
 raw numeric base versions and atomic rollback differences. Negative integral
 page sizes receive an integer conversion only at that API role, just like signed
@@ -1508,7 +1546,7 @@ interleavings or unawaited operations that the blocking sync facade cannot
 express. It does not invent cross-thread SyncTx authority. Full raw calls,
 errors/code/stacks and Pi publications remain external hash-bound artifacts;
 the lossless bounded compressed fixture is captured unit data, not a fresh gate;
-R15-1b re-captured it from an actual release 1.5.0 run, whose A1 and C2 Storage
+it was captured from an actual release 1.12.0 run, whose A1 and C2 Storage
 read counts are declared divergences (U18).
 Eleven exact recipe/error spelling pairs preserve unexpected native errors as
 mismatch1 and stale Pi declarations as invalid2. The Pi EXPECTED side must be
@@ -2533,7 +2571,8 @@ digest recorded in the DE45 spec. With `--pi-source` it also reads the
 exact pin and tree through read-only `git show` with replacement objects
 disabled (no archive, install or Node). It diffs the exports, registrar
 cases and registrations, including the sha256 of the raw bytes of every
-pinned file it read. Without `--pi-source` the check still refuses a
+pinned file it read. The worksheet stays at the release it was frozen at,
+1.5.0; the comparison runner has moved on. Without `--pi-source` the check still refuses a
 worksheet with an empty group, a duplicate item or an unclassified item; a
 malformed worksheet exits 2. Exit 0 means no difference, 1
 lists missing, duplicate, stale, changed or unclassified items, and 2 means

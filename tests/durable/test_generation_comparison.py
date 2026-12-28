@@ -40,9 +40,9 @@ def test_actual_default_round_admits_every_real_owned_child(actual):
     assert not tools["resumed_after_terminal"] and tools["retained_terminal"] is None
     assert answer["provider"]["cutoff"] and answer["provider"]["session"]
     assert tools["request_calls"] == tools["retained_calls"] == 1
-    # DE25a (U46): the unoffered call gets its own version 3 task, as in Pi.
+    # DE25a (U46): the unoffered call gets its own task, as in Pi (version 5 there).
     assert len(tools["admission"]["children"]) == 3
-    assert {child["version"] for child in tools["admission"]["children"]} == {3}
+    assert {child["version"] for child in tools["admission"]["children"]} == {5}
     assert all(
         child["owner"] and child["assistant"] and child["conversation"]
         for child in tools["admission"]["children"]

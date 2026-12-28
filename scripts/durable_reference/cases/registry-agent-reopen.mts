@@ -1,4 +1,4 @@
-// Run from the Pi 1.5.0 snapshot root. Pi-derived MIT (c) 2025 Mario Zechner.
+// Run from the Pi 1.12.0 snapshot root. Pi-derived MIT (c) 2025 Mario Zechner.
 // See tests/fixtures/durable/UPSTREAM-LICENSE.txt.
 // Registry replacement in place, uninstall and reinstall of extensions with tools,
 // sections, wrappers and hooks, resolved for two conversations whose pi.agent
@@ -69,7 +69,7 @@ async function resolved(state: AgentState | undefined, registry: ReturnType<type
       [s.key, (await s.render(input as never, ctx)) ?? null, s.tag !== false])),
     bashFrom: toolExtension(agent, "bash") ?? null,
     cwdFrom: sectionExtension(agent, "cwd") ?? null,
-    toolHooks: agentHooks(agent, "pi.tool").map((h) => [h.extension, (h.handlers as { name: string }).name]),
+    toolHooks: agentHooks(agent.extensions, "pi.tool").map((h) => [h.extension, (h.handlers as { name: string }).name]),
     reports,
   };
 }

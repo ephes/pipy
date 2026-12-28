@@ -13,8 +13,8 @@ still uses the synchronous loop and its JSONL tree.
 
 **Upstream.** The port follows Pi 1.12.0 (2026-12-25) since 2026-12-28. The
 [1.12 bridge](specs/2026-12-28-durable-release-1.12-bridge.md) names the state
-of each change since 1.5.0. "Pinned" in the table below means the 1.5.0
-captures.
+of each change since 1.5.0. The comparison runs against 1.12.0 since
+2026-12-29. The table below still names the release a row was built from.
 
 ## What is on main
 
@@ -673,6 +673,5 @@ The Session and generation partials now use [deferred progress commits](durable-
 - **Follow the current Pi release.** On 2026-12-28 the owner withdrew the
   earlier "retain the Pi 1.5 pin": pipy durable is to match the newest
   published release. The [1.12 bridge](specs/2026-12-28-durable-release-1.12-bridge.md)
-  lists what is ported and what is missing. The comparison runner still
-  executes 1.5.0 and moves when its chain passes against the target.
+  lists what is ported and what is missing. The comparison executes 1.12.0.
   `just durable-upstream` shows the distance.

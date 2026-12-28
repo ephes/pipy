@@ -408,7 +408,7 @@ async def native_case(row: Any, inner: Any, path: Path, backend: str) -> Any:  #
         else {"task_id": 20}
         if row["scope"] == "task"
         else {}
-    ) | ({"key": ""} if row["family"] else {})
+    ) | ({"key": "K"} if row["family"] else {})
 
     def acquire(tx: Any, definition: Any = spec) -> Any:
         return tx.doc(
@@ -429,7 +429,7 @@ async def native_case(row: Any, inner: Any, path: Path, backend: str) -> Any:  #
         record = inner.find_document(
             DocumentAddress(
                 {"kind": definition.kind, "scope": scope}
-                | ({"key": ""} if row["family"] else {})
+                | ({"key": "K"} if row["family"] else {})
             ),
             "current",
         )

@@ -140,8 +140,9 @@ Node 26 runs Pi's TypeScript with
 - A new JSON key still breaks exact-dict tests. Grep tests for
   `"stopReason": "stop"` (event adapters, automation events, retry visibility,
   aborted turn) and add the key; never loosen the assertion.
-- Pi `calculateCost` computes `(rate / 1e6) * tokens` per part, which moves
-  float totals by one ulp. Write the expectation with the same formula, not
+- Pi `calculateCost` computes `(rate / 1e6) * tokens` for input and cache reads,
+  but `(rate * tokens) / 1e6` for output (since 1.7) and cache writes, which
+  moves float totals by one ulp. Write the expectation with the same formula, not
   `approx`.
 - Pi session totals (`getSessionStats`, footer, `/session`) iterate
   `sessionManager.getEntries()`: every entry of the file on every branch, not

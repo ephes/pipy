@@ -1,4 +1,4 @@
-// Run from the Pi 1.5.0 snapshot root. Pi-derived MIT (c) 2025 Mario Zechner.
+// Run from the Pi 1.12.0 snapshot root. Pi-derived MIT (c) 2025 Mario Zechner.
 // See tests/fixtures/durable/UPSTREAM-LICENSE.txt.
 // Deferred commits (session-deferred-commits.test.ts) on Node SQLite with a manual clock and manual timers, across
 // a crash (a failed Session) and clean closes: what holds a change, what stores it, and what a reopen finds.

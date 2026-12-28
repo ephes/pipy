@@ -92,7 +92,7 @@ PNG = (
     "wf5vAzRRQAAAABJRU5ErkJggg=="
 )
 
-PIN = "f9a26365568127461c47a07a37dcb42c140a3ac5"
+PIN = "145f6b3a1f9239e82e587ad60a17290227ae1b55"
 SOURCES = {
     "packages/codemode/src/runtime/execution.ts",
     "packages/codemode/src/runtime/protocol.ts",

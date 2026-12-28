@@ -16,7 +16,7 @@ uv run python scripts/durable_de17_reference.py clock "$scratch/reference" "$scr
 ```
 
 The local source checkout was at `11296003`; the runner exported and verified
-Pi 1.5.0 at `f9a26365`. The JSON fixture is the captured Pi output. The native phase host accepts a millisecond clock and a foreground timer
+Pi 1.12.0 at `145f6b3a`. The JSON fixture is the captured Pi output. The native phase host accepts a millisecond clock and a foreground timer
 factory. A phase reads `runtime.now()` and arms a one-shot callback with
 `runtime.set_timer(callback, delay_ms)`. The returned function disarms it
 on the phase loop. Host delivery may arrive from another thread. Abort, close

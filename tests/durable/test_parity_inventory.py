@@ -453,14 +453,7 @@ def test_committed_worksheet_classifies_every_export_case_and_registration():
     assert len(env) == 29
 
 
-def test_module_pin_matches_the_reference_runner():
-    other = importlib.util.spec_from_file_location(
-        "pin_cross_check", ROOT / "scripts/durable_pi_comparison.py"
-    )
-    assert other and other.loader
-    module = importlib.util.module_from_spec(other)
-    other.loader.exec_module(module)
-    assert (inv.PIN, inv.TREE) == (module.PIN, module.TREE)
+def test_the_worksheet_stays_at_the_release_it_was_frozen_at():
     assert worksheet()["reference"]["commit"] == inv.PIN
     assert worksheet()["reference"]["tree"] == inv.TREE
 

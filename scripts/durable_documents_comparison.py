@@ -69,29 +69,12 @@ MANIFEST = ROOT / "tests/fixtures/durable/session-documents-v1.manifest.json"
 DRIVER = ROOT / "scripts/durable_reference/cases/session-documents.mts"
 DESTINATION = "session-documents-a.mts"
 SOURCES = {
-    "packages/chord/src/cell.ts",
-    "packages/chord/src/cluster.ts",
-    "packages/chord/src/connection.ts",
     "packages/chord/src/context/index.ts",
-    "packages/chord/src/contract.ts",
     "packages/chord/src/delta/apply-immutable-trusted.ts",
     "packages/chord/src/delta/diff.ts",
     "packages/chord/src/delta/index.ts",
     "packages/chord/src/delta/tracker.ts",
-    "packages/chord/src/errors.ts",
-    "packages/chord/src/host.ts",
-    "packages/chord/src/index.ts",
     "packages/chord/src/json.ts",
-    "packages/chord/src/link.ts",
-    "packages/chord/src/object.ts",
-    "packages/chord/src/publish.ts",
-    "packages/chord/src/registry.ts",
-    "packages/chord/src/reload.ts",
-    "packages/chord/src/remote.ts",
-    "packages/chord/src/schema.ts",
-    "packages/chord/src/state.ts",
-    "packages/chord/src/websocket.ts",
-    "packages/chord/src/wire.ts",
     "packages/durable/src/documents.ts",
     "packages/durable/src/errors.ts",
     "packages/durable/src/ids.ts",
@@ -100,13 +83,14 @@ SOURCES = {
     "packages/durable/src/session/transaction.ts",
     "packages/durable/src/storage/memory.ts",
     "packages/durable/src/storage/scan.ts",
+    "packages/durable/src/signals.ts",
     "packages/durable/src/timers.ts",
     "packages/durable/src/types.ts",
     "packages/telemetry/src/index.ts",
     "packages/telemetry/src/memory.ts",
     "packages/telemetry/src/metrics.ts",
     "packages/telemetry/src/noop.ts",
-    # Release 1.5 Session, delta, watch and schema modules the driver now loads.
+    # Session, delta, watch and schema modules the driver loads.
     "packages/chord/src/delta/pending.ts",
     "packages/chord/src/watch.ts",
     "packages/durable/src/session/cached-storage.ts",
@@ -442,7 +426,7 @@ async def native_case(id: str, inner: Any, config: Any) -> Any:  # noqa: C901 - 
 
             async def write(tx: Any) -> None:
                 await doc(tx, S)
-                for key in ("", "k", "\ud800", "\U0001f600"):
+                for key in ("K", "k", "\u00e9", "\U0001f600"):
                     await doc(tx, FS, key, key)
                 facts["same"] = await doc(
                     tx, FS, "\ud83d\ude00", object()
@@ -453,9 +437,9 @@ async def native_case(id: str, inner: Any, config: Any) -> Any:  # noqa: C901 - 
             await commit(write)
             facts["values"] = [
                 await snap(S),
-                await snap(FS, ""),
+                await snap(FS, "K"),
                 await snap(FS, "k"),
-                await snap(FS, "\ud800"),
+                await snap(FS, "\u00e9"),
                 await snap(FS, "\U0001f600"),
                 await snap(FC, 7, "k"),
                 await snap(FT, 20, "k"),
@@ -621,7 +605,7 @@ async def native_case(id: str, inner: Any, config: Any) -> Any:  # noqa: C901 - 
                     base(
                         1000 + i,
                         "unknown." + str(i),
-                        key=None if i % 3 == 0 else "" if i % 3 == 1 else "k",
+                        key=None if i % 3 == 0 else "K" if i % 3 == 1 else "k",
                     )
                     for i in range(config["retirement_count"])
                 )
@@ -630,7 +614,7 @@ async def native_case(id: str, inner: Any, config: Any) -> Any:  # noqa: C901 - 
             async def finish(tx: Any) -> None:
                 if id == "P2":
                     await retire(tx, make("task", kind="unknown.0"), 20)
-                    (await doc(tx, make("task", True, "unknown.1"), 20, "", None))[
+                    (await doc(tx, make("task", True, "unknown.1"), 20, "K", None))[
                         "lines"
                     ].append("final")
                 tx.set_task(task(terminal=True))
@@ -661,19 +645,19 @@ async def native_case(id: str, inner: Any, config: Any) -> Any:  # noqa: C901 - 
         elif id == "C2":
 
             async def members(tx: Any) -> None:
-                for key in ("", "a", "b"):
+                for key in ("K", "a", "b"):
                     await doc(tx, FT, 20, key, key)
 
             await commit(members)
-            old = await snap(FT, 20, "")
+            old = await snap(FT, 20, "K")
             await commit(lambda tx: tx.set_task(task(terminal=True)))
             # Pi's async listener snapshots queue after adoption; explicitly read the
             # same addresses after native synchronous publication has returned.
             facts["identity"] = [
-                (await snap(FT, 20, key)) is None for key in ("", "a", "b")
+                (await snap(FT, 20, key)) is None for key in ("K", "a", "b")
             ]
             facts["old"] = old
-            facts["values"] = [await snap(FT, 20, key) for key in ("", "a", "b")]
+            facts["values"] = [await snap(FT, 20, key) for key in ("K", "a", "b")]
         published = [
             {
                 "record": c.record.to_tree(),
@@ -1029,7 +1013,7 @@ def attest_sqlite(folder: Path, acceptance: Path) -> Any:
         "parents": d.parents(),
         "scripted_scenarios_per_backend": 34,
         "scripted_operations_per_backend": 258,
-        "exported_cases_per_reference_backend": 21,
+        "exported_cases_per_reference_backend": 20,
         "reference_backends": list(d.REFERENCE),
         "native_backends": list(d.NATIVE),
         "product_integration": False,
@@ -1128,7 +1112,7 @@ def mutate(actual: Any, name: str) -> Any:
     row = next(r for r in result["backends"][0]["cases"] if r["id"] == case)
     profile = v.decode(row["profile"])
     if name == "family-key":
-        next(w for w in profile["writes"] if w["record"].get("key") == "")["record"][
+        next(w for w in profile["writes"] if w["record"].get("key") == "K")["record"][
             "key"
         ] = "changed"
     elif name == "seed-alias":

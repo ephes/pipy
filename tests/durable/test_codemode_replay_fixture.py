@@ -80,7 +80,7 @@ WRITE = os.environ.get("PIPY_CODEMODE_REPLAY_FIXTURE") == "write"
 STARTED_AT = 1_768_471_200_000
 SEED = 1
 
-PIN = "f9a26365568127461c47a07a37dcb42c140a3ac5"
+PIN = "145f6b3a1f9239e82e587ad60a17290227ae1b55"
 SOURCES = {
     "packages/durable/src/codemode/codemode.ts",
     "packages/durable/src/harness/tool.ts",

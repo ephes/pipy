@@ -14,13 +14,10 @@ Literal release `v1.12.0` (2026-12-25), the newest published release on
 at that commit, its `CHANGELOG.md` sections 1.5.1 to 1.12.0, `docs/spec.md` and
 `test/`.
 
-The **pin** is a different thing from the target. The comparison runner still
-executes 1.5.0 (`f9a26365`), and its phases compare with 1.5.0 captures. Six
-phases and five captures without a phase already run against 1.12.0
-([which](../durable-reference.md#the-current-reference-pi-1120)); the others
-follow one by one ([below](#moving-the-pin)). Until then a ported 1.12
-behaviour that a 1.5 capture contradicts is a declared difference that names
-this bridge.
+The **pin** of the comparison followed on 2026-12-29: the runner and every
+phase execute 1.12.0
+([dispositions](../durable-reference.md#release-112-dispositions)). That section
+also names what still stands at 1.5.0.
 
 ## Rules
 
@@ -91,6 +88,8 @@ features. **State** is `open`, `landed`, `present` (pipy already behaved so) or
 - SQLite's group commit in few statements and `LIMIT +?`: performance for a
   remote SQLite, which pipy does not offer. Deviation D1 stays.
 - `openFileSearch`: a completion helper; pipy's interface has its own.
+- The client token `pi-durable` in a request's identity (1.11): Pi adds it to
+  the `User-Agent` only for pi.dev, which pipy never calls.
 - `pi.` as an input kind for hosts: pipy gives those names a meaning.
 
 ### Refactors without a behaviour change
@@ -102,22 +101,14 @@ rows, statements and commit; image encoding split from Photon.
 ## Moving the pin
 
 `just durable-repin` only recomputes the digests of the fixture manifests. It
-does not move the upstream pin. The phases move one by one to the second
-verified reference, `scripts/durable_pi_current.py`. For each phase:
+does not move the upstream pin. For the next release:
 
-1. Run its driver over the current reference and adapt it to renamed Pi APIs.
-2. Let the phase script read that reference and pin its sources there, and take
-   the capture from that run. Record the
-   [disposition](../durable-reference.md#the-current-reference-pi-1120).
-3. No native difference without a row above. A phase that fails because pipy
-   lacks a row's behaviour stays on 1.5.0.
-
-The runner's own six cases move last, together with `PIN` and `TREE` in
-`scripts/durable_pi_comparison.py`. A first run of them against 1.12.0 on
-2026-12-28 matched the 1.5.0 traces for `kernel-memory-v1`, `context-heads-v1`,
-`durable-abort-v1` and `env-conformance-v1`. `harness-round-v1` and
-`tool-recovery-v1` differ, among others, in the versions of `pi.generation`
-(3) and `pi.tool` (5).
+1. Set commit, tree and version in `scripts/durable_pi_comparison.py`,
+   `scripts/durable_pi_current.py` and the manifests, with the new digests of
+   Pi's sources, and take the captures of the runner's own cases again.
+2. Run every phase. Adapt the drivers to renamed Pi APIs and the module lists
+   to moved files, and record what changed in `docs/durable-reference.md`.
+3. No native difference without a row above.
 
 ## Staying current
 

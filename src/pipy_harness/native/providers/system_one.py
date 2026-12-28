@@ -384,7 +384,7 @@ def _usage(value: Any, cost: NativeModelCost) -> dict[str, Any] | None:
             rates = tier
             matched = tier.input_tokens_above
     cost_in = rates.input / 1_000_000 * tokens_in
-    cost_out = rates.output / 1_000_000 * tokens_out
+    cost_out = rates.output * tokens_out / 1_000_000
     return {
         "input": tokens_in,
         "output": tokens_out,

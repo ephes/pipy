@@ -67,10 +67,10 @@ for(const backend of ['memory','sqlite','reopen']){
   const roots:any[]=[];let failSecond=false;const sentinel=Error('second policy');
   let base=decode(recipe.base);if(recipe.special==='root')base=Object.fromEntries(Array.from({length:4097},(_,i)=>['field'+i,0]));
   const make=(kind:string,initial:any,second=false)=>{const definition:any={kind,version:1,scope:recipe.scope,...(recipe.family?{family:true}:{}),initial:()=>structuredClone(initial),...(recipe.scope==='conversation'?{history:'latest',fork:'initial'}:{})};definition.checkpointWhen=function(value:any,ops:any,info:any){let revoked=true;for(const root of roots)try{Object.keys(root);revoked=false;}catch{}callbacks.push({value:encode(value),ops:encode(ops),count:info.deltasSinceBase,revoked,frozen:[Object.isFrozen(value),Object.isFrozen(ops),Object.isFrozen(info)]});effects.push('policy');if(second&&failSecond)throw sentinel;return recipe.policy==='true'||recipe.policy==='count>=2'&&info.deltasSinceBase>=2;};return recipe.family?defineDocFamily(definition):defineDoc(definition);};
-  const D=make('checkpoint.'+recipe.id,base),args:any[]=[...(recipe.scope==='session'?[]:[recipe.scope==='conversation'?7:20]),...(recipe.family?['']:[])];
+  const D=make('checkpoint.'+recipe.id,base),args:any[]=[...(recipe.scope==='session'?[]:[recipe.scope==='conversation'?7:20]),...(recipe.family?['K']:[])];
   const acquire=(tx:any,d:any=D)=>tx.doc(d,...args,...(recipe.family?[null]:[]));
   const snap=async(d:any=D)=>(await session.snapshot(d,...args,ctx))??null;
-  const read=async(d:any=D)=>{const scope=recipe.scope==='session'?{kind:'session'}:recipe.scope==='conversation'?{kind:'conversation',conversationId:7}:{kind:'task',taskId:20};const record=await inner.findDocument({kind:d.definition.kind,scope,...(recipe.family?{key:''}:{})},'current',ctx);return record?await inner.document(record.id,'current',ctx):null;};
+  const read=async(d:any=D)=>{const scope=recipe.scope==='session'?{kind:'session'}:recipe.scope==='conversation'?{kind:'conversation',conversationId:7}:{kind:'task',taskId:20};const record=await inner.findDocument({kind:d.definition.kind,scope,...(recipe.family?{key:'K'}:{})},'current',ctx);return record?await inner.document(record.id,'current',ctx):null;};
   const commit=(fn:any)=>bounded(session.commit(fn,ctx));
   const snapshotStep=async(before:any,start:any,derived:any)=>{
    const warm=await snap(),stored=await read(),pub=publications.length>start.pub?publications.at(-1):null;

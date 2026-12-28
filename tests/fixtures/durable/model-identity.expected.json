@@ -4,7 +4,7 @@
     "receiver": true,
     "options": {
       "sessionId": "identity-fixture",
-      "identity": {"attribution": {"name": "pi", "url": "https://pi.dev", "categories": ["cli-agent"]}}
+      "identity": {"attribution": {"name": "pi", "url": "https://pi.dev", "categories": ["cli-agent"]}, "client": "pi-durable"}
     }
   },
   {
@@ -12,7 +12,7 @@
     "receiver": true,
     "options": {
       "sessionId": "identity-fixture",
-      "identity": {"attribution": {"name": "fixture-host", "url": "https://host.invalid", "categories": ["fixture"]}}
+      "identity": {"attribution": {"name": "fixture-host", "url": "https://host.invalid", "categories": ["fixture"]}, "client": "pi-durable"}
     }
   },
   {
@@ -20,7 +20,7 @@
     "receiver": true,
     "options": {
       "sessionId": "identity-fixture",
-      "identity": {"attribution": null}
+      "identity": {"attribution": null, "client": "pi-durable"}
     }
   }
 ]

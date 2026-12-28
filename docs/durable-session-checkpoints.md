@@ -127,8 +127,8 @@ the prior durable state.
 `SessionImpl` with Memory, SQLite and reopen, and actual native Session with all
 three backends. Its closed phase is `session-checkpoints-j-v1`. The expected
 fixture stores LZMA-compressed bytes from actual Pi execution, with a bounded
-decompressor and an exact raw size/SHA-256 check; R15-1b re-captured it from
-the actual release 1.5.0 run. The earlier historical full-base document fixture
+decompressor and an exact raw size/SHA-256 check; it was captured from
+the actual release 1.12.0 run. The earlier historical full-base document fixture
 and the delivered default-delta fixture remain intact. At release 1.5 the SQLite
 reference starts a child commit that a checkpoint callback queued while the
 parent's storage call is in flight, before the parent's publication (group

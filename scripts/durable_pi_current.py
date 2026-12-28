@@ -1,14 +1,13 @@
-"""The second verified Pi reference, 1.12.0: 0 verified, 2 invalid.
+"""A verified Pi reference without cases, 1.12.0: 0 verified, 2 invalid.
 
-``durable_pi_comparison.py`` pins Pi 1.5.0 with every case that still
-compares against it. This script pins the release pipy follows now. Its
-``reference`` command archives the pinned commit of a Pi checkout into a new
-folder, checks the commit, the tree, the packages' versions and the runtime,
-installs the locked dependencies without scripts and writes the inventories
-of all files with a receipt (``run.json``). It runs no case itself: the
-phases that moved to this release (``docs/durable-reference.md`` names them)
-take the folder as ``--reference`` and read it through
-``verified_snapshot``, which checks all of that again.
+``durable_pi_comparison.py`` pins the same release and runs its own cases
+over it. This script only builds the reference. Its ``reference`` command
+archives the pinned commit of a Pi checkout into a new folder, checks the
+commit, the tree, the packages' versions and the runtime, installs the locked
+dependencies without scripts and writes the inventories of all files with a
+receipt (``run.json``). The phases that need no more than that
+(``docs/durable-reference.md`` names them) take the folder as ``--reference``
+and read it through ``verified_snapshot``, which checks all of that again.
 """
 
 from __future__ import annotations

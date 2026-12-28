@@ -9,7 +9,7 @@
   },
   "closure": {
     "scripts/durable_codemode_output_comparison.py": "b8ec59d10b93811e6df92f30c935ee49f67b6dc8f57e9101fc877f4119177929",
-    "scripts/durable_pi_comparison.py": "dff7851979a327a2d8d853984923e092875a462ebbf81a65ab6940ae81fc39b7",
+    "scripts/durable_pi_comparison.py": "c8a40b2e05425b803a6c06fe853bc169fd9e70f937d68a768a0463a68dc590fc",
     "scripts/durable_reference/codemode_output_capture.mts": "93ef185740b30d91895e3609a01d735e8858478a049b0a3db2bbda276311ff82",
     "scripts/durable_reference/codemode_output_cases.py": "f3ea305bbbf2f92a951e72f8915c7278ae0eb7357ca4e1699149c100e611da43",
     "scripts/durable_reference_acceptance.py": "f616f596730c685c8c509df93f4e213df7ea8a446de70c9dbe583ab8a9d929a5",
@@ -20,6 +20,6 @@
     "tests/durable/test_codemode_output_comparison.py": "f9beaf3feeeddcc20e8397754508a38d1765646b24d158e04a14c401adecf650",
     "tests/durable/test_codemode_output_phase.py": "1709b7ae015a88f22716ae18023c1033f419f208a8ae9dbfc11651e796e7c2c7",
     "tests/fixtures/durable/codemode-output-v1.expected.json": "78c9ab9997f3684a11b38be72c4370ed228e341f244b2a26302e0dfa8176d7fc",
-    "scripts/durable_pi_current.py": "d4b773e99ed11bb1ffa7b15b3efe4b80886d38ddc4436160e99c949ef183a472"
+    "scripts/durable_pi_current.py": "8dc7fd20464eac3d90ab6e8be5ece3e0b6ffb2f01c312f9ac4e74d926fd9944c"
   }
 }

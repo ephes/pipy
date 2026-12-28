@@ -25,8 +25,8 @@ d = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(d)
 
 
-RAW_BYTES = 3_204_104
-RAW_SHA256 = "fcd4caa2b7f8fd4ee032103994c6f0b1d1771167fea8774d41ea8d3e258f3642"
+RAW_BYTES = 3_184_972
+RAW_SHA256 = "b1582422f147d6ccfffdd4b67232342ba962923d99b4b4fd8cecdb29d0e79080"
 
 
 def captured_reference(wrapper):
@@ -111,10 +111,10 @@ def test_actual_native_sqlite_reopen_and_closed_observed_inventory(paired):
     reference, actual, recipes = paired
     assert len(recipes["scenarios"]) == 34
     assert sum(len(s["operations"]) for s in recipes["scenarios"]) == 258
-    assert len(recipes["exported_cases"]) == 21
+    assert len(recipes["exported_cases"]) == 20
     assert tuple(b["backend"] for b in reference["backends"]) == d.REFERENCE
     assert tuple(b["backend"] for b in actual["backends"]) == d.NATIVE
-    assert len(recipes["divergences"]) == 126
+    assert len(recipes["divergences"]) == 134
     assert len(recipes["projections"]) == 64
     assert d.same(d.observed_divergences(reference, recipes), recipes["divergences"])
     for backend in (*reference["backends"], *actual["backends"]):
