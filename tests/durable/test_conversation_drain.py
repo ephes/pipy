@@ -18,6 +18,7 @@ import signal
 import sqlite3
 import subprocess
 import sys
+import threading
 from contextlib import closing
 
 import pytest
@@ -299,6 +300,42 @@ def test_a_child_run_held_for_its_after_run_task_ends(rig):
 
     run = rig.session.read_on_line(run_doc)
     assert run["active"] is False and "afterRun" in run
+    assert live_tasks(rig.session, rig.storage, rig.child) == []
+
+
+@pytest.mark.parametrize("queued", [True, False])
+def test_a_follow_up_queued_while_a_child_answer_waits_wins(rig, queued):
+    """A child run waits for its ``onYield`` task (B33). A follow-up queued
+    to the child meanwhile wins over the task's continuation: the answer
+    stands and the final boundary starts its run."""
+    from test_hook_tasks import MORE, Deciders
+
+    seen = {}
+    agent = AgentRig(rig.tmp, ((), (), ()))
+    deciders = Deciders("onYield", {"continue": MORE}, threading.Event())
+    agent.registry.install(deciders.extension)
+
+    async def phase(_row, runtime, _context):
+        handle = await runtime.conversation(rig.child)
+        first = await handle.submit({"type": "input", "content": "one"})
+        waits = asyncio.create_task(first.wait())
+        while not deciders.entered.is_set():
+            await asyncio.sleep(0.01)
+        if queued:
+            await handle.submit(
+                {"type": "input", "content": "two", "whenBusy": "followUp"}
+            )
+        deciders.gate.set()
+        seen["first"] = await waits
+        await handle.wait_for_idle()
+        await runtime.commit(lambda _tx, _row: DONE)
+
+    assert run_agent(rig, agent, phase) == DONE
+    entries, _rows = history(rig.session, rig.storage, rig.child)
+    assert kinds(entries) == ["pi.user", "pi.assistant"] * 2
+    assert [text_of(e) for e in entries][::2] == ["one", "two" if queued else MORE]
+    answer = entries[1 if queued else 3]["id"]
+    assert (seen["first"]["status"], seen["first"]["answer"]) == ("done", answer)
     assert live_tasks(rig.session, rig.storage, rig.child) == []
 
 

@@ -182,6 +182,15 @@ def read_yield(checkpoint: object) -> tuple[int, list[int]]:
     return safe_integer(checkpoint["answer"]), task_ids(checkpoint)
 
 
+def waiting_answer(record: Tree) -> int | None:
+    """The answer a generation waits with in ``yield``, if it does."""
+    state = record["state"]
+    checkpoint = state.get("checkpoint")
+    if type(checkpoint) is not dict or checkpoint.get("phase") != YIELD:
+        return None
+    return read_yield(checkpoint)[0]
+
+
 def read_after_tools(checkpoint: object) -> tuple[Tree, list[int]]:
     """The round's ``tools`` checkpoint and the hooks' tasks."""
     if (

@@ -557,7 +557,9 @@ async def _end_yielding(tx: AsyncTx, failure: Failure, cut: RunCut) -> None:
     """End a run in ``yield`` with its answer (Pi ``answerOf``)."""
     run, answer, cid = failure.run, failure.answer, failure.conversation_id
     assert answer is not None
-    del run["yield"]
+    if "yield" in run:
+        # A retry of a run that ended already waited without the mark.
+        del run["yield"]
     if failure.attempt is not None:
         await record_attempt(tx, cid, failure.attempt, answer=answer, cut=cut)
         return

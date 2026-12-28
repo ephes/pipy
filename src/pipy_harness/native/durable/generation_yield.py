@@ -198,8 +198,10 @@ async def take_continuation(
     follow-up and no queued reset (reads only)."""
     if text is None:
         return None
-    if driver.catalog is None:
-        # Native generations without a product store have no inbox.
+    from .conversation_inputs import child_run
+
+    if driver.catalog is None and not await child_run(tx._tx, current):
+        # Without a product store only a child run has an inbox.
         return Yielded(text)
     from .inbox import has_queued_reset, prepare_boundary, queue_modes
 

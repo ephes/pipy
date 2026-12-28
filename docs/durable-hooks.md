@@ -44,7 +44,7 @@ or skipped silently, in a fresh run or in recovery.
 
 | Task | Adapted | Refused (not adapted yet) |
 | --- | --- | --- |
-| `pi.generation` | `beforeProviderRequest`, `onYield`, `afterTools`, `afterRun`, `onRunEnd` ([run ends](#seeing-every-run-end-onrunend)); pipy's own `prepareRequest` and `providerHeaders` ([DE44ze](#provider-request-and-header-hooks-de44ze)) | `beforeRequest`, `afterResponse`, `afterTools` |
+| `pi.generation` | `beforeProviderRequest`, `onYield`, `afterTools`, `afterRun`, `onRunEnd` ([run ends](#seeing-every-run-end-onrunend)); pipy's own `prepareRequest` and `providerHeaders` ([DE44ze](#provider-request-and-header-hooks-de44ze)) | `beforeRequest`, `afterResponse` |
 | `pi.tool` | `beforeTool`, `afterTool` | none |
 | `pi.compaction` | `beforeCompact` (DE29d, see [compaction](durable-compaction.md#hooks-retries-and-recovery-de29d)); pipy's own `providerHeaders` (DE44ze) | none |
 

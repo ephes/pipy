@@ -607,3 +607,32 @@ def test_a_reopened_product_ends_its_after_tools_round(tmp_path):
             assert later.asked == [] and wire.calls == []
 
     asyncio.run(asyncio.wait_for(again(), 60))
+
+
+def test_an_abort_records_the_answer_of_a_retry_of_an_ended_run(tmp_path):
+    """The run ended before its retry, whose answer then waits for a task: an
+    abort records that attempt with the answer; the input stays unanswered."""
+
+    async def scenario(p, deciders, wire):
+        wire.failure = True
+        admission = await p.submit("input")
+        failed = await p.resume()
+        wire.failure = False
+        retry = await p.authorize_retry(failed.task_id, nonce=NONCE)
+        running = asyncio.create_task(
+            p.resume(DurableRunSelection(retry.new_task_id, NONCE))
+        )
+        await until(deciders.entered.is_set)
+        await p.abort()
+        assert (await running).inspection.outcome == "aborted"
+        seen = await state(p)
+        answers = [e for e, kind, _ in seen["trace"] if kind == "pi.assistant"]
+        run = seen["runs"][admission.generation_task_id]
+        assert run["active"] is False
+        assert run["attempts"] == [
+            {"taskId": retry.new_task_id, "status": "done", "answer": answers[-1]}
+        ]
+        submission = seen["submissions"][admission.submission_id]
+        assert submission["status"] == "unanswered"
+
+    product(tmp_path, scenario, {"continue": MORE})

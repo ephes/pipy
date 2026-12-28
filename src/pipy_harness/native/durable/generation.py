@@ -756,13 +756,20 @@ class _Generation:
         """
         from .submissions import after_failed_run, prepare_failure
 
-        return await prepare_failure(
+        failure = await prepare_failure(
             tx._tx,
             current["conversationId"],
             current["id"],
             policy=after_failed_run(self.after_failed_run) if policy else None,
             modes=self.queue_modes if self._consumes_inbox() else None,
         )
+        if failure is not None and failure.attempt is not None:
+            from .hook_tasks import waiting_answer
+
+            if not failure.attempt.controls:
+                # Its run ended before: only the checkpoint names the answer.
+                failure.answer = waiting_answer(current)
+        return failure
 
     def _consumes_inbox(self) -> bool:
         """Boundaries need the saved tool catalog unchanged.
