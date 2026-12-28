@@ -86,7 +86,16 @@ async def abort_tool_task(
     await runtime.commit(read, context)
     ending = found[0]
     if ending is None:
-        await runtime.commit(settle_aborted_tool, context)
+        subject = (
+            await driver.subject(record, runtime, aborted=True)
+            if driver is not None
+            and is_nested(record)
+            and _hooks_may_run(runtime, record)
+            else None
+        )
+        await runtime.commit(
+            lambda tx, current: settle_aborted_tool(tx, current, None, subject), context
+        )
         return
     source = scheduler_source(runtime)
     runner = None
@@ -117,10 +126,17 @@ async def abort_tool_task(
         started=ending.started,
     )
 
+    # Tool code, like the hooks: none on the last attempt.
+    subject = (
+        await driver.subject(record, runtime, aborted=True)
+        if driver is not None and runner is not None and is_nested(record)
+        else None
+    )
+
     async def store(tx: TaskTx, current: Tree) -> Tree:
         if OwnedJson(current["state"]) != OwnedJson(ending.state):
             refuse()
-        return await settle_aborted_tool(tx, current, settled)
+        return await settle_aborted_tool(tx, current, settled, subject)
 
     await runtime.commit(store, context)
 
@@ -159,6 +175,7 @@ async def settle_aborted_tool(
     tx: TaskTx,
     current: Tree,
     settled: tuple[ToolExecutionOutcome, Tree] | None = None,
+    subject: Tree | None = None,
 ) -> Tree:
     """An abort never reissues a tool. Preserve its receipt or verified
     settlement; otherwise settle the result Pi's abort handler writes:
@@ -201,7 +218,8 @@ async def settle_aborted_tool(
         )
     outcome, output = settled
     if is_nested(current):
-        result = await _store_nested(tx, current, {"nativeToolOutput": output})
+        saved = {"nativeToolOutput": output}
+        result = await _store_nested(tx, current, saved, subject)
     else:
         intent = frame.get("intent")
         key = (

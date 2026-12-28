@@ -534,9 +534,9 @@ def test_an_unsafe_nested_caller_abandons_its_own_nested_call(tmp_path, monkeypa
     saved = []
     real_store_nested = tool_abort._store_nested
 
-    async def store_nested(tx, current, output):
+    async def store_nested(tx, current, output, subject=None):
         saved.append(output["nativeToolOutput"])
-        return await real_store_nested(tx, current, output)
+        return await real_store_nested(tx, current, output, subject)
 
     monkeypatch.setattr(tool_abort, "_store_nested", store_nested)
     rows, (result,) = resumed(tmp_path, "outer")

@@ -88,10 +88,12 @@ def explicit_key(key: object) -> str:
     return text
 
 
-def nested_result(task_id: int, saved: Tree) -> Tree:
-    """What the caller's document stores for a settled nested call: its task
-    and its stored native output (the receipt's full fact)."""
-    return {"taskId": task_id, "output": saved["nativeToolOutput"]}
+def nested_result(task_id: int, saved: Tree, subject: Tree | None = None) -> Tree:
+    """What the caller's document stores for a settled nested call: its task,
+    its stored native output (the receipt's full fact) and what it acted on
+    when its tool says so (``tool_subject``)."""
+    result = {"taskId": task_id, "output": saved["nativeToolOutput"]}
+    return result if subject is None else {**result, "subject": subject}
 
 
 def returned(
@@ -140,6 +142,7 @@ def returned(
         # Pi ``nestedResult.usage``: the call's own spend, already charged
         # under its name when it settled (DE38b4).
         usage=message.usage,
+        subject=cast("Tree | None", copy_json(stored.get("subject"))),
     )
 
 
@@ -683,7 +686,7 @@ async def _key_call(
 
 def _key_result(state: Tree, task_id: int, call_id: str, name: str) -> Tree | None:
     """The result a key document stores, ``None`` when it has no ``result``
-    field; refused unless it is exactly ``nested_result`` of ``task_id``
+    field; refused unless it is a ``nested_result`` of ``task_id``
     (an object output) for the call ``call_id`` of ``name``."""
     if "result" not in state:
         return None
@@ -691,7 +694,8 @@ def _key_result(state: Tree, task_id: int, call_id: str, name: str) -> Tree | No
     try:
         if (
             type(stored) is not dict
-            or stored.keys() != {"taskId", "output"}
+            or stored.keys() - {"subject"} != {"taskId", "output"}
+            or type(stored.get("subject", {})) is not dict
             or type(stored["taskId"]) is not int
             or stored["taskId"] != task_id
             or type(stored["output"]) is not dict

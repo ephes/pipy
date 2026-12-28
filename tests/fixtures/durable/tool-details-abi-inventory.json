@@ -2177,7 +2177,7 @@
     },
     {
       "path": "src/pipy_harness/native/tools/base.py",
-      "current_sha256": "88d3eb105b36d1058deafaf634baef1cbb8933f82161284df6164b342150c08f",
+      "current_sha256": "b1f6cb338eeaab0b698d41966f871f884920cd7e98565065a4d602bc26398e30",
       "disposition": "Direct ToolExecutionResult owns normal values and applies a stdlib encoding predicate; extension forwarding retains its JSON text-copy policy. Nested/history DTOs copy values only; durable ingress retains exact binary64/plain JSON validation."
     },
     {
@@ -2192,7 +2192,7 @@
     },
     {
       "path": "src/pipy_harness/native/tools/edit.py",
-      "current_sha256": "02b6be03236b498f585298c1ee4ec929722288cdb933e36adf976acf5a234ca9",
+      "current_sha256": "09626dae967103ffb22f95652022a5b2db908845b312ac00c3d9b532a3492470",
       "disposition": "Builtin explicit absence uses NO_TOOL_DETAILS; real mapping metadata remains mapping, including error/limited-result branches."
     },
     {
@@ -2217,7 +2217,7 @@
     },
     {
       "path": "src/pipy_harness/native/tools/write.py",
-      "current_sha256": "80d792d7ea3934d9658fe334d2559c51e957bce4bd93500c6948968838062358",
+      "current_sha256": "d05e108e2d513666468a68d0f018c40c6c578d4fcf8d009a317d59ff99a36235",
       "disposition": "Builtin write result omits final details; generic DTO absent default is correct."
     },
     {

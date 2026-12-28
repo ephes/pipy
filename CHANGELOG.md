@@ -67,6 +67,9 @@ what is ported and what is missing.
   (`from`), and the key of an untagged prompt section may be any text.
 - An extension's `onRunEnd` hook sees every end of a durable run: with or
   without an answer, why, and from which entry to which.
+- The details of a script's tool calls name the file that `write` or `edit`
+  changed. Before, a call with long content lost its path to the cut. Other
+  tools can name what they acted on with `subject`.
 - `ConversationTranscript` shows one gap for one run of missing entries and
   keeps the `earlier` marker.
 

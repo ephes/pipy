@@ -31,6 +31,7 @@ from ..tool_adapters import declaration_revision
 from ..tool_execution import ToolRegistration
 from ..tool_output_values import OutputLimits
 from ..tool_resolution import executable_tool
+from ..tool_subject import file_path
 from .bash import create_bash_tool
 from .file_tools import create_edit_tool, create_write_tool
 from .read import create_read_tool
@@ -61,6 +62,7 @@ def coding_tool(port: ToolPort) -> DurableTool:
         declaration_revision(port.definition),
         "unsafe",
         TAIL_LIMITS if name in SHELL_TOOLS else HEAD_LIMITS,
+        subject=file_path if name in ("write", "edit") else None,
     )
     return executable_tool(registration)
 

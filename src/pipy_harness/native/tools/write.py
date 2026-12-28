@@ -16,8 +16,10 @@ like Pi's
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from pipy_harness.native.tools.base import (
     ToolArgumentError,
@@ -77,6 +79,10 @@ class WriteTool:
                 "additionalProperties": False,
             },
         )
+
+    def subject(self, arguments: Mapping[str, Any], _outcome: object) -> dict[str, Any]:
+        """What a call acts on, for a durable script's list of its calls."""
+        return {"path": arguments["path"]}
 
     def invoke(self, request: ToolRequest, context: ToolContext) -> ToolExecutionResult:
         path_arg = request.arguments["path"]

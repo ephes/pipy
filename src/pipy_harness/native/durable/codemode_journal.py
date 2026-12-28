@@ -1076,6 +1076,9 @@ class CodemodeCall:
             _row_error(call.name, structured, result, outcome),
             failed=result.is_error,
         )
+        if result.subject is not None and call.id in self._rows:
+            # Whole, where the row's arguments are cut (Pi 1.11).
+            self._rows[call.id]["subject"] = dict(result.subject)
         if not structured and result.truncated is not None:
             self._truncated[call.id] = _truncation(call.name, result)
         return outcome

@@ -593,6 +593,25 @@ key (bridge U06 counts them below); any other caller never runs again.
   owns only ended nested calls can be adjudicated (`interrupted`) or
   retried; the retried call makes its nested calls again.
 
+**What a call acted on (`subject`, Pi 1.11).** A caller that lists its calls
+keeps their arguments only cut for display. A tool can say what such a list
+keeps whole: `ToolRegistration(..., subject=...)`, or a `subject` method of
+its port, gets the call's final arguments (a copy of the recorded intent)
+and, for a call that completed without error, its `ToolOutcome`
+(`structured_output`, `details`), and returns a small JSON object. `write`
+and `edit` give `{"path": ...}`. The nested result has it as `subject`, and
+code mode keeps it in the call's row of `details.calls`.
+
+- It is asked when a nested call that reached its intent settles, whatever
+  its ending; never for a model-issued call. A crash before the settling
+  commit asks again; a stored result is not computed again, and one stored
+  by an earlier pipy has none.
+- At most 1,024 characters of compact JSON. A longer value, no JSON object or
+  an exception is dropped whole and reported as an `extension_error`.
+- Differences from Pi: the nested result carries no `subject_dropped`
+  warning, only the report says so; and a call its settling caller ends in
+  its own commit has no subject, since no tool code runs there.
+
 Deviations from Pi: the abort handler of an ended nested call runs no
 `afterTool` hooks (Pi's does, below the restart limit), and a caller that
 ends it in its own commit (restart limit, policy drift, settlement) does

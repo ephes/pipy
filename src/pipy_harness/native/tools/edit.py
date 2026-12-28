@@ -161,6 +161,10 @@ class EditTool:
         args["edits"] = merged
         return args
 
+    def subject(self, arguments: Mapping[str, Any], _outcome: object) -> dict[str, Any]:
+        """What a call acts on, for a durable script's list of its calls."""
+        return {"path": arguments["path"]}
+
     def invoke(self, request: ToolRequest, context: ToolContext) -> ToolExecutionResult:
         path_arg = request.arguments["path"]
         raw_edits = request.arguments["edits"]

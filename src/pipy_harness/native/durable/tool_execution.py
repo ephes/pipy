@@ -47,6 +47,7 @@ from .hooks import (
     HookRunner,
     ToolHookParent,
     UnadaptedHook,
+    phase_agent,
     phase_hooks,
     scheduler_source,
 )
@@ -101,6 +102,7 @@ from .tool_structured import (
     without_unread,
     without_unstorable,
 )
+from .tool_subject import Subject, ToolOutcome, call_subject
 from .tool_values import (
     _model_declaration,
     checkpoint,
@@ -238,6 +240,10 @@ class ToolRegistration:
     # the port returned normally with a valid result that was no argument
     # refusal, as seen before ``afterTool``. Not part of the descriptor.
     on_receipt: Callable[[TaskTx, bool], Awaitable[None]] | None = None
+    # ``subject(arguments, outcome)`` (Pi 1.11, ``tool_subject``): what a
+    # nested call acted on, for a caller that lists its calls. Default: the
+    # port's own ``subject``. Not part of the descriptor.
+    subject: Subject | None = None
 
 
 def builtin_registrations() -> Mapping[str, ToolRegistration]:
@@ -347,6 +353,7 @@ class _Registration:
     shown: ToolDefinition | None = None
     # A request may declare it with its round's description (DE44zj).
     presentable: bool = False
+    subject: Subject | None = None
 
 
 def _capture(name: str, raw: ToolRegistration) -> _Registration:
@@ -388,6 +395,10 @@ def _capture(name: str, raw: ToolRegistration) -> _Registration:
         refuse()
     if raw.on_receipt is not None and not callable(raw.on_receipt):
         refuse()
+    own = raw.port.port if type(raw.port) is _RegistryPort else raw.port
+    subject = raw.subject or getattr(own, "subject", None)
+    if subject is not None and not callable(subject):
+        refuse()
     return _Registration(
         _PinnedPort(definition, raw.port.invoke, prepare, _own_mode(raw.port)),
         OwnedJson(descriptor),
@@ -398,6 +409,7 @@ def _capture(name: str, raw: ToolRegistration) -> _Registration:
         raw.on_receipt,
         _own_declaration(raw.port),
         type(raw.port) is _RegistryPort and raw.port.presentable is True,
+        subject,
     )
 
 
@@ -1341,6 +1353,7 @@ class _Tool:
         previous = checkpoint(record["state"]["checkpoint"])
 
         nested = is_nested(record)
+        subject = await self.subject(record, runtime) if nested else None
 
         async def settled(tx: TaskTx, current: Tree) -> Tree:
             _same(current, previous)
@@ -1372,7 +1385,7 @@ class _Tool:
             if not await end_nested(tx, current, restart=False, settling=True):
                 refuse()
             result = (
-                await _store_nested(tx, current, saved)
+                await _store_nested(tx, current, saved, subject)
                 if nested
                 else await _append_saved(tx, saved, outcome)
             )
@@ -1395,6 +1408,54 @@ class _Tool:
             return terminal
 
         await runtime.commit(settled)
+
+    async def subject(
+        self, record: Tree, runtime: TaskRuntime, *, aborted: bool = False
+    ) -> Tree | None:
+        """What this nested call acted on, as its tool's ``subject()`` says
+        (Pi 1.11): from the recorded intent, off the line. ``None`` before
+        an intent, for a tool without ``subject`` or one that no longer
+        resolves."""
+        name = record["input"]["call"]["name"]
+        source = scheduler_source(runtime)
+        if source is None:
+            declared = [self.registrations.get(name)]
+        else:
+            declared = [
+                tool.registration or self.registrations.get(name)
+                for _, tool in source.registry.snapshot().tools()
+                if tool.name == name
+            ]
+        if not any(_declares_subject(one) for one in declared):
+            return None  # most tools: nothing to read
+        agent = await phase_agent(source, runtime)
+        registration = resolve(self, agent, name, nested=True)
+        if not isinstance(registration, _Registration):
+            return None
+        frame = checkpoint(record["state"]["checkpoint"])
+        found: list[Tree] = []
+
+        async def read(tx: TaskTx, current: Tree) -> None:
+            _same(current, frame)
+            found.append((await tx.doc(RECEIPT_DOC)).snapshot().thaw())
+
+        await runtime.commit(read)
+        intent, outcome = frame.get("intent"), None
+        try:
+            if found[0]:
+                saved, executed = receipt(found[0])
+                intent = saved["intent"]
+                ending = saved["nativeToolOutput"].get("ending", "completed")
+                if not (aborted or executed.result.is_error or ending != "completed"):
+                    outcome = ToolOutcome(
+                        executed.result.structured_content, executed.result.details
+                    )
+            if intent is None:
+                return None
+            arguments = cast(Tree, stored_arguments(intent["arguments"])())
+        except (ValueError, TypeError, KeyError, IndexError):
+            return None  # the settling commit judges an unreadable receipt
+        return call_subject(runtime, registration, agent, arguments, outcome)
 
     async def end_cut_off(
         self,
@@ -1642,7 +1703,15 @@ async def _append_saved(tx: TaskTx, saved: Tree, outcome: ToolExecutionOutcome) 
     return {"kind": "model", "entryId": entry.id}
 
 
-async def _store_nested(tx: TaskTx, current: Tree, saved: Tree) -> Tree:
+def _declares_subject(registration: object) -> bool:
+    port = getattr(registration, "port", None)
+    own = port.port if type(port) is _RegistryPort else port
+    return any(getattr(one, "subject", None) is not None for one in (registration, own))
+
+
+async def _store_nested(
+    tx: TaskTx, current: Tree, saved: Tree, subject: Tree | None = None
+) -> Tree:
     """Write a nested call's result into its caller's document (Pi
     ``settle``). A caller ends its live nested calls before it settles
     (DE24c), so this refuses unless the caller still lists this task under
@@ -1658,7 +1727,7 @@ async def _store_nested(tx: TaskTx, current: Tree, saved: Tree) -> Tree:
     state = cast(Tree, document.snapshot().thaw())
     if state.get("taskId") != current["id"] or "result" in state:
         refuse()
-    document.update({"result": nested_result(current["id"], saved)})
+    document.update({"result": nested_result(current["id"], saved, subject)})
     _, outcome = read_native_tool_output(saved["nativeToolOutput"])
     if outcome.result.usage is not None:
         ledger = await tx.doc(USAGE_DOC)

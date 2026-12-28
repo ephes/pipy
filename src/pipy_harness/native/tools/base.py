@@ -779,7 +779,9 @@ class NestedToolResult:
     tool's name when the call settled; it is never part of the calling
     tool's own spend. ``truncated`` is the diagnostic that says a durable
     call's text was cut (code ``truncated``) and ``full_output`` the one
-    naming where the whole text is; ``None`` without one.
+    naming where the whole text is; ``None`` without one. ``subject`` is what
+    a durable call acted on, as its tool says from the call's final arguments
+    (Pi ``NestedToolExecutionResult.subject``), such as the file it wrote.
     """
 
     content: str
@@ -798,6 +800,7 @@ class NestedToolResult:
     truncated: str | None = None
     full_output: str | None = None
     usage: AgentMessageUsage | None = None
+    subject: Mapping[str, Any] | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "details", copy_tool_details(self.details))
