@@ -192,8 +192,10 @@ async def resume_parked(
     hooks = await driver._hooks(runtime, context)
     driver._parent(hooks, record)
     if ending is not None:
-        # The tool does not run again, so nothing collects its outside work.
-        await cancel_parked(driver, runtime, hooks.agent, record, call)
+        if ending == "salvage":
+            # Nothing else collects its outside work. Once: a call cut off
+            # again after the limit ends without any code of the tool.
+            await cancel_parked(driver, runtime, hooks.agent, record, call)
         await driver.end_cut_off(
             record, runtime, previous, call, hooks, ending == "salvage"
         )

@@ -265,6 +265,8 @@ def catalog_admission(storage: Storage, facts: Tree, catalog: RecoveryCatalog) -
             raise ResolutionError("incompatible")
         if child["id"] in (row["id"], parent["id"]) or catalog.unchanged:
             continue
+        # Stricter than the product's preflight on purpose: a sibling that is
+        # parked, or would run again, is no settled evidence.
         if (
             committed(storage, child, cast(Tree, catalog.current.thaw())).disposition
             == "replay"

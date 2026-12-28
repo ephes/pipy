@@ -359,10 +359,13 @@ def test_an_aborted_park_that_is_not_json_still_ends_the_call(chat):
     assert port.cancels == []
 
 
-def test_a_woken_call_at_the_restart_limit_lets_the_tool_clean_up(chat, monkeypatch):
+@pytest.mark.parametrize("ends", ["salvage", "end"])
+def test_a_woken_call_at_the_restart_limit_cleans_up_once(chat, monkeypatch, ends):
+    """``end`` is a call cut off again after the limit: no code of the tool."""
+
     def ending(_self, record):
         parked = record["state"]["checkpoint"]["phase"] == "parked"
-        return "end" if parked else None
+        return ends if parked else None
 
     port = Sleeper(waiting)
     row = parked(chat, port).gated()
@@ -370,7 +373,8 @@ def test_a_woken_call_at_the_restart_limit_lets_the_tool_clean_up(chat, monkeypa
     chat.signal(row["id"], YES)
     assert chat.done() == "completed"
     assert len(port.runs) == 1
-    assert [saved for *_, saved in port.cancels] == [{"job": 7}]
+    expected = [{"job": 7}] if ends == "salvage" else []
+    assert [saved for *_, saved in port.cancels] == expected
 
 
 def test_a_product_reopens_a_woken_run_of_a_newer_revision(tmp_path, monkeypatch):
