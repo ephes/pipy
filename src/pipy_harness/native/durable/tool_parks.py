@@ -113,6 +113,7 @@ async def park_call(
     """Commit the sleep in place of a result; why the park is invalid instead
     when it breaks a rule (nothing to wait for, a used key, a bad deadline,
     a checkpoint that is not JSON, work of its own still running)."""
+    from .scheduler import InvocationEnded
     from .tool_execution import PROGRESS_DOC, _same
 
     checkpoint: Tree = {
@@ -139,6 +140,10 @@ async def park_call(
         await runtime.commit(change)
     except (TypeError, ValueError) as error:
         return str(error)
+    except InvocationEnded:
+        # Aborted between the tool's return and this commit.
+        lose_park(runtime, parked.park)
+        raise
     return None
 
 
@@ -187,6 +192,8 @@ async def resume_parked(
     hooks = await driver._hooks(runtime, context)
     driver._parent(hooks, record)
     if ending is not None:
+        # The tool does not run again, so nothing collects its outside work.
+        await cancel_parked(driver, runtime, hooks.agent, record, call)
         await driver.end_cut_off(
             record, runtime, previous, call, hooks, ending == "salvage"
         )
@@ -303,24 +310,33 @@ async def _cancel(
         raise RuntimeError("cancel reports no details")
 
     stop = threading.Event()
-    api = tool_api(
-        runtime, call.provider_correlation_id, refused, stop, agent, {"saved": saved}
-    )
-    env = await tool_env(runtime)
-    context = DurableToolContext(
-        Path(final["workspace"]),
-        cancel_event=stop,
-        call_key=final["key"],
-        api=api,
-        env=None if env is NO_ENV else cast(Any, env),
-    )
-    arguments = MappingProxyType(cast(Tree, OwnedJson(final["arguments"]).thaw()))
+    api: Any = None
     try:
+        # A lost park's checkpoint was never committed: it may not be JSON.
+        saved = OwnedJson(saved).thaw()
+        api = tool_api(
+            runtime,
+            call.provider_correlation_id,
+            refused,
+            stop,
+            agent,
+            {"saved": saved},
+        )
+        env = await tool_env(runtime)
+        context = DurableToolContext(
+            Path(final["workspace"]),
+            cancel_event=stop,
+            call_key=final["key"],
+            api=api,
+            env=None if env is NO_ENV else cast(Any, env),
+        )
+        arguments = MappingProxyType(cast(Tree, OwnedJson(final["arguments"]).thaw()))
         await owned_call(lambda: cancel(arguments, context), own_thread=True)
     except Exception as error:  # noqa: BLE001 - tool code; the call ends anyway
         runtime.report(error)
     finally:
-        await api.join()
+        if api is not None:
+            await api.join()
 
 
 __all__ = ["ToolPark"]

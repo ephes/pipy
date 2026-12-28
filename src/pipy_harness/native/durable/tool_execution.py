@@ -1009,7 +1009,7 @@ class _Tool:
         hooks = await self._hooks(runtime, context)
         self._parent(hooks, record)
 
-        nested = is_nested(record)
+        nested, woken = is_nested(record), "wake" in previous
         # What a replay runs: the registration the call resolves to now.
         resolved: list[_Registration | None] = []
 
@@ -1021,7 +1021,9 @@ class _Tool:
                 self.catalog.next_snapshot(
                     actual, current["conversationId"], model.snapshot
                 )
-                self.catalog.validate_intent(previous["intent"], model.call.tool_name)
+                self.catalog.validate_intent(
+                    previous["intent"], model.call.tool_name, woken=woken
+                )
             saved_doc = await tx.doc(RECEIPT_DOC)
             raw_saved = saved_doc.snapshot().thaw()
             retained = (
@@ -1065,7 +1067,9 @@ class _Tool:
             # valid receipt still wins unchanged.
             cut_off = limited and decision.disposition in ("replay", "interrupted")
             if decision.disposition == "replay" and not cut_off:
-                if self.catalog is not None and not self.catalog.covers:
+                changed = self.catalog is not None and not self.catalog.covers
+                # A woken call recorded the revision it runs again as (B31).
+                if changed and not woken:
                     refuse()
                 replay.append(model.call)
                 return None

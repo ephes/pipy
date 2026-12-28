@@ -278,7 +278,9 @@ def catalog_admission(storage: Storage, facts: Tree, catalog: RecoveryCatalog) -
                 for c in assistant.tool_calls
                 if c.provider_correlation_id == child["input"]["callId"]
             )
-            catalog.validate_intent(frame["intent"], call.tool_name)
+            catalog.validate_intent(
+                frame["intent"], call.tool_name, woken="wake" in frame
+            )
     # The shared changed-catalog frontier predicate (DE13e): no unstarted
     # slot and no recorded or projected ``terminate`` in the round.
     changed_frontier(storage, parent, facts["tasks"], catalog, row["id"])

@@ -675,7 +675,9 @@ differs, the call ends with `tool_unavailable` when it wakes.
 
 **Cleaning up.** The optional `cancel(arguments, context)` of the port runs when
 a sleeping call is aborted. It also runs when a woken run was cut off and the
-tool is not replay-safe. `context.api.checkpoint` is the last park's. It may
+tool is not replay-safe, and when a woken call ends at the restart limit. The
+call ends only after `cancel` returns, and its `context.cancel_event` is never
+set, so `cancel` must limit its own time. `context.api.checkpoint` is the last park's. It may
 run more than once, and an error it raises is only reported. It does not run
 for a nested call that its caller leaves behind when it ends, or when the
 tool is no longer registered.

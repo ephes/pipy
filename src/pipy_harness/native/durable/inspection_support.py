@@ -81,7 +81,11 @@ def _model_call(
     support: InspectionSupport,
     current: Tree,
 ) -> None:
-    """Refuse a model-issued call this support cannot run as offered."""
+    """Refuse a model-issued call this support cannot run as offered. The
+    wake of a parked call resolves the tool, in any revision, or ends the
+    call without it (B31), so nothing holds it."""
+    if row["state"]["checkpoint"]["phase"] == "parked":
+        return
     if not _narrowed(storage, row, current):
         _registration(row, call, snapshot, support)
 

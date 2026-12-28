@@ -67,6 +67,10 @@ def _kept(saved: Tree, live: Tree) -> bool:
     return OwnedJson(plain) == OwnedJson(saved)
 
 
+def _without(descriptor: Tree, names: tuple[str, ...]) -> Tree:
+    return {k: v for k, v in descriptor.items() if k not in names}
+
+
 @dataclass(frozen=True, slots=True)
 class RecoveryCatalog:
     identity: OwnedJson
@@ -134,14 +138,19 @@ class RecoveryCatalog:
         saved = cast(Tree, self.identity.thaw())["tools"]["tools"]
         return cast(Tree | None, saved.get(name))
 
-    def validate_intent(self, final: Tree, name: str) -> None:
+    def validate_intent(self, final: Tree, name: str, *, woken: bool = False) -> None:
+        """Refuse an intent the saved catalog did not declare. ``woken``: a
+        call that woke from a park recorded the revision and replay policy
+        the tool had then, which may be newer (B31)."""
+        free = ("revision", "replay") if woken else ()
         saved = cast(Tree, self.identity.thaw())["tools"]
         registered = saved["tools"].get(name)
         if (
             registered is None
             or not registered["supported"]
             or saved["workspace"] != final["workspace"]
-            or OwnedJson(registered["descriptor"]) != OwnedJson(final["definition"])
+            or OwnedJson(_without(registered["descriptor"], free))
+            != OwnedJson(_without(final["definition"], free))
         ):
             refuse()
 

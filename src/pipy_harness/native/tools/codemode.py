@@ -44,6 +44,8 @@ def script_reach(arguments: Mapping[str, Any]) -> ToolReach:
     if _DISCOVERY_GLOBALS.search(code) or _ANY_SERVER.search(code):
         return "all"
     words = _WORDS.findall(code)
+    if not words:
+        return ()
     return (*words, "".join(words).replace("_", ""))
 
 

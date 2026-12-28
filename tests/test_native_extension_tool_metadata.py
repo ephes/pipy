@@ -554,14 +554,22 @@ def test_get_all_tools_is_a_capability_of_the_context() -> None:
 @pytest.mark.parametrize(
     ("code", "expected"),
     [
-        # Pi `getScriptReach`: the words of the source name the tools.
+        # Pi `getScriptReach`: the words of the source name the tools; the
+        # last one is the whole source without its punctuation.
         (
             "text(tools.mcp__docs__search({'q': 'x'}))",
-            ("text", "tools", "mcp__docs__search", "q", "x"),
+            (
+                "text",
+                "tools",
+                "mcp__docs__search",
+                "q",
+                "x",
+                "texttoolsmcpdocssearchqx",
+            ),
         ),
         (
             "tools['mcp__docs__' + name]()",
-            ("tools", "mcp__docs__", "name"),
+            ("tools", "mcp__docs__", "name", "toolsmcpdocsname"),
         ),
         ("", ()),
         # A discovery global lets the script call any tool by a computed name.
@@ -570,7 +578,7 @@ def test_get_all_tools_is_a_capability_of_the_context() -> None:
         ("describe_tool('read')", "all"),
         ("describe_namespace('mcp__docs')", "all"),
         # Only whole words count.
-        ("my_search_tools_helper()", ("my_search_tools_helper",)),
+        ("my_search_tools_helper()", ("my_search_tools_helper", "mysearchtoolshelper")),
     ],
 )
 def test_codemode_reach_follows_the_script(code: str, expected: object) -> None:

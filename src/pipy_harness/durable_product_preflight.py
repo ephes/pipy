@@ -153,14 +153,18 @@ def _recovery_preflight(
         )
         if not (limited and frame["phase"] == "call"):
             decision = committed(storage, row, config.tools(), catalog.row)
-            if decision.disposition == "replay" and not limited:
+            # A woken call runs again only as the revision it recorded.
+            woken = "wake" in frame
+            if decision.disposition == "replay" and not limited and not woken:
                 raise DurableProductError("incompatible")
         if frame["phase"] == "execute":
             call_id = row["input"]["callId"]
             call = next(
                 c for c in assistant.tool_calls if c.provider_correlation_id == call_id
             )
-            catalog.validate_intent(frame["intent"], call.tool_name)
+            catalog.validate_intent(
+                frame["intent"], call.tool_name, woken="wake" in frame
+            )
 
 
 def _limit_ends(policy: RestartPolicy, row: Tree) -> bool:

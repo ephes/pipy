@@ -13,17 +13,23 @@ from typing import Any, cast
 import pytest
 from generation_support import definition, seed
 from report_routes import report_routes_reset, route  # noqa: F401 - autouse
+from test_product_session import profile
 from test_tool_boundaries import isolated
 from test_tool_gates import APPROVAL, DAY, YES, Chat, waited
 from test_tool_hooks import harness, tool_hooks
 from test_tool_nested import PLANS, nested_definitions, refused, tool_results
 from tool_support import CountedWire, database
 
+from pipy_harness.durable_product_api import (
+    create_durable_product_session,
+    open_durable_product_session,
+)
 from pipy_harness.native.agent.request import snapshot_provider_request
 from pipy_harness.native.durable import tool_execution
 from pipy_harness.native.durable.generation_agent import AgentSource, DurableTool
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.registry import Extension, Registry
+from pipy_harness.native.durable.scheduler import TaskRuntime
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.tool_execution import (
@@ -286,6 +292,21 @@ def test_an_abort_lets_the_tool_clean_up(chat):
     assert chat.signal(row["id"], YES) == "closed"
 
 
+async def abort_then(chat, act):
+    """Abort the conversation and ``act`` once the call is marked."""
+    aborting = asyncio.create_task(
+        chat.scheduler.aabort_conversation(chat.conversation)
+    )
+
+    def marked():
+        call = next(r for r in chat.rows() if r["kind"] == "pi.tool")
+        return call["abortRequested"]
+
+    await asyncio.to_thread(waited, marked)
+    act()
+    await aborting
+
+
 def test_an_abort_while_the_tool_parks_lets_it_clean_up(chat):
     entered, release = threading.Event(), threading.Event()
 
@@ -297,23 +318,115 @@ def test_an_abort_while_the_tool_parks_lets_it_clean_up(chat):
     port = Sleeper(late)
     parked(chat, port)
     assert entered.wait(10)
-
-    async def abort():
-        aborting = asyncio.create_task(
-            chat.scheduler.aabort_conversation(chat.conversation)
-        )
-        await asyncio.to_thread(
-            waited,
-            lambda: next(r for r in chat.rows() if r["kind"] == "pi.tool")[
-                "abortRequested"
-            ],
-        )
-        release.set()
-        await aborting
-
-    asyncio.run(abort())
+    asyncio.run(abort_then(chat, release.set))
     assert chat.done() == "aborted"
     assert [saved for *_, saved in port.cancels] == [{"job": 8}]
+
+
+def test_an_abort_before_the_parks_commit_lets_the_tool_clean_up(chat, monkeypatch):
+    """The tool returned its park; the abort arrives before it is stored."""
+    entered, release = threading.Event(), threading.Event()
+    commit = tool_execution.park_call
+
+    async def late(*args):
+        entered.set()
+        while not release.is_set():
+            await asyncio.sleep(0.01)
+        return await commit(*args)
+
+    monkeypatch.setattr(tool_execution, "park_call", late)
+    port = Sleeper(waiting)
+    parked(chat, port)
+    assert entered.wait(10)
+    asyncio.run(abort_then(chat, release.set))
+    assert chat.done() == "aborted"
+    assert [saved for *_, saved in port.cancels] == [{"job": 7}]
+
+
+def test_an_aborted_park_that_is_not_json_still_ends_the_call(chat):
+    entered, release = threading.Event(), threading.Event()
+
+    def late(context):
+        entered.set()
+        assert release.wait(10)
+        return ToolPark(until=context.api.now() + DAY, checkpoint={1, 2})
+
+    port = Sleeper(late)
+    parked(chat, port)
+    assert entered.wait(10)
+    asyncio.run(abort_then(chat, release.set))
+    assert chat.done() == "aborted"
+    assert port.cancels == []
+
+
+def test_a_woken_call_at_the_restart_limit_lets_the_tool_clean_up(chat, monkeypatch):
+    def ending(_self, record):
+        parked = record["state"]["checkpoint"]["phase"] == "parked"
+        return "end" if parked else None
+
+    port = Sleeper(waiting)
+    row = parked(chat, port).gated()
+    monkeypatch.setattr(TaskRuntime, "restart_ending", ending)
+    chat.signal(row["id"], YES)
+    assert chat.done() == "completed"
+    assert len(port.runs) == 1
+    assert [saved for *_, saved in port.cancels] == [{"job": 7}]
+
+
+def test_a_product_reopens_a_woken_run_of_a_newer_revision(tmp_path, monkeypatch):
+    """Parked under revision 1, woken and cut off under revision 2: the next
+    open takes the run over, as the revision the call woke with."""
+    isolated(monkeypatch, tmp_path)
+    database(tmp_path)
+    wire = CountedWire(tmp_path, ("keyed",))
+    release = threading.Event()
+
+    def options(port, revision):
+        return {
+            "workspace": tmp_path,
+            "profile": profile(tmp_path, wire),
+            "tools": {"keyed": ToolRegistration(port, "test.job", revision, "safe")},
+        }
+
+    def first(context):
+        return ToolPark(until=context.api.now() + 1000, checkpoint={"job": 7})
+
+    def stuck(_context):
+        assert release.wait(10)
+        raise RuntimeError("cut off")
+
+    async def cut(opening, port, *, submit=False):
+        product = await opening
+        if submit:
+            await product.submit("input")
+        running = asyncio.create_task(product.resume())
+        await asyncio.to_thread(waited, lambda: port.runs or running.done())
+        assert port.runs, running.exception() or running.result().inspection
+        await asyncio.sleep(0.2)
+        closing = asyncio.create_task(product.close())
+        await asyncio.sleep(0.2)
+        release.set()
+        await closing
+        await asyncio.gather(running, return_exceptions=True)
+
+    async def scenario():
+        path = tmp_path / "product.sqlite"
+        port = Sleeper(first)
+        opening = create_durable_product_session(path, **options(port, "1"))
+        await cut(opening, port, submit=True)
+        release.clear()
+        port = Sleeper(stuck)
+        await cut(open_durable_product_session(path, **options(port, "2")), port)
+        assert port.runs[0][1]["reason"] == "time"
+        port = Sleeper(lambda context: f"{context.api.checkpoint}")
+        async with await open_durable_product_session(
+            path, **options(port, "2")
+        ) as product:
+            result = await product.resume()
+            assert result.inspection.outcome == "completed"
+        assert [saved for *_, saved in port.runs] == [{"job": 7}]
+
+    asyncio.run(asyncio.wait_for(scenario(), 60))
 
 
 def test_a_cancel_that_raises_is_reported_and_the_call_still_ends(chat):
