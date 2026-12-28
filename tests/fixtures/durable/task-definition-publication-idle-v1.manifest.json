@@ -3,7 +3,7 @@
   "phase": "task-definition-publication-idle-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "restart_policy_live": "c24e4e1659ddc26d1da3ed1b13d3cb67e984f4f4680647e12f6c20e9076932df"
+    "restart_policy_live": "bf3a7039249d17702f76ea3ce400d36b61b4b94d854aba636fbb8dba87f67228"
   },
   "closure": {
     "CHANGELOG.md": "ac8b1f96534652964702023b9dc459842fbc00f4efc52b291d5ef464e3308723",
@@ -29,7 +29,7 @@
     "docs/sdk.md": "df76a72852b6e12d006a1521a869853c7be7c2c2b90429c900fe65c34fd98b5b",
     "docs/session-storage.md": "3d1e84c7ba8e5584f900ee251eeb3625aad1c725c36b17a28515ac32f3ae0055",
     "docs/specs/2026-10-19-durable-execution-evidence.md": "88b7cdf546e7554f2d75100dbe5df78b316c3fea422cc1b02bec9ebdfa777172",
-    "docs/specs/2026-10-19-durable-execution-plan.md": "9f30d561e724dc983b7537bda11d97bb9de1945878a209f5d9b9a238b7b35e99",
+    "docs/specs/2026-10-19-durable-execution-plan.md": "1ac631b02f5ece4ce4e1ba755e090f1e9e99a68ceb9868bb446bea0cd4e74a2c",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-27-de13c1-interrupted-continuation-plan.md": "4dadbf722734c313860f1e2a70b081f3663578efe34eeccf7618c26c7aaabc92",
     "docs/specs/2026-10-27-de13c2-explicit-historical-adjudication-plan.md": "083d1ba8b339792a76c77d9c33e19c90cb8071e3f650ac9c76d8086f152328b2",

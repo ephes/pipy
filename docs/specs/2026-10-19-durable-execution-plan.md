@@ -2,8 +2,7 @@
 
 Status: **execution authorized; DE01 and DE02 with all children landed;
 DE03a/b/c/d1/d2 and cumulative DE03d/DE03 landed; DE04a, DE04b1a, DE04b1b2 and DE04b1b1 LANDED; DE04/DE04b/DE04b1b/DE04b1b3 LANDED, DE04b1b3a and DE04b1b3b LANDED (owner policy266 resolved: persisted value); DE32a LANDED, DE32 IN_PROGRESS, DE32b OPEN; DE06a/DE06b and cumulative DE06 LANDED; DE07/DE08/DE09/DE10/DE11/DE12 LANDED**,
-2026-10-24; retargeted to literal Pi durable release 1.5.0 on 2026-11-03 and to the
-current release, 1.12.0, on 2026-12-28 (section 7). Authored
+2026-10-24; retargeted to Pi durable 1.5.0 on 2026-11-03 and to 1.12.0 on 2026-12-28 (section 7). Authored
 by GPT-6.1 Sol at high effort. The owner authorized the DE00–DE45 campaign after
 the planning handoff. The final plan review returned **ISSUES, Suggestions only**;
 its two wording suggestions were applied before the frozen handoff. This is not

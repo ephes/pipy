@@ -3,7 +3,7 @@
   "phase": "tool-execution-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "generation": "414f2b12e4067dbfbd34331505f37f567832d778dd07bf3ec2e6918c4174ba5c"
+    "generation": "cb8258da259f19d4128ac5ed074966d6db5b6e5f38ea7465495a3daac4f5b03a"
   },
   "closure": {
     "CHANGELOG.md": "ac8b1f96534652964702023b9dc459842fbc00f4efc52b291d5ef464e3308723",
@@ -20,7 +20,7 @@
     "docs/harness-spec.md": "bd3ab8c8575672ee68cc81be6c23c9835e8269cf396bfd3145749c33c23348c5",
     "docs/providers.md": "acb39846f7f53efe987cd1825103d929091ad9fd380d47c7d08b6cbc49a27100",
     "docs/specs/2026-10-19-durable-execution-evidence.md": "88b7cdf546e7554f2d75100dbe5df78b316c3fea422cc1b02bec9ebdfa777172",
-    "docs/specs/2026-10-19-durable-execution-plan.md": "9f30d561e724dc983b7537bda11d97bb9de1945878a209f5d9b9a238b7b35e99",
+    "docs/specs/2026-10-19-durable-execution-plan.md": "1ac631b02f5ece4ce4e1ba755e090f1e9e99a68ceb9868bb446bea0cd4e74a2c",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-28-de14a-restart-parking-plan.md": "318fcb43e983a7f5743e7b6fcc0e1ab2ded9df7103adfc170fda13d71beb5afd",
     "docs/specs/2026-10-28-de14b1-cold-task-migration-plan.md": "5b9282111b95044922f46c37e96518bc80b2fb4218a29c9b3f75b490878bd06d",
