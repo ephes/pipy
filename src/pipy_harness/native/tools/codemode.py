@@ -22,6 +22,11 @@ _DISCOVERY_GLOBALS = re.compile(
     re.ASCII,
 )
 _WORDS = re.compile(r"\w+", re.ASCII)
+# ``tools.mcp`` without the server's name after it: any server may follow.
+_ANY_SERVER = re.compile(
+    r"""\btools\s*(\.\s*mcp\b|\[\s*["']mcp["']\s*\])(?!\s*\.\s*\w|\s*\[\s*["'])""",
+    re.ASCII | re.IGNORECASE,
+)
 
 
 def script_reach(arguments: Mapping[str, Any]) -> ToolReach:
@@ -29,15 +34,17 @@ def script_reach(arguments: Mapping[str, Any]) -> ToolReach:
 
     Every tool when the script uses a discovery global, else the words of its
     source, so ``tools.mcp__docs__search`` and ``tools["mcp__docs__" + name]``
-    both name the ``mcp__docs`` namespace.
+    both name the ``mcp__docs`` namespace. The last word is the whole source
+    without its punctuation: it holds ``mcpdocs`` for ``tools.mcp.docs.search``.
     """
 
     code = arguments.get("code")
     if not isinstance(code, str):
         return ()
-    if _DISCOVERY_GLOBALS.search(code):
+    if _DISCOVERY_GLOBALS.search(code) or _ANY_SERVER.search(code):
         return "all"
-    return tuple(_WORDS.findall(code))
+    words = _WORDS.findall(code)
+    return (*words, "".join(words).replace("_", ""))
 
 
 # This small-file example is executed through the real product pipeline in tests.

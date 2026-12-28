@@ -62,13 +62,15 @@ def reaches_server(reach: _Reach, server: str) -> bool:
     """Whether a call with this reach needs the server (Pi ``reachesServer``).
 
     It reaches every tool, or one of its words contains the server's
-    namespace.
+    namespace, or the namespace without its punctuation, as in a script's
+    source squeezed to one word (``script_reach``).
     """
 
     if reach == "all":
         return True
     namespace = mcp_namespace(server)
-    return any(namespace in word for word in reach)
+    squeezed = "".join(filter(str.isalnum, namespace)).lower()
+    return any(namespace in word or squeezed in word.lower() for word in reach)
 
 
 def _call_reach(reaches_tools: ReachesTools, arguments_json: str) -> _Reach | None:

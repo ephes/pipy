@@ -264,8 +264,14 @@ def loose_name(name: str) -> str:
     """A name as models write it: lower case, ``.`` and ``/`` as ``__``, other
     characters invalid in identifiers as ``_``, without a leading ``mcp__``.
     ``GitHub``, ``mcp__github`` and ``github`` are one name."""
-    spelled = to_codemode_identifier(re.sub(r"[./]", "__", name.strip()))
-    return spelled.lower().removeprefix("mcp__")
+    spelled = re.sub(r"[./]", "__", name.strip())
+    return re.sub(r"[^A-Za-z0-9_]", "_", spelled).lower().removeprefix("mcp__")
+
+
+def _forms(tool: DurableTool) -> set[str]:
+    """What names the tool: its name and its identifier, which differ for a
+    keyword or a leading digit (``class`` and ``class_``)."""
+    return {loose_name(tool.name), loose_name(to_codemode_identifier(tool.name))}
 
 
 def _find_namespaces(catalog: Catalog, name: str) -> list[CodemodeNamespace]:
@@ -281,19 +287,19 @@ def _find_tools(catalog: Catalog, name: str) -> list[DurableTool]:
     """The tools ``name`` names: by the full name in any spelling, else with
     the namespace in front, else those whose name ends in ``__<name>``."""
     wanted = loose_name(name)
-    named = [tool for tool in catalog.tools if loose_name(tool.name) == wanted]
+    named = [tool for tool in catalog.tools if wanted in _forms(tool)]
     if named:
         return named
     prefixed = [
         tool
         for tool in catalog.tools
         if (own := catalog.namespace(tool)) is not None
-        and wanted == f"{loose_name(own.name)}__{loose_name(tool.name)}"
+        and wanted in {f"{loose_name(own.name)}__{form}" for form in _forms(tool)}
     ]
     if prefixed:
         return prefixed
     ending = f"__{wanted}"
-    found = [t for t in catalog.tools if loose_name(t.name).endswith(ending)]
+    found = [t for t in catalog.tools if any(f.endswith(ending) for f in _forms(t))]
     return found[:_MAX_NAME_MATCHES]
 
 
@@ -411,12 +417,12 @@ class _Types:
             parts = [self._type(part, depth, context) for part in schema["allOf"]]
             known = [f"({p})" if " | " in p else p for p in parts if p != "Any"]
             return " & ".join(known) or "Any"
-        if isinstance(schema.get("type"), list):
+        kinds = schema.get("type")
+        if isinstance(kinds, list):
+            # Each once: a repeated entry would render the schema below again.
+            once = [each for at, each in enumerate(kinds) if each not in kinds[:at]]
             return _union(
-                [
-                    self._type({**schema, "type": each}, depth, context)
-                    for each in schema["type"]
-                ]
+                [self._type({**schema, "type": e}, depth, context) for e in once]
             )
         return None
 
@@ -635,9 +641,10 @@ class _Answer:
             return
         if within:
             trial = _Answer(self.catalog)
+            trial.types, trial.headers = self.types.fork(), set(self.headers)
             if all(trial._fits(each, "full") for each in within):
-                for each in within:
-                    self._fits(each, "full")
+                self.types, self.headers = trial.types, trial.headers
+                self.blocks += trial.blocks
                 return
         where = "" if namespace is None else f" in {namespace}"
         found = _search(self.catalog, query, limit, within)
@@ -658,11 +665,15 @@ class _Answer:
         return "\n".join(filter(None, (header, _signature(tool, detail, types))))
 
     def _fits(self, namespace: CodemodeNamespace, detail: str) -> bool:
-        """Add the namespace's tools at ``detail`` when they fit the budget."""
+        """Add the namespace's tools at ``detail`` when they, with the types
+        they are the first to name, fit the budget."""
         types, seen = self.types.fork(), namespace.name in self.headers
         tools = [_signature(t, detail, types) for t in self.catalog.of(namespace)]
+        if not tools:
+            tools = ["# scripts can call none of its tools"]
         text = "\n".join(filter(None, (self._header(namespace), *tools)))
-        if len(text) > _NAMESPACE_BUDGET:
+        added = types.declarations()[len(self.types.named) :]
+        if len(text) + sum(map(len, added)) > _NAMESPACE_BUDGET:
             if not seen:
                 self.headers.discard(namespace.name)
             return False

@@ -12,13 +12,16 @@ declaration carries none.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 from test_durable_codemode_tool import Echo, codemode_registry, tool_of
 from test_durable_tool_search import DONE, Host, entries, system_messages
 from test_tool_boundaries import isolated
 
+from pipy_harness.native.durable.codemode_discovery import CodemodeNamespace
 from pipy_harness.native.durable.codemode_tool import (
     CODEMODE_EXTENSION,
     CODEMODE_MODELS_TOOL,
@@ -84,3 +87,19 @@ def test_the_section_lists_the_callable_tools_in_the_system_prompt(
         "</codemode>"
     )
     assert CODEMODE_TOOL_NAME in [tool.name for tool in system.tools_added]
+
+
+def test_a_namespace_without_a_callable_tool_is_not_in_the_section(tmp_path):
+    """An agent may enable only some tools; the section then names only what
+    its scripts can call. A deferred tool counts: ``api()`` finds it."""
+    spaces = tuple(CodemodeNamespace(f"mcp__{n}", f"mcp__{n}__") for n in "abc")
+    options = CodemodeToolOptions(namespaces=spaces)
+    ((section,), names) = codemode_extension(options).sections, ("a", "b")
+    first, second = (tool_of(Echo(tmp_path, f"mcp__{n}__echo")) for n in names)
+    agent = SimpleNamespace(callable=(first, replace(second, deferred=True)), tools=())
+    text = asyncio.run(section.render(SimpleNamespace(agent=agent)))
+    assert [each in text for each in ("mcp__a", "mcp__b", "mcp__c")] == [
+        True,
+        True,
+        False,
+    ]

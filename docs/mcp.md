@@ -1322,8 +1322,10 @@ are needed. Where they might not be, pipy waits:
 - **A codemode script** waits for the servers it names before it starts.
   pipy reads the script's source: `tools.mcp__docs__search(...)` and a name
   built as `"mcp__docs__" + kind` both wait for the server `docs` (a `-` in
-  a server's name is a `_` in the script). A script that uses
-  `search_tools`, `describe_namespace`, `describe_tool` or `ALL_TOOLS` waits
+  a server's name is a `_` in the script), as do other spellings such as
+  `tools.mcp.docs.search`. A script that uses `api(...)`,
+  `search_tools`, `describe_namespace`, `describe_tool` or `ALL_TOOLS`, or
+  `tools.mcp` on its own, waits
   for every enabled server, since it may call whatever it finds. A script
   that names no server waits for none.
 - **`tool_search`** waits for every enabled server, so it searches all their

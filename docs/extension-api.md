@@ -1057,8 +1057,8 @@ def activate(api):
   `"all"`, or the words of the input that may name the tools it reaches; a
   word refers to every tool or namespace whose name it contains, so words may
   over-match. The built-in `codemode` tool declares it: `"all"` for a script
-  that uses `search_tools`, `describe_tool`, `describe_namespace` or
-  `ALL_TOOLS`, otherwise the words of the script. `tool_search` declares
+  that uses `api(...)`, `search_tools`, `describe_tool`, `describe_namespace`
+  or `ALL_TOOLS`, otherwise the words of the script. `tool_search` declares
   `"all"`.
 
   pipy uses the reach before each call of the tool, after the `tool_call`

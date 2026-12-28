@@ -366,7 +366,9 @@ def _named_type(schema: Mapping[str, object], context: _Context) -> str:
 
     kind = schema.get("type")
     if _is_array(kind):
-        return _union([_to_type({**schema, "type": entry}, context) for entry in kind])
+        # Each once: a repeated entry would render the schema below it again.
+        kinds = [e for at, e in enumerate(kind) if e not in kind[:at]]
+        return _union([_to_type({**schema, "type": e}, context) for e in kinds])
     if isinstance(kind, str) and kind in _PRIMITIVES:
         return _PRIMITIVES[kind]
     if kind == "array":

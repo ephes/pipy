@@ -328,12 +328,14 @@ def codemode_extension(
 
     async def render(input: PromptInput) -> str | None:
         tools = section_tools(input.agent.callable)
+        # Deferred tools count: ``api()`` finds them.
+        catalog = script_catalog(input.agent.callable, chosen.namespaces)
         # The model knows the tools it is offered, but not what they return
         # to a script.
         known = {tool.name for tool in input.agent.tools}
         return codemode_section(
             tuple(tool for tool in tools if tool.name not in known),
-            chosen.namespaces,
+            tuple(each for each in catalog.namespaces if catalog.of(each)),
             chosen.inline_budget,
             tuple(tool for tool in tools if tool.name in known),
             chosen.inline,

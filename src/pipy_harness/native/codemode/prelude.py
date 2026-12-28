@@ -445,17 +445,22 @@ def _segments(name: str) -> list[str]:
 
 def _namespace(state: tuple[Any, ...], prefix: str) -> ToolNamespace | None:
     """The tools whose names start with the ``__``-separated parts of
-    ``prefix``, each compared but for case and punctuation."""
+    ``prefix``: exactly, else but for case and punctuation when only one
+    namespace is spelled so (``mcp__git_hub`` and ``mcp__github`` are two)."""
 
     wanted = _segments(prefix)
-    members: dict[str, str] = {}
     if not all(wanted):
         return None
+    found: dict[str, dict[str, str]] = {}
     for name in state[1]:
-        parts = _segments(name)
-        if len(parts) > len(wanted) and parts[: len(wanted)] == wanted:
-            members.setdefault("__".join(name.split("__")[len(wanted) :]), name)
-    return ToolNamespace(state, prefix, members) if members else None
+        parts, own = name.split("__"), _segments(name)
+        if len(parts) > len(wanted) and own[: len(wanted)] == wanted:
+            real = "__".join(parts[: len(wanted)])
+            found.setdefault(real, {})["__".join(parts[len(wanted) :])] = name
+    if prefix not in found and len(found) != 1:
+        return None
+    members = found.get(prefix) or next(iter(found.values()))
+    return ToolNamespace(state, prefix, members)
 
 
 class ToolNamespace:

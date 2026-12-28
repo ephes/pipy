@@ -428,7 +428,7 @@ A name that differs from one tool's only in case and punctuation is that tool:
 `tools.Bash` calls `bash`. The parts of a name that `__` separates can be
 written as members: `tools.mcp__github.get_me` and `tools.mcp.github.get_me`
 call `mcp__github__get_me`. An exact name always wins, and a spelling that fits
-several tools is an error that names them.
+several tools or namespaces is an error that names close matches.
 
 ## Globals
 

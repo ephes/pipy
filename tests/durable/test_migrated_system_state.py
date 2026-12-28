@@ -395,7 +395,7 @@ def test_tools_removed_from_the_workspace_are_removed_by_the_agent(
 
 def test_a_tool_the_branch_removed_and_the_catalog_offers_again(root, monkeypatch):
     """The branch declared ``greet`` and removed it; staged after it came
-    back, the agent declares it again as the ordinary loop does."""
+    back, the agent declares it again as the ordinary loop does, at the end."""
     extension = root / "PIPY_CONFIG_HOME" / "extensions" / "greet.py"
     source = extension.read_text()
     path = new_tree(root)
@@ -410,7 +410,15 @@ def test_a_tool_the_branch_removed_and_the_catalog_offers_again(root, monkeypatc
     assert migrate(root, "stage") == 0
     assert migrate(root, "activate") == 0
     (sent,) = durable_turn(root, path, "back", monkeypatch)
-    assert wire_view(sent) == wire_view(expected)
+    assert unordered(sent) == unordered(expected)
+    # Pi 1.9: a tool that comes back appends; the others are not sent again.
+    assert sent.available_tools[-1].name == "greet"
+
+
+def unordered(request):
+    """The request with its tools in the order of their names."""
+    view = wire_view(request)
+    return {**view, "tools": sorted(view["tools"], key=lambda tool: tool.name)}
 
 
 @pytest.mark.parametrize("seeded", [False, True], ids=["draft", "seed_entry"])
@@ -455,7 +463,7 @@ def test_a_clone_adopts_what_its_parent_adopts(root, monkeypatch, seeded):
         with lifetime(child.active.session_path) as session:
             session.submit("back")
     if not seeded:
-        assert wire_view(parent) == wire_view(expected)
+        assert unordered(parent) == unordered(expected)
     assert "greet" in [tool.name for tool in parent.available_tools]
     assert replace(seen[-1], session_id=None) == replace(parent, session_id=None)
 

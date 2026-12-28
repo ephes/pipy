@@ -1049,3 +1049,15 @@ def test_a_global_of_a_namespace_is_reached_in_any_spelling() -> None:
         "models.get_models_of_type",
         ["chat"],
     )
+
+
+def test_two_servers_spelled_alike_are_never_mixed_up() -> None:
+    names = ["mcp__git-hub__search", "mcp__github__search", "mcp__github__read"]
+    tools = _spelled_tools(names)
+    assert tools.mcp__github.search(q=1)[0] == "mcp__github__search"
+    assert tools.mcp.github.search(q=1)[0] == "mcp__github__search"
+    assert tools.mcp__git_hub.search(q=1)[0] == "mcp__git-hub__search"
+    with pytest.raises(AttributeError, match="does not exist"):
+        tools.mcp__GitHub  # noqa: B018 - it could be either
+    with pytest.raises(AttributeError, match="does not exist"):
+        tools.mcp.GitHub  # noqa: B018

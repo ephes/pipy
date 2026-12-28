@@ -821,7 +821,10 @@ def test_the_tool_keeps_the_globals_it_checked(session_on, tmp_path, monkeypatch
     assert not result.is_error, result.content.value
     assert json.loads(output_of(result)) == [1, "echo 1", 2]
     (start,) = observed
-    assert start["globals"][len(GLOBALS) :] == [{"name": "next", "spread": False}]
+    assert start["globals"][len(GLOBALS) :] == [
+        {"name": "api", "spread": True},
+        {"name": "next", "spread": False},
+    ]
 
 
 @pytest.fixture(name="session_on")

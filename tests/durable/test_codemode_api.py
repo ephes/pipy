@@ -5,6 +5,8 @@ spelling. Not ported: pending namespaces, which pipy's MCP tools never have
 (the bridge's B37).
 """
 
+import time
+
 import pytest
 
 from pipy_harness.native.durable.codemode_api import (
@@ -324,3 +326,54 @@ def test_the_offered_tools_line_says_what_does_not_return_text():
     section = codemode_section([tool("extra")], [], offered=offered[:2]) or ""
     assert section.startswith("In scripts, ")
     assert section.endswith("\nTools scripts can call: extra")
+
+
+def test_names_that_are_no_identifiers_are_found_bare():
+    names = ("1password", "global")
+    catalog = script_catalog(
+        [tool("mcp__1password__get_item"), tool("mcp__global__import"), tool("class")],
+        [space(f"mcp__{name}") for name in names],
+    )
+    for name in names:
+        assert answer_api(catalog, [name]).startswith(f"# mcp__{name}")
+    for name in ("1password.get_item", "import", "class", "class_"):
+        assert "no namespace or tool" not in answer_api(catalog, [name])
+
+
+def test_a_namespace_without_callable_tools_says_so():
+    catalog = script_catalog([tool("read")], [space("mcp__github")])
+    assert answer_api(catalog, ["github"]) == (
+        "# mcp__github\n# scripts can call none of its tools"
+    )
+
+
+def test_a_search_after_a_namespace_with_the_same_type_name_still_answers():
+    """``Item`` names another type in each namespace, so the second one is
+    written out at every use and may no longer fit whole."""
+
+    def item(length):
+        field = {"type": "string", "description": "x" * length}
+        return {"title": "Item", **obj(["v"], v=field)}
+
+    many = [
+        tool(f"b__t{i}", schema=obj(one=item(900), two=item(900))) for i in range(4)
+    ]
+    shared = item(900)
+    for each in many:
+        each.definition.input_schema["properties"].update(one=shared, two=shared)
+    catalog = script_catalog(
+        [tool("a__t", schema=obj(one=item(5))), *many], [space("a"), space("b")]
+    )
+    shown = answer_api(catalog, ["a", {"query": "t1", "namespace": "b"}])
+    assert "tools.b__t1(" in shown
+
+
+def test_a_repeated_type_is_rendered_once():
+    schema = {"type": "string"}
+    for _ in range(40):
+        schema = {"type": ["object", "object"], "properties": {"a": schema}}
+    schema = obj(a=schema)
+    started = time.monotonic()
+    answer_api(script_catalog([tool("deep", schema=schema)], []), ["deep"])
+    sample_of(tool("deep", schema=schema))
+    assert time.monotonic() - started < 10

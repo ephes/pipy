@@ -303,6 +303,22 @@ def test_reaches_server_matches_the_namespace_inside_a_word() -> None:
     assert not reaches_server(("mcp__slow-docs__search",), "slow_docs")
     assert not reaches_server(("docs", "search"), "docs")
     assert not reaches_server((), "docs")
+
+
+@pytest.mark.parametrize(
+    ("code", "servers"),
+    [
+        ("tools.mcp.git_hub.get_me()", {"git-hub"}),
+        ("tools.MCP__Docs.search(q=1)", {"docs"}),
+        ('tools["mcp"]["docs"].search(q=1)', {"docs"}),
+        ("ns = tools.mcp\nns.docs.search(q=1)", {"docs", "git-hub"}),
+        ('text(api("docs"))', {"docs", "git-hub"}),
+        ("tools.read(path='docs')", set()),
+    ],
+)
+def test_a_script_waits_for_a_server_in_any_spelling(code, servers) -> None:
+    reach = script_reach({"code": code})
+    assert {s for s in ("docs", "git-hub") if reaches_server(reach, s)} == servers
     # A word contains the namespace of a server whose name it starts with.
     assert reaches_server(("mcp__docs2__search",), "docs")
 
