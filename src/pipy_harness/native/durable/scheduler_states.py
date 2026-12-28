@@ -1,13 +1,15 @@
 """Pure task-state checks of the scheduler (moved out of ``scheduler.py``).
 
 ``cancellation_changed`` decides whether a published task record changes a
-watched run's cancellation; ``validate_deadline`` checks a sleeping state's
-deadline; ``due_rows`` splits sleeping tasks that are not yet due.
+watched run's cancellation; ``validate_sleep`` checks a sleeping state;
+``due_rows`` splits off sleeping tasks that cannot wake yet; ``reserved`` and
+``again`` build the records a reservation and a handover write.
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from typing import Any, cast
 
 from .ordinary_ownership import (
@@ -16,6 +18,7 @@ from .ordinary_ownership import (
     _failed_outcome,
 )
 from .records import TaskRecord
+from .signals import asleep, check_sleep, sleep_wake
 
 Tree = dict[str, Any]
 
@@ -51,9 +54,11 @@ def cancellation_changed(
     )
 
 
-def validate_deadline(state: Tree) -> None:
-    if state["status"] == "sleeping":
-        until = state.get("until")
+def validate_sleep(current: Tree, state: Tree) -> None:
+    if state["status"] != "sleeping":
+        return
+    if "until" in state:
+        until = state["until"]
         if (
             not isinstance(until, (int, float))
             or isinstance(until, bool)
@@ -61,6 +66,8 @@ def validate_deadline(state: Tree) -> None:
             or until < 0
         ):
             raise ValueError("Sleep deadline must be a nonnegative finite time")
+    TaskRecord({**current, "state": state})  # its shape, before its keys are read
+    check_sleep(state, current.get("memos", {}), current["id"])
 
 
 def due_rows(rows: list[Tree], now: float) -> tuple[list[Tree], float | None]:
@@ -68,12 +75,46 @@ def due_rows(rows: list[Tree], now: float) -> tuple[list[Tree], float | None]:
     deadlines = []
     for row in rows:
         state = row["state"]
-        if (
-            state["status"] == "sleeping"
-            and not row["abortRequested"]
-            and state["until"] > now
-        ):
-            deadlines.append(state["until"])
+        if asleep(row, now):
+            if "until" in state:
+                deadlines.append(state["until"])
         else:
             ready.append(row)
     return ready, min(deadlines, default=None)
+
+
+def again(row: Tree, status: str = "pending") -> Tree:
+    """The state of a reservation written back, or of one that ends no wait:
+    the checkpoint, and why the task woke, if a running state says so."""
+    state = row["state"]
+    kept = {"status": status, "checkpoint": state["checkpoint"]}
+    return {**kept, "wake": state["wake"]} if "wake" in state else kept
+
+
+def reserved(row: Tree, now: float, ended: Callable[[int], bool]) -> Tree:
+    """The record a run-mode reservation writes (Pi ``reserved``): running at
+    the checkpoint, with the wake that ends its wait or sleep and the signal
+    memos that wake marks. An abort's reservation records no wake.
+
+    The built-in generation and compaction tasks read none, so their records
+    stay as they were."""
+    from .compaction_task import COMPACTION_NAME
+    from .generation_tasks import GENERATION_NAME
+
+    state = row["state"]
+    running = again(row, "running")
+    if row["abortRequested"] or row["kind"] in (GENERATION_NAME, COMPACTION_NAME):
+        return {**row, "state": running}
+    if state["status"] == "waiting":
+        on = state["on"]
+        done = [id for id in on if ended(id)] if state["policy"] == "any" else on
+        wake = {"reason": "tasks", "ended": list(done)}
+        return {**row, "state": {**running, "wake": wake}}
+    memos = row.get("memos", {})
+    woke = sleep_wake(state, memos, now) if state["status"] == "sleeping" else None
+    if woke is None:
+        return {**row, "state": running}
+    result = {**row, "state": {**running, "wake": woke[0]}}
+    if woke[1]:
+        result["memos"] = {**memos, **woke[1]}
+    return result

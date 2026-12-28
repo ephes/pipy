@@ -42,7 +42,7 @@ features. **State** is `open`, `landed`, `present` (pipy already behaved so) or
 | B03 | `FileSystem.flushDir`; a JSONL store with `fsync` puts file names on disk before a marker confirms them (1.8) | Only the files were flushed. A power loss could keep a marker and lose a new sidecar's name | landed |
 | B04 | `listDir()` leaves out an entry removed during the listing (1.6) | The whole listing failed | landed |
 | B05 | A scheduler pass no longer erases a notification that arrives while it plans (1.5.1) | Cannot happen: a pass re-reads all rows, and a commit publishes while the Session line is held (deviation D1) | present |
-| B06 | Task records: `sleeping` with optional `until` and `signals`, wait policy `any`, `wake`; submissions with `notify` (1.6) | Records refuse all of these | open, with B30 |
+| B06 | Task records: `sleeping` with optional `until` and `signals`, wait policy `any`, `wake`; submissions with `notify` (1.6) | Records refused all of these | landed with B30; no new file format |
 | B07 | Indexed strings are plain text (SQLite schema 3); empty identities, NUL and lone surrogates are refused (1.8) | The column holds the JSON string literal, which loses nothing. pipy's SQLite file is its own format | left out: a migration of every store for nicer hand-written SQL. Identities stay lossless |
 | B08 | JSONL opens read-only (1.5.1) | Every open takes the exclusive lock, so a second reader cannot harm a writer. The product offers no JSONL store | left out until a viewer needs it |
 
@@ -70,7 +70,7 @@ features. **State** is `open`, `landed`, `present` (pipy already behaved so) or
 
 | ID | Pi 1.12 | State and reason |
 | --- | --- | --- |
-| B30 | Signals, sleeps on signals, wait policy `any`, `notify` (1.6) | open; everything below up to B33 needs it |
+| B30 | Signals, sleeps on signals, wait policy `any`, `notify` (1.6) | landed; [how it works](../durable-task-runtime.md#signals-and-waits-for-any-task-pi-16). The built-in generation and compaction tasks record no `wake` |
 | B31 | Tools that park; nested calls without waiting (1.6) | open |
 | B32 | Gates: a `beforeTool` hook holds a call for an answer (1.6) | open |
 | B33 | Tasks started by `afterTools` and `onYield` hooks (1.6) | open |

@@ -620,15 +620,19 @@ class _AsyncOwnedLive:
             return "Task wait would create a cycle"
         return None
 
-    def waiting_ready(self, task_id: int) -> bool:
+    def waiting_ready(self, task_id: int, *, any_of: bool = False) -> bool:
+        """Whether a wait ended: all its tasks, with ``any_of`` one of them."""
         tasks, _, waits = self._wait_view()
         id = _id(task_id, "task")
         if id not in tasks:
             raise ValueError("Unknown task")
-        on = self._wait_facts_view()[id].fail_fast
-        if on is not None and not _direct_members(tasks, id, on):
+        on = waits[id]
+        if any_of and any(target in tasks and tasks[target].terminal for target in on):
+            return True
+        members = self._wait_facts_view()[id].fail_fast
+        if members is not None and not _direct_members(tasks, id, members):
             return False
-        return all(target in tasks and tasks[target].terminal for target in waits[id])
+        return all(target in tasks and tasks[target].terminal for target in on)
 
     def refuses(self, task_id: int, *, cascade_only: bool = False) -> bool:
         tasks, conversations = _view(self.tx, self.tasks, self.conversations)

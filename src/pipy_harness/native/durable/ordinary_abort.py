@@ -21,6 +21,7 @@ from .inbox import AbortResult, withdraw_aborted_inputs
 from .ordinary_ownership import _AsyncOwnedLive, _capture_async, ended_owner
 from .records import TaskRecord
 from .restart_policy import RestartPolicy
+from .scheduler_states import again
 from .session import SessionClosedError, SessionFailed
 from .session_core import AsyncTx
 from .task_values import identity
@@ -59,7 +60,7 @@ def _waiting(row: Tree, requested: bool) -> bool:
     # A strict root leaf has no directly owned members for a failFast wait.
     state = row["state"]
     return _record(row, "waiting", requested) and (
-        state["policy"] == "allSettled" or not state["on"]
+        state["policy"] != "failFast" or not state["on"]
     )
 
 
@@ -505,9 +506,7 @@ async def handoff(scheduler: TaskScheduler, invocation: _Invocation) -> None:
         # Capture validates the whole graph. A late child does not
         # grant cleanup authority: the next reservation checks for live children.
         await _capture_async(tx)
-        tx.set_task(
-            _state(row, {"status": "pending", "checkpoint": row["state"]["checkpoint"]})
-        )
+        tx.set_task(_state(row, again(row)))
 
     try:
         settlement: Awaitable[None] = scheduler._session.acommit(change)
@@ -745,12 +744,7 @@ async def _step(
             # External graph changes cannot turn a caught refusal into forced
             # termination. Retain intent; only a future eligible pass may run.
             if _marked_running(row):
-                tx.set_task(
-                    _state(
-                        row,
-                        {"status": "pending", "checkpoint": row["state"]["checkpoint"]},
-                    )
-                )
+                tx.set_task(_state(row, again(row)))
             return None
         if not finished:
             return row

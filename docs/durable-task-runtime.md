@@ -122,7 +122,7 @@ Explicit `resume()` requests a pass; see [publication and lifecycle semantics](d
 A phase receives `(current_task, runtime, context)`. `await runtime.commit(change)`
 passes a scoped `TaskTx` and detached latest running record to `change`. Return
 `None` for entry/document-only changes, a running checkpoint state for progress,
-an ordinary allSettled waiting state, a sleeping state, or a terminal outcome. DE07 retains its
+an ordinary waiting state, a sleeping state, or a terminal outcome. DE07 retains its
 narrowly validated initial generation tool wait. `TaskTx.append_entry(draft)`, `doc(token, key=..., seed=...)`
 and `retire_doc(token, key=...)` use the invocation scopes; there is no raw task
 replacement or foreign-ID mutation through this facade. DE07 adds scoped
@@ -876,3 +876,56 @@ event, which the signal then sets in the same locked step. A child ended
 before its port never runs its tool; one already in its port finds its
 `ToolContext.cancel_event` set by the time the publication returns. See
 [durable tools](durable-tools.md#codemode-recovery-guide-de36d).
+
+## Signals and waits for any task (Pi 1.6)
+
+A task can sleep until someone answers. `define_signal(name, version, schema)`
+in `native/durable/signals.py` names the kind of answer; its JSON schema checks
+every delivery. The phase commits a sleep on one or more keys and returns. The
+task then holds no invocation, survives a restart, and keeps no process busy:
+
+```python
+APPROVED = define_signal("app.approved", 1, {"type": "boolean"})
+
+async def ask(task, runtime, context):
+    await runtime.commit(lambda tx, row: {
+        "status": "sleeping",
+        "checkpoint": {"phase": "answered"},
+        "signals": [APPROVED.key("deploy")],
+        "until": runtime.now() + 86_400_000,  # optional
+    })
+
+async def answered(task, runtime, context):
+    state = await runtime.read_signal(APPROVED, "deploy")
+    # state.kind is "value" (state.value) or "expired"
+```
+
+`scheduler.signal(task_id, APPROVED, "deploy", True)` (`asignal` on an event
+loop) delivers from outside and resumes scheduling. `tx.signal(...)` does the
+same inside a commit, before its first table write. The result is:
+
+| Result | Meaning |
+| --- | --- |
+| `delivered` | Stored with the task, also before it sleeps on the key |
+| `duplicate` | The key already holds a value |
+| `invalid` | Not JSON, not matching the schema, or an empty key |
+| `closed` | The task ended or is marked for abort, or the key expired |
+| `not_found` | No such task |
+
+- The first listed key that holds a value ends the sleep. Each key serves one
+  wait. If `until` comes first, the listed keys that hold nothing expire, and a
+  later delivery is `closed`.
+- A sleep that has neither `until` nor signals, or lists a key that served a
+  wait, is refused.
+- `task["state"]["wake"]` says why a task runs again: `time`, `expired`,
+  `signal` with its key, or `tasks` with the ended ones. It stays until the
+  task commits another checkpoint, also through a restart. The built-in
+  generation and compaction tasks do not record it (Pi does).
+- A wait with `"policy": "any"` ends once one of its tasks is terminal. The
+  others keep running; `runtime.abort_owned(id)` ends an owned one.
+- A submission draft may carry `"notify": {"taskId": ..., "key": ...}`. The
+  commit that settles the submission delivers `SUBMISSION_SETTLED` with the
+  settled record to that task. A task that is gone fails nothing.
+
+Values live in the task's memos. The SQLite and JSONL formats did not change;
+an older pipy refuses to open a store that holds such a task.

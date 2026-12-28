@@ -134,6 +134,7 @@ from .session_persistence import DeferredPersistence as DeferredPersistence
 from .session_persistence import ImmediatePersistence as ImmediatePersistence
 from .session_persistence import _HoldTimer, deferral
 from .session_persistence import persist_within as persist_within
+from .signals import SignalResult, SignalToken
 from .storage import (
     CommitResult,
     ConversationQuery,
@@ -780,6 +781,12 @@ class SyncTx(_Tx):
     def create_submission(self, create: object) -> SubmissionRecord:
         return _value(self._core.create_submission(create))
 
+    def signal(
+        self, task_id: int, token: SignalToken, key: str, value: object
+    ) -> SignalResult:
+        """Deliver a signal to a task (Pi ``tx.signal``; see ``signals``)."""
+        return _value(self._core.signal(task_id, token, key, value))
+
     def doc(
         self,
         raw: Token,
@@ -900,6 +907,12 @@ class AsyncTx(_Tx):
 
     def create_submission(self, create: object) -> TxOp[SubmissionRecord]:
         return _op(self._core.create_submission(create))
+
+    def signal(
+        self, task_id: int, token: SignalToken, key: str, value: object
+    ) -> TxOp[SignalResult]:
+        """Deliver a signal to a task (Pi ``tx.signal``; see ``signals``)."""
+        return _op(self._core.signal(task_id, token, key, value))
 
     def doc(
         self,

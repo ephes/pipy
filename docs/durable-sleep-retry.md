@@ -96,6 +96,8 @@ abort cleanup as soon as its ownership constraints allow.
 A phase uses `await runtime.sleep_until(until, checkpoint)` or returns a
 sleeping state from its scoped commit to save document updates with the
 deadline. The deadline must be a nonnegative finite time in milliseconds.
+A sleep can also end with a [signal](durable-task-runtime.md#signals-and-waits-for-any-task-pi-16),
+with or without a deadline; one without adds no `at` to the host wake.
 Sleep releases the sequential slot once the handler returns. The store-local
 notification in `product_wake.py` serves a separate purpose.
 

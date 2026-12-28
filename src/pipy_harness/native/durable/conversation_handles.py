@@ -23,7 +23,14 @@ from typing import TYPE_CHECKING, Any, cast, final
 from ..telemetry import TelemetryContext
 from .codec import OwnedJson
 from .conversation_inputs import InputDraft, admit_input, input_draft
-from .records import OMITTED, SubmissionRecord, TaskRecord, entry_draft, safe_integer
+from .records import (
+    OMITTED,
+    SubmissionRecord,
+    TaskRecord,
+    entry_draft,
+    safe_integer,
+    submission_notify,
+)
 from .storage import TaskQuery
 from .telemetry import Admission
 
@@ -35,7 +42,22 @@ if TYPE_CHECKING:
 # ``scheduler`` imports this module; the inbox and submission modules import
 # the scheduler back, so they load on first use.
 
-_WRITE_FIELDS = frozenset({"type", "entry", "requestId"})
+_WRITE_FIELDS = frozenset({"type", "entry", "requestId", "notify"})
+
+
+def draft_notify(draft: object) -> dict[str, Any] | None:
+    """A draft's ``notify`` (Pi 1.6): the task to signal, under a key, when
+    the submission settles."""
+    from .product_values import DurableProductError
+
+    if type(draft) is not dict or "notify" not in draft:
+        return None
+    try:
+        notify = cast(dict[str, Any], OwnedJson(draft["notify"]).thaw())
+        submission_notify(notify)
+    except (TypeError, ValueError) as error:
+        raise DurableProductError("invalid_request") from error
+    return notify
 
 
 def write_draft(draft: object) -> tuple[object, str | None] | InputDraft:
@@ -86,7 +108,7 @@ async def public_submit(
         caller = invocation.telemetry
     with session._telemetry.submit_span(cid, kind, caller) as scope:
         span = scope.span
-        parsed = write_draft(draft)
+        parsed, notify = write_draft(draft), draft_notify(draft)
 
         async def admit(tx: AsyncTx) -> Admission:
             if isinstance(parsed, InputDraft):
@@ -97,6 +119,7 @@ async def public_submit(
                     await admit_write(tx, cid, payload, key)
                 )
             tx._core.trace_admission(admission.id, span)
+            tx._core.notify_admission(admission.id, notify)
             scope.admission = admission
             if transaction is None:
                 tx._core.submit_span = scope

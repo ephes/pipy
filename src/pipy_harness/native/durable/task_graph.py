@@ -78,7 +78,8 @@ class TaskGraphState:
 
     ``phase`` is the checkpoint's ``phase`` (``None`` when the checkpoint
     names none, and for ``completing``); ``on`` and ``policy`` are set while
-    ``waiting``, ``until`` while ``sleeping``, ``outcome`` (the held
+    ``waiting``, ``until`` and the ``signals`` keys (Pi 1.6, each optional)
+    while ``sleeping``, ``outcome`` (the held
     outcome's status) while ``completing``.
     """
 
@@ -88,6 +89,7 @@ class TaskGraphState:
     policy: str | None = None
     until: int | float | None = None
     outcome: str | None = None
+    signals: tuple[tuple[str, str], ...] | None = None
 
     def thaw(self) -> dict[str, Any]:
         if self.status == "completing":
@@ -97,7 +99,12 @@ class TaskGraphState:
             tree["on"] = list(self.on or ())
             tree["policy"] = self.policy
         elif self.status == "sleeping":
-            tree["until"] = self.until
+            if self.until is not None:
+                tree["until"] = self.until
+            if self.signals is not None:
+                tree["signals"] = [
+                    {"signal": signal, "key": key} for signal, key in self.signals
+                ]
         return tree
 
 
@@ -243,7 +250,15 @@ def _state(row: dict[str, Any]) -> TaskGraphState:
             status, phase, on=tuple(state["on"]), policy=state["policy"]
         )
     if status == "sleeping":
-        return TaskGraphState(status, phase, until=state["until"])
+        keys = state.get("signals")
+        return TaskGraphState(
+            status,
+            phase,
+            until=state.get("until"),
+            signals=None
+            if keys is None
+            else tuple((each["signal"], each["key"]) for each in keys),
+        )
     return TaskGraphState(status, phase)
 
 

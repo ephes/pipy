@@ -46,9 +46,18 @@ if TYPE_CHECKING:
     from .session_core import AsyncTx
 
 _INPUT_FIELDS = frozenset(
-    {"type", "content", "entry", "whenBusy", "whenIdle", "onAbort", "requestId"}
+    {
+        "type",
+        "content",
+        "entry",
+        "whenBusy",
+        "whenIdle",
+        "onAbort",
+        "requestId",
+        "notify",
+    }
 )
-_CONTINUE_FIELDS = frozenset({"type", "requestId"})
+_CONTINUE_FIELDS = frozenset({"type", "requestId", "notify"})
 
 
 class ProductAdmission(Protocol):

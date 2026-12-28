@@ -145,6 +145,7 @@ from .tasks import Task
 from .tasks import capture as capture_task
 from .tasks import initialize as initialize_task
 from .telemetry import INHERIT_TRACE, SubmitSpan
+from .tx_signals import SignalStaging, keep_memos, settled
 
 T = TypeVar("T")
 T_co = TypeVar("T_co", covariant=True)
@@ -1155,7 +1156,7 @@ def _clock() -> float:
 
 
 @final
-class _TxCore:
+class _TxCore(SignalStaging):
     """Private transaction core for one commit callback; never commits."""
 
     def __init__(
@@ -1706,9 +1707,16 @@ class _TxCore:
 
         Pi order: phase, task entry, candidate checks, time stamps, then the
         owned copy. A plain tree is detached first (exact JSON only, so no
-        caller hook runs later) and its record shape is validated last.
+        caller hook runs later) and its record shape is validated last. A live
+        replacement keeps the memos an earlier write of this transaction
+        staged, such as a signal delivered to a task whose own commit then
+        changes its state (Pi 1.6).
         """
         self._writing()
+        self._stage_task(record)
+
+    def _stage_task(self, record: object) -> None:
+        """Stage a task record over the candidate, also during assembly."""
         given = record if type(record) is TaskRecord else None
         tree = _tree(given) if given is not None else _plain_tree(record)
         id = _id(tree.get("id"), "task")
@@ -1724,7 +1732,7 @@ class _TxCore:
             if task.write is not None and task.write[0] == "create"
             else "replace"
         )
-        stamped = self._stamp_times(tree, candidate)
+        stamped = self._stamp_times(keep_memos(tree, candidate), candidate)
         value = given if given is not None and stamped is tree else None
         task.write = (kind, value if value is not None else TaskRecord(stamped))
 
@@ -2329,7 +2337,11 @@ class _TxCore:
                 raise RuntimeError(f"Task {id} cannot change conversations")
 
     async def _resolve_submissions(self) -> None:
-        """Against the latest candidate, falling back to committed state."""
+        """Against the latest candidate, falling back to committed state.
+
+        Each submission created settled or settled here signals its
+        ``notify`` task in this commit (Pi 1.6)."""
+        settling = [r for r in self._submissions.values() if settled(r)]
         for sid, change in self._submission_changes:
             current = self._submissions.get(sid)
             if current is None:
@@ -2340,6 +2352,10 @@ class _TxCore:
             following = _apply_submission(current, change)
             if following is not current:
                 self._submissions[sid] = following
+                if settled(following):
+                    settling.append(following)
+        for record in settling:
+            await self._notify(record)
 
     def table_changes(
         self, writes: tuple[StorageWrite, ...]

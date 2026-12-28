@@ -76,7 +76,13 @@ def test_real_child_progress_then_wait_reenters_exact_checkpoint(rig, monkeypatc
 
     async def finish(task, runtime, context):
         calls.append("finish")
-        assert task["state"] == {"status": "running", "checkpoint": CHECKPOINT}
+        # Pi 1.6: why the task woke.
+        wake = {"reason": "tasks", "ended": children}
+        assert task["state"] == {
+            "status": "running",
+            "checkpoint": CHECKPOINT,
+            "wake": wake,
+        }
         assert (await asyncio.to_thread(rig.record, children[0]))["state"] == DONE
         await runtime.commit(lambda tx, row: DONE)
 

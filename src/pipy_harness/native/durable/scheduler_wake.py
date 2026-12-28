@@ -27,6 +27,7 @@ from .ordinary_ownership import (
 )
 from .records import TaskRecord
 from .restart_policy import RestartPolicy
+from .signals import asleep
 from .task_values import identity
 from .tool_values import blocked_record
 
@@ -69,9 +70,8 @@ def project(
     for id, row in rows.items():
         state = row["state"]
         status = state["status"]
-        if status == "sleeping" and not row["abortRequested"] and state["until"] > now:
-            until = state["until"]
-            wake["at"] = min(wake.get("at", until), until)
+        if asleep(row, now):
+            _wake_at(wake, state)
             continue
         if status == "terminal" or wake["active"] or id in refused_rounds:
             continue
@@ -90,21 +90,33 @@ def project(
                 continue
         elif id in held or id in cascade:
             continue
-        elif status == "waiting" and (
-            (
-                state["policy"] != "allSettled"
-                and not (ordinary and _direct_members(tasks, id, tuple(state["on"])))
-            )
-            or any(
-                target not in tasks or not tasks[target].terminal
-                for target in state["on"]
-            )
-        ):
+        elif status == "waiting" and _waits(tasks, id, state, ordinary):
             continue
         wake["active"] = _has_handler(
             row, rows, generation, failed.get(id), policy, migrates_marks
         )
     return wake
+
+
+def _wake_at(wake: Wake, state: dict[str, Any]) -> None:
+    """A sleep on signals alone has no deadline (Pi 1.6)."""
+    if "until" in state:
+        wake["at"] = min(wake.get("at", state["until"]), state["until"])
+
+
+def _waits(
+    tasks: Mapping[int, _Task], id: int, state: dict[str, Any], ordinary: bool
+) -> bool:
+    """Whether a wait still holds: ``any`` until one of its tasks ended."""
+    on = state["on"]
+    live = [t for t in on if t not in tasks or not tasks[t].terminal]
+    if state["policy"] == "any":
+        return bool(live) and len(live) == len(on)
+    if state["policy"] == "failFast" and not (
+        ordinary and _direct_members(tasks, id, tuple(on))
+    ):
+        return True
+    return bool(live)
 
 
 def _held_subtrees(

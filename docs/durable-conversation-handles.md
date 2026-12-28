@@ -43,6 +43,9 @@ async def phase(task, runtime, context):
   `requestId`) and
   `continue` drafts (`requestId` only) follow Pi's `admitSubmission`
   (DE31b). Content parts other than text are `not_supported`.
+- Each draft may carry `notify` `{taskId, key}`: the commit that settles the
+  submission [signals](durable-task-runtime.md#signals-and-waits-for-any-task-pi-16)
+  that task. A replayed request keeps the one it was admitted with.
 - Busy means a live generation of the conversation, or, for the product
   conversation, its active run (also one held for `afterRun` tasks). A
   busy conversation queues input in `pi.inbox` as a steer

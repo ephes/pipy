@@ -15,6 +15,7 @@ import threading
 import time
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from functools import partial
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
@@ -87,9 +88,10 @@ from .scheduler_registry import (
     sync_registry,
     unsubscribe,
 )
+from .scheduler_signals import SignalDelivery, SignalReading
+from .scheduler_states import again, reserved, validate_sleep
 from .scheduler_states import cancellation_changed as _cancellation_changed
 from .scheduler_states import due_rows as _due_rows
-from .scheduler_states import validate_deadline as _validate_deadline
 from .scheduler_timers import Disarm, ForegroundTimers, SetTimer
 from .scheduler_tool_admission import tool_wait
 from .scheduler_wake import Wake, project
@@ -102,6 +104,7 @@ from .session_core import (
     SyncTx,
     _observer_tasks,
 )
+from .signals import SignalToken
 from .storage import Cursor, EntryQuery, Page, StorageWrite
 from .task_graph import TaskGraphViewing
 from .task_signal import TaskSignal as TaskSignal
@@ -255,7 +258,7 @@ def _execution_ready(row: Tree, ownership: _AsyncOwnedLive | None) -> bool:
     if state["status"] != "waiting" or not _ordinary(row):
         return False
     assert ownership is not None
-    return ownership.waiting_ready(row["id"])
+    return ownership.waiting_ready(row["id"], any_of=state["policy"] == "any")
 
 
 def _model_tool(record: Tree) -> bool:
@@ -264,7 +267,7 @@ def _model_tool(record: Tree) -> bool:
     return bool(record["kind"] == TOOL_NAME)
 
 
-class TaskRuntime(TaskWatching, TaskConversations):
+class TaskRuntime(TaskWatching, TaskConversations, SignalReading):
     """Invocation-scoped async commits and first-writer memos."""
 
     def __init__(self, scheduler: TaskScheduler, invocation: _Invocation) -> None:
@@ -512,7 +515,13 @@ class TaskRuntime(TaskWatching, TaskConversations):
                 and not blocked
             ):
                 raise UnsupportedTaskExecution("Unsupported task state transition")
-            _validate_deadline(state)
+            validate_sleep(current, state)
+            # The same checkpoint again is no progress and keeps the wake
+            # (Pi); another state drops it.
+            state.pop("wake", None)
+            was = {k: v for k, v in current["state"].items() if k != "wake"}
+            if json_equal(was, state):
+                state = current["state"]
             phase_telemetry.checkpoint(
                 self._scheduler, self._invocation, tx, current, state
             )
@@ -652,6 +661,10 @@ class TaskTx(TaskConversationTx):
             conversation_id=self._conversation_id,
         )
 
+    def signal(self, task_id: int, token: SignalToken, key: str, value: object) -> Any:
+        """Deliver a signal to any task, this one included (Pi ``tx.signal``)."""
+        return self._tx.signal(task_id, token, key, value)
+
     def doc(self, raw: Token, *, key: object = OMITTED, seed: object = OMITTED) -> Any:
         conversation_id, task_id = self._document_ids(raw)
         return self._tx.doc(
@@ -685,7 +698,7 @@ class TaskTx(TaskConversationTx):
         )
 
 
-class TaskScheduler(TaskGraphViewing):
+class TaskScheduler(TaskGraphViewing, SignalDelivery):
     """One private execution owner; open recovers, explicit resume dispatches."""
 
     def __init__(
@@ -897,10 +910,7 @@ class TaskScheduler(TaskGraphViewing):
             self._phases.loaded(self, rows)
             for row in rows:
                 if row["state"]["status"] == "running":
-                    pending = _state(
-                        row,
-                        {"status": "pending", "checkpoint": row["state"]["checkpoint"]},
-                    )
+                    pending = _state(row, again(row))
                     pending["restarts"] = row.get("restarts", 0) + 1
                     tx.set_task(pending)
             if self._tool_execution_enabled():
@@ -1811,6 +1821,15 @@ class TaskScheduler(TaskGraphViewing):
     async def _reserve(self, owner: _Invocation | None = None) -> _Invocation | None:
         return await self._reserve_in(owner)
 
+    def _has_ended(self, tx: AsyncTx, id: int) -> bool:
+        """Whether a waited task is terminal, as this transaction leaves it."""
+        staged = next((r for r in tx.staged_tasks() if r.id == id), None)
+        with self._guard:
+            record = staged or self._index.get(id)
+        return record is None or bool(
+            cast(Tree, record.to_tree()["state"])["status"] == "terminal"
+        )
+
     async def _reserve_in(
         self, owner: _Invocation | None, lane: round_lane.Lane | None = None
     ) -> _Invocation | None:
@@ -1842,12 +1861,7 @@ class TaskScheduler(TaskGraphViewing):
             if not self._claim_slot(invocation, owner, lane):
                 return
             tentative = invocation
-            tx.set_task(
-                _state(
-                    row,
-                    {"status": "running", "checkpoint": row["state"]["checkpoint"]},
-                )
-            )
+            tx.set_task(reserved(row, self._now(), partial(self._has_ended, tx)))
 
         with self._guard:
             if self._owner._line_sealed:
@@ -2231,15 +2245,7 @@ class TaskScheduler(TaskGraphViewing):
                 and await tool_authority(tx, current, rows, conversations) is None
             ):
                 self._end(invocation)
-                tx.set_task(
-                    _state(
-                        current,
-                        {
-                            "status": "pending",
-                            "checkpoint": current["state"]["checkpoint"],
-                        },
-                    )
-                )
+                tx.set_task(_state(current, again(current)))
                 return None
             no_progress = previous is not OMITTED and json_equal(
                 previous, current["state"]["checkpoint"]
@@ -2284,15 +2290,7 @@ class TaskScheduler(TaskGraphViewing):
                 # Versioned handover (Pi rule 5): the next reservation runs
                 # the next phase on the replacement, migrating a newer one.
                 self._end(invocation)
-                tx.set_task(
-                    _state(
-                        current,
-                        {
-                            "status": "pending",
-                            "checkpoint": current["state"]["checkpoint"],
-                        },
-                    )
-                )
+                tx.set_task(_state(current, again(current)))
                 return None
             return current
 
@@ -2427,15 +2425,7 @@ class TaskScheduler(TaskGraphViewing):
             if record is not None:
                 row = cast(Tree, record.to_tree())
                 if row["state"]["status"] == "running":
-                    tx.set_task(
-                        _state(
-                            row,
-                            {
-                                "status": "pending",
-                                "checkpoint": row["state"]["checkpoint"],
-                            },
-                        )
-                    )
+                    tx.set_task(_state(row, again(row)))
 
 
 def _off_loop(method: str, alternative: str) -> None:

@@ -70,6 +70,10 @@ what is ported and what is missing.
 - The details of a script's tool calls name the file that `write` or `edit`
   changed. Before, a call with long content lost its path to the cut. Other
   tools can name what they acted on with `subject`.
+- A durable task can sleep until an answer arrives from outside (signals),
+  without a process running meanwhile, and says afterwards why it woke. It can
+  wait for the first of several tasks (`"policy": "any"`), and a submission can
+  signal a task when it settles (`notify`).
 - `ConversationTranscript` shows one gap for one run of missing entries and
   keeps the `earlier` marker.
 

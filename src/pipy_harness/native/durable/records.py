@@ -174,16 +174,26 @@ def outcome(value: object) -> None:
 
 
 def task_state(value: object) -> str:
-    item = shape(value, {"status"}, {"checkpoint", "outcome", "on", "policy", "until"})
+    item = shape(
+        value,
+        {"status"},
+        {"checkpoint", "outcome", "on", "policy", "until", "signals", "wake"},
+    )
     status = choice(
         item["status"],
         {"pending", "running", "waiting", "sleeping", "completing", "terminal"},
     )
-    extras = {"waiting": {"on", "policy"}, "sleeping": {"until"}}.get(status, set())
+    # Pi 1.6: a sleep on signals, and why a woken task runs.
+    optional = {
+        "sleeping": {"until", "signals"},
+        "pending": {"wake"},
+        "running": {"wake"},
+    }.get(status, set())
     shape(
         item,
         {"status", "outcome" if status in {"completing", "terminal"} else "checkpoint"}
-        | extras,
+        | ({"on", "policy"} if status == "waiting" else set()),
+        optional,
     )
     if status in {"completing", "terminal"}:
         outcome(item["outcome"])
@@ -191,8 +201,32 @@ def task_state(value: object) -> str:
     if status == "waiting":
         for number in array(item["on"]):
             safe_integer(number)
-        choice(item["policy"], {"failFast", "allSettled"})
+        choice(item["policy"], {"failFast", "allSettled", "any"})
+    if status == "sleeping":
+        if "until" not in item and not item.get("signals"):
+            raise RecordError("A sleep needs until or signals")
+        for key in array(item.get("signals", [])):
+            signal_key(key)
+    if "wake" in item:
+        wake_reason(item["wake"])
     return status
+
+
+def signal_key(value: object) -> None:
+    item = shape(value, {"signal", "key"})
+    text(item["signal"])
+    text(item["key"])
+
+
+def wake_reason(value: object) -> None:
+    """Pi ``WakeReason``."""
+    item = shape(value, {"reason"}, {"signal", "key", "ended"})
+    reason = choice(item["reason"], {"time", "expired", "signal", "tasks"})
+    fields = {"signal": {"signal", "key"}, "tasks": {"ended"}}.get(reason, set())
+    shape(item, {"reason"} | fields)
+    optional_checks(item, {"signal", "key"}, text)
+    for number in array(item.get("ended", [])):
+        safe_integer(number)
 
 
 def task(value: dict[str, object]) -> None:
@@ -251,7 +285,16 @@ def submission(value: dict[str, object]) -> None:
     shape(
         value,
         common,
-        {"trace", "requestId", "entry", "answer", "reason", "detail", "runId"},
+        {
+            "trace",
+            "requestId",
+            "notify",
+            "entry",
+            "answer",
+            "reason",
+            "detail",
+            "runId",
+        },
     )
     kind = choice(value["type"], {"input", "write", "continue"})
     status = choice(value["status"], {"queued", "placed", "done", "unanswered"})
@@ -275,7 +318,7 @@ def submission(value: dict[str, object]) -> None:
         value,
         common | required,
         optional
-        | {"trace", "requestId"}
+        | {"trace", "requestId", "notify"}
         | (
             {"runId"}
             if (kind == "input" and "entry" in value) or kind == "continue"
@@ -288,6 +331,15 @@ def submission(value: dict[str, object]) -> None:
     optional_checks(value, {"reason", "requestId"}, text)
     if "trace" in value:
         carrier(value["trace"])
+    if "notify" in value:
+        submission_notify(value["notify"])
+
+
+def submission_notify(value: object) -> None:
+    """Pi ``SubmissionNotify``: the task and key a settlement signals."""
+    item = shape(value, {"taskId", "key"})
+    safe_integer(item["taskId"])
+    text(item["key"])
 
 
 def scope(value: object) -> None:
@@ -348,6 +400,7 @@ class Record:
             "submission": {
                 "trace",
                 "requestId",
+                "notify",
                 "entry",
                 "answer",
                 "reason",
