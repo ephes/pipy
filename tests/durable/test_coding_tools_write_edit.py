@@ -26,7 +26,6 @@ from pipy_harness.native.durable.coding_tools.file_tools import (
     WRITE_SCHEMA,
     create_edit_tool,
     create_write_tool,
-    normalize_tool_path,
 )
 from pipy_harness.native.durable.coding_tools.mutation_queue import (
     mutation_key,
@@ -199,15 +198,34 @@ def test_writes_files_and_creates_parent_directories(tmp_path):
     assert read(env, "nested/dir/file.txt") == "hello"
 
 
-def test_write_resolves_pis_tool_path_forms(tmp_path):
-    """``resolveToolPath``: a leading ``@`` and Unicode spaces; the result
-    names the path as the model sent it."""
+@pytest.mark.parametrize("name", ["@at.txt", "my\u00a0file.txt", "Shot 1\u202fAM.txt"])
+def test_write_takes_the_name_as_written(tmp_path, name):
     env = env_at(tmp_path)
-    sent = "@my file.txt"
-    assert normalize_tool_path(sent) == "my file.txt"
-    result = run(create_write_tool(), {"path": sent, "content": "x"}, env)
-    assert result.text == f"Successfully wrote to {sent}"
-    assert (tmp_path / "my file.txt").read_text() == "x"
+    sibling = name.lstrip("@").replace("\u00a0", " ").replace("\u202f", " ")
+    (tmp_path / sibling).write_text("sibling")
+    result = run(create_write_tool(), {"path": name, "content": "x"}, env)
+    assert result.text == f"Successfully wrote to {name}"
+    assert (tmp_path / name).read_text() == "x"
+    assert (tmp_path / sibling).read_text() == "sibling"
+
+
+def test_write_never_picks_an_existing_variant(tmp_path):
+    env = env_at(tmp_path)
+    (tmp_path / "Shot 1\u202fAM.txt").write_text("shot")
+    run(create_write_tool(), {"path": "Shot 1 AM.txt", "content": "new"}, env)
+    assert (tmp_path / "Shot 1\u202fAM.txt").read_text() == "shot"
+    assert (tmp_path / "Shot 1 AM.txt").read_text() == "new"
+
+
+def test_edit_finds_another_spelling_and_names_it(tmp_path):
+    env = env_at(tmp_path)
+    (tmp_path / "a b.md").write_text("before")
+    edits = [{"oldText": "before", "newText": "after"}]
+    result = run(create_edit_tool(), {"path": "a\u3000b.md", "edits": edits}, env)
+    assert result.text == "Successfully replaced 1 block(s) in a b.md."
+    assert "a b.md" in result.details["patch"]
+    assert "\u3000" not in result.details["patch"]
+    assert (tmp_path / "a b.md").read_text() == "after"
 
 
 def test_write_encodes_a_lone_surrogate_as_node_does(tmp_path):

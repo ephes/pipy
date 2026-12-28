@@ -360,6 +360,7 @@ _FILE_OPS = frozenset(
         "append_file",
         "truncate_file",
         "flush_file",
+        "flush_dir",
         "rename_file",
         "file_info",
         "list_dir",

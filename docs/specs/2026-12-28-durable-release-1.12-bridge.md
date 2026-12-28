@@ -38,9 +38,9 @@ features. **State** is `open`, `landed`, `present` (pipy already behaved so) or
 | ID | Pi 1.12 | pipy at the start of the bridge | State |
 | --- | --- | --- | --- |
 | B01 | A compaction summary sets no output cap; a summary that hits the limit fails (1.12) | The cap was computed and stored but not sent. A summary cut off at the provider's limit was stored as complete, so the lost part was gone from the context. Claude adapters always ask for 4,096 output tokens | landed |
-| B02 | `read`, `edit` and `write` take a path as written; `write` never changes a name (1.11) | A leading `@` was dropped and Unicode spaces became plain ones, so `write` could overwrite another file | open |
-| B03 | `FileSystem.flushDir`; a JSONL store with `fsync` puts file names on disk before a marker confirms them (1.8) | Only the files were flushed. A power loss could keep a marker and lose a new sidecar's name | open |
-| B04 | `listDir()` leaves out an entry removed during the listing (1.6) | The whole listing failed | open |
+| B02 | `read`, `edit` and `write` take a path as written; `write` never changes a name (1.11) | A leading `@` was dropped and Unicode spaces became plain ones, so `write` could overwrite another file. The ordinary tools (`read`, `edit`, `write`, `ls`, `grep`, `find`) had the same fault and follow Pi's coding agent now | landed |
+| B03 | `FileSystem.flushDir`; a JSONL store with `fsync` puts file names on disk before a marker confirms them (1.8) | Only the files were flushed. A power loss could keep a marker and lose a new sidecar's name | landed |
+| B04 | `listDir()` leaves out an entry removed during the listing (1.6) | The whole listing failed | landed |
 | B05 | A scheduler pass no longer erases a notification that arrives while it plans (1.5.1) | Cannot happen: a pass re-reads all rows, and a commit publishes while the Session line is held (deviation D1) | present |
 | B06 | Task records: `sleeping` with optional `until` and `signals`, wait policy `any`, `wake`; submissions with `notify` (1.6) | Records refuse all of these | open, with B30 |
 | B07 | Indexed strings are plain text (SQLite schema 3); empty identities, NUL and lone surrogates are refused (1.8) | The column holds the JSON string literal, which loses nothing. pipy's SQLite file is its own format | left out: a migration of every store for nicer hand-written SQL. Identities stay lossless |

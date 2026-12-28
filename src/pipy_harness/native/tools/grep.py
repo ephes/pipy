@@ -51,7 +51,7 @@ from pipy_harness.native.tools.base import (
     ToolExecutionResult,
     ToolRequest,
 )
-from pipy_harness.native.tools.path_utils import resolve_to_cwd
+from pipy_harness.native.tools.path_utils import resolve_read_path
 from pipy_harness.native.tools.prompts import BUILTIN_TOOL_PROMPTS
 from pipy_harness.native.tools.truncate import (
     DEFAULT_MAX_BYTES,
@@ -193,7 +193,7 @@ class GrepTool:
                 "grep", "path must be a string", field_path=("path",)
             )
         try:
-            search_path = resolve_to_cwd(path_arg, context.workspace_root)
+            search_path = resolve_read_path(path_arg, context.workspace_root)
         except ValueError as exc:
             return str(exc)
         if not search_path.exists():

@@ -113,13 +113,13 @@ def test_resolves_absolute_parent_and_home_paths_without_a_deny_list(
         _invoke(workspace, {"path": "../rel.txt", "content": "rel"}).is_error is False
     )
     assert _invoke(workspace, {"path": "~/h.txt", "content": "home"}).is_error is False
-    assert _invoke(workspace, {"path": "@at.txt", "content": "at"}).is_error is False
+    assert _invoke(workspace, {"path": "@at/x.txt", "content": "at"}).is_error is False
     assert _invoke(workspace, {"path": ".git/config", "content": "g"}).is_error is False
 
     assert outside.read_text() == "abs"
     assert (tmp_path / "rel.txt").read_text() == "rel"
     assert (home / "h.txt").read_text() == "home"
-    assert (workspace / "at.txt").read_text() == "at"
+    assert (workspace / "@at" / "x.txt").read_text() == "at"
     assert (workspace / ".git" / "config").read_text() == "g"
 
 

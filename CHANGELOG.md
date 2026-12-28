@@ -24,8 +24,19 @@ what is ported and what is missing.
   The limit now comes from the model's `maxTokens`. It shrinks when the context
   window gets full, and to what the request's timeout leaves time for: 10,500
   tokens with the default five minutes, because these requests do not stream.
-  Raise `httpIdleTimeoutMs` for longer answers. For Claude models with a thinking budget, the
-  budget now stays below the limit, as the API requires.
+  Raise `httpIdleTimeoutMs` for longer answers. For Claude models with a
+  thinking budget, the budget now stays below the limit, as the API requires.
+- File tools take a path as it is written, in durable and ordinary sessions.
+  Before, a leading `@` was dropped and Unicode spaces became plain ones, so
+  `write` to `@types/a.ts` or to a name with a no-break space reached another
+  file. `write` never changes a name now. `read` and `edit`, and in ordinary
+  sessions `ls`, `grep`, `find` and `@image:`, try the path as written first
+  and then the spellings a model commonly gets wrong; messages name the one
+  found.
+- A durable JSONL store opened with `fsync` also flushes its directory. A power
+  loss could keep a commit and lose the name of the file it had just created,
+  and the store then refused to open.
+- Listing a directory no longer fails when an entry is removed meanwhile.
 
 ### Tests
 

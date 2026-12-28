@@ -48,8 +48,8 @@ from pipy_harness.native.tools.edit_diff import (
     split_bom,
 )
 from pipy_harness.native.tools.file_mutation_queue import (
-    file_mutation_queue,
-    mutation_queue_key,
+    candidate_queue_keys,
+    file_mutation_queues,
 )
 from pipy_harness.native.tools.fs_errors import (
     error_code,
@@ -57,7 +57,11 @@ from pipy_harness.native.tools.fs_errors import (
     node_fs_message,
     node_null_byte_message,
 )
-from pipy_harness.native.tools.path_utils import resolve_to_cwd
+from pipy_harness.native.tools.path_utils import (
+    PathCandidate,
+    find_entry,
+    read_candidates,
+)
 from pipy_harness.native.tools.prompts import BUILTIN_TOOL_PROMPTS
 from pipy_harness.native.tools.write import OPERATION_ABORTED
 
@@ -173,7 +177,7 @@ class EditTool:
             )
         edits = [Edit(str(item["oldText"]), str(item["newText"])) for item in raw_edits]
         try:
-            diff, first_changed_line = _edit(path_arg, edits, context)
+            diff, first_changed_line, spelling = _edit(path_arg, edits, context)
         except EditError as exc:
             return _result(request, str(exc), is_error=True)
         details: dict[str, object] = {"diff": diff}
@@ -183,7 +187,7 @@ class EditTool:
             details["firstChangedLine"] = first_changed_line
         return _result(
             request,
-            f"Successfully replaced {len(edits)} block(s) in {path_arg}.",
+            f"Successfully replaced {len(edits)} block(s) in {spelling}.",
             is_error=False,
             details=details,
         )
@@ -199,32 +203,37 @@ def _is_single_edit(value: object) -> bool:
 
 def _edit(
     path_arg: str, edits: list[Edit], context: ToolContext
-) -> tuple[str, int | None]:
-    """Apply ``edits``; return Pi's display diff and first changed line.
+) -> tuple[str, int | None, str]:
+    """Apply ``edits``; return Pi's display diff, the first changed line and
+    the spelling that named the file.
 
     Raises :class:`EditError`.
     """
 
     try:
-        absolute = resolve_to_cwd(path_arg, context.workspace_root)
+        candidates = read_candidates(path_arg, context.workspace_root)
     except ValueError as exc:
         raise EditError(str(exc)) from None
+    absolute = candidates[0].path
     try:
-        key = mutation_queue_key(absolute)
+        keys = candidate_queue_keys([candidate.path for candidate in candidates])
     except OSError as exc:
         raise EditError(node_fs_message(exc, "realpath", str(absolute))) from None
     except ValueError:  # a NUL byte: Node rejects the path before any syscall
         raise EditError(node_null_byte_message(str(absolute))) from None
-    with file_mutation_queue(key):
-        return _edit_locked(absolute, path_arg, edits, context)
+    with file_mutation_queues(keys):
+        return _edit_locked(candidates, edits, context)
 
 
 def _edit_locked(
-    absolute: Path, path_arg: str, edits: list[Edit], context: ToolContext
-) -> tuple[str, int | None]:
+    candidates: list[PathCandidate], edits: list[Edit], context: ToolContext
+) -> tuple[str, int | None, str]:
     # Abort is checked after each step, never mid-operation, so the queue
     # stays held until the filesystem call has settled (as in Pi).
     _throw_if_aborted(context)
+    # Messages name the spelling found.
+    found = find_entry(candidates)
+    absolute, path_arg = found.path, found.spelling
     _check_access(absolute, path_arg)
     _throw_if_aborted(context)
     raw = _read(absolute)
@@ -257,7 +266,7 @@ def _edit_locked(
     except OSError as exc:
         raise EditError(node_fs_message(exc, "open", str(absolute))) from None
     _throw_if_aborted(context)
-    return generate_diff_string(base, new)
+    return *generate_diff_string(base, new), path_arg
 
 
 def _check_access(absolute: Path, path_arg: str) -> None:

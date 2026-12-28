@@ -61,7 +61,7 @@ from pipy_harness.native.tools.base import (
 from pipy_harness.native.tools.image_mime import (
     detect_supported_image_mime_type_from_file,
 )
-from pipy_harness.native.tools.path_utils import resolve_read_path
+from pipy_harness.native.tools.path_utils import find_entry, read_candidates
 from pipy_harness.native.tools.prompts import BUILTIN_TOOL_PROMPTS
 from pipy_harness.native.tools.read_image import process_image
 from pipy_harness.native.tools.truncate import (
@@ -165,9 +165,10 @@ class ReadTool:
                 "read", "path must be a string", field_path=("path",)
             )
         try:
-            resolved = resolve_read_path(path_arg, context.workspace_root)
+            found = find_entry(read_candidates(path_arg, context.workspace_root))
         except ValueError as exc:
             return self._error(request, str(exc))
+        resolved = found.path
 
         target_failure = self._validate_target(resolved)
         if target_failure is not None:
@@ -189,7 +190,7 @@ class ReadTool:
 
         output = _format_text(
             raw.decode("utf-8", errors="replace"),
-            path=str(path_arg),
+            path=found.spelling,
             offset=offset,
             limit=limit,
         )

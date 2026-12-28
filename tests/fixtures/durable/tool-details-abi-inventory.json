@@ -2167,7 +2167,7 @@
     },
     {
       "path": "src/pipy_harness/native/tool_rows.py",
-      "current_sha256": "47dcd1266efba0f1e7940ec592abe103bfabc564822a76c33a151f21354b81e0",
+      "current_sha256": "313493218b7a3eca549add585195d3c50bcb93e00b8126171436446987a4634c",
       "disposition": "Rows retain original generic values and optional evidence; builtin mapping reads guarded; selectors do not create a second authoritative fact."
     },
     {
@@ -2192,27 +2192,27 @@
     },
     {
       "path": "src/pipy_harness/native/tools/edit.py",
-      "current_sha256": "c9029c9267ff5e218e2da51a4ed755a891b4e35b8c3bca743a8576bee1cb8647",
+      "current_sha256": "02b6be03236b498f585298c1ee4ec929722288cdb933e36adf976acf5a234ca9",
       "disposition": "Builtin explicit absence uses NO_TOOL_DETAILS; real mapping metadata remains mapping, including error/limited-result branches."
     },
     {
       "path": "src/pipy_harness/native/tools/find.py",
-      "current_sha256": "24d6276df9ac595ef0a2a3b2568b74d4cb8de9da75c8aba5de6d581f6325a14d",
+      "current_sha256": "248399b21df45bd66de49aa7e80c6319ff9157feeffa4b90dd806c580c4a9c20",
       "disposition": "Builtin explicit absence uses NO_TOOL_DETAILS; real mapping metadata remains mapping, including error/limited-result branches."
     },
     {
       "path": "src/pipy_harness/native/tools/grep.py",
-      "current_sha256": "763c1f0938a9f7449f9b18d3bdf50ec3261b3d80218d2b8cf8ba6169ba468c6c",
+      "current_sha256": "f511f96e00cadb91f4109965d61b16d757984e84bdffaa1a90e748ed98c7da02",
       "disposition": "Builtin explicit absence uses NO_TOOL_DETAILS; real mapping metadata remains mapping, including error/limited-result branches."
     },
     {
       "path": "src/pipy_harness/native/tools/ls.py",
-      "current_sha256": "92017fb5f815f02bb89161b97c1a1d9a059acb73696c71b399b6f417988724f3",
+      "current_sha256": "1632aec7b05059f2076cde788c370a5dfbabb3633d4a1c445ace1b30c89a63b4",
       "disposition": "Builtin explicit absence uses NO_TOOL_DETAILS; real mapping metadata remains mapping, including error/limited-result branches."
     },
     {
       "path": "src/pipy_harness/native/tools/read.py",
-      "current_sha256": "81d5fbfd3725efb5f3967649281f8e712503f5c7cbf6f40448b0045bf3a77b7f",
+      "current_sha256": "2b4ba9871c023e28cf420b3da86764d7f93f9ef614464f672ef29bf258eda09c",
       "disposition": "Builtin explicit absence uses NO_TOOL_DETAILS; real mapping metadata remains mapping, including error/limited-result branches."
     },
     {

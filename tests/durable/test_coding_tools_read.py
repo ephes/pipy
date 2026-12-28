@@ -29,8 +29,9 @@ from coding_images_support import png
 from pipy_harness.native.agent.content import ImageContent, TextContent
 from pipy_harness.native.agent.tool_details import NO_TOOL_DETAILS
 from pipy_harness.native.durable.coding_tools.path_utils import (
+    ToolPath,
     resolve_read_tool_path,
-    resolve_tool_path,
+    resolve_write_tool_path,
 )
 from pipy_harness.native.durable.coding_tools.read import (
     READ_SCHEMA,
@@ -634,18 +635,11 @@ def test_a_missing_file_is_the_environments_error(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("given", "expected"),
-    [
-        ("@a b.txt", "/w/a b.txt"),
-        ("a b.txt", "/w/a b.txt"),
-        ("a    　b", "/w/a     b"),
-        ("@@x", "/w/@x"),
-        ("/abs/@x", "/abs/@x"),
-    ],
+    "given", ["@types/a.ts", "a\u00a0b.txt", "\u4f1a\u8b70\u3000x.md"]
 )
-def test_tool_paths_normalize_unicode_spaces_and_a_leading_at(given, expected):
+def test_a_written_path_stays_as_it_is(given):
     env = LocalExecutionEnv(cwd="/w")
-    assert resolve_tool_path(env, given) == expected
+    assert resolve_write_tool_path(env, given) == "/w/" + given
 
 
 SCREENSHOT = "Screenshot 2024-01-01 at 10.00.00 AM.png"
@@ -664,7 +658,7 @@ SCREENSHOT = "Screenshot 2024-01-01 at 10.00.00 AM.png"
 )
 def test_read_paths_try_the_macos_variants_in_order(given, on_disk):
     env = Wrapped(LocalExecutionEnv(cwd="/w"), exists={"/w/" + on_disk})
-    assert resolve_read_tool_path(env, given) == "/w/" + on_disk
+    assert resolve_read_tool_path(env, given) == ToolPath(on_disk, "/w/" + on_disk)
     assert env.asked[-1] == "/w/" + on_disk
     assert env.asked[0] == "/w/" + given
 
@@ -672,7 +666,7 @@ def test_read_paths_try_the_macos_variants_in_order(given, on_disk):
 def test_a_read_path_without_a_variant_on_disk_stays_resolved():
     env = Wrapped(LocalExecutionEnv(cwd="/w"), exists=set())
     given = "caf\u00e9 it's 1.00 AM.txt"
-    assert resolve_read_tool_path(env, given) == "/w/" + given
+    assert resolve_read_tool_path(env, given) == ToolPath(given, "/w/" + given)
     # Five variants, all different here, each asked once.
     assert len(env.asked) == len(set(env.asked)) == 5
 
@@ -683,6 +677,44 @@ def test_the_read_tool_reads_through_the_variant(tmp_path):
     assert read_file(env, "Screenshot 2024-01-01 at 10.00.00 AM.png").output == (
         TextContent("shot"),
     )
+
+
+def test_each_spelling_is_placed_once_the_ones_before_named_nothing():
+    """The path as written, its forms, then the plain-space path's."""
+    given = "caf\u00e9\u3000it's 1.00 AM.txt"
+    env = Wrapped(LocalExecutionEnv(cwd="/w"), exists=set())
+    resolve_read_tool_path(env, given)
+    assert len(env.asked) == len(set(env.asked)) == 10
+    assert env.asked[5] == "/w/" + given.replace("\u3000", " ")
+    env = Wrapped(LocalExecutionEnv(cwd="/w"), exists={"/w/" + given})
+    assert resolve_read_tool_path(env, given).spelling == given
+    assert env.asked == ["/w/" + given]
+
+
+def test_a_path_with_one_spelling_is_not_asked_about():
+    env = Wrapped(LocalExecutionEnv(cwd="/w"), exists=set())
+    assert resolve_read_tool_path(env, "plan.md") == ToolPath("plan.md", "/w/plan.md")
+    assert env.asked == []
+
+
+def test_a_failing_look_up_ends_it(tmp_path):
+    """A file where a folder was expected: never on to a sibling's file."""
+    (tmp_path / "my\u3000dir").write_text("a file")
+    (tmp_path / "my dir").mkdir()
+    (tmp_path / "my dir" / "f.md").write_text("sibling")
+    env = LocalExecutionEnv(cwd=str(tmp_path))
+    with pytest.raises(FileError) as raised:
+        resolve_read_tool_path(env, "my\u3000dir/f.md")
+    assert raised.value.code == "not_directory"
+
+
+def test_the_name_as_written_wins_over_its_plain_space_sibling(tmp_path):
+    (tmp_path / "a\u3000b.md").write_text("real")
+    (tmp_path / "a b.md").write_text("sibling")
+    env = LocalExecutionEnv(cwd=str(tmp_path))
+    assert read_file(env, "a\u3000b.md").output == (TextContent("real"),)
+    (tmp_path / "a\u3000b.md").unlink()
+    assert read_file(env, "a\u3000b.md").output == (TextContent("sibling"),)
 
 
 # -- Pi's truncateHeadOf and characterEnd ---------------------------------------------

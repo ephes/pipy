@@ -113,11 +113,19 @@ states them:
 > and process-crash survival. The product's SQLite store keeps its stronger
 > `fullfsync` class.
 
-So with `fsync=True` an acknowledged tail commit can still disappear after a
-power failure (`main.jsonl` is not flushed on publication), a power failure
-can lose a new sidecar's directory entry while the marker that confirms it
-survives (the next open then refuses the store), and a rename or removal
-can survive while the marker that authorized it does not.
+Pi 1.12 closed the gap this left, and so does pipy: with `fsync=True` the
+directory is flushed too (`FileSystem.flush_dir`). It is flushed on open, which
+puts every listed sidecar's name on disk, and by a commit that appends to a
+sidecar whose name is not known to be there (a new one, or one a reclamation
+replaced), after the sidecars and before the marker. So a marker never survives
+a power failure that lost the name of a sidecar it confirms, which made the
+next open refuse the store. A flush that fails poisons the storage. The names
+of the store directory, of missing parents and of `main.jsonl` are flushed when
+a store is created, with or without `fsync`.
+
+An acknowledged tail commit can still disappear after a power failure, because
+`main.jsonl` is not flushed on publication. A rename or removal is authorized
+by markers flushed before it.
 
 ## Ownership
 

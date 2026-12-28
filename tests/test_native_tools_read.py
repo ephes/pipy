@@ -173,7 +173,7 @@ def test_read_tool_resolves_parent_traversal_against_cwd(tmp_path: Path):
     assert result.output_text == "sibling body\n"
 
 
-def test_read_tool_expands_home_and_strips_at_prefix(
+def test_read_tool_expands_home_and_keeps_a_leading_at(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     home = tmp_path / "home"
@@ -182,11 +182,10 @@ def test_read_tool_expands_home_and_strips_at_prefix(
     monkeypatch.setenv("HOME", str(home))
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    (workspace / "local.txt").write_text("local body\n", encoding="utf-8")
+    (workspace / "@local.txt").write_text("local body\n", encoding="utf-8")
 
     assert _read_in(workspace, "~/notes.txt").output_text == "home body\n"
     assert _read_in(workspace, "@local.txt").output_text == "local body\n"
-    assert _read_in(workspace, "@~/notes.txt").output_text == "home body\n"
 
 
 def test_read_tool_finds_macos_screenshot_name_variant(tmp_path: Path):

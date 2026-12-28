@@ -368,8 +368,9 @@ def read_file(
     :class:`ReadError` or the environment's ``FileError``."""
 
     first_line, count = _number(offset), _number(limit)
-    resolved = resolve_read_tool_path(env, path, cancel)
-    reader = get_or_throw(env.open_binary_reader(resolved, cancel=cancel))
+    found = resolve_read_tool_path(env, path, cancel)
+    path = found.spelling  # messages name the spelling found
+    reader = get_or_throw(env.open_binary_reader(found.absolute_path, cancel=cancel))
     try:
         # A concurrent writer can change the file between the scan and the
         # reads. Appending (a growing log) leaves the scanned text as it was;

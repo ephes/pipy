@@ -50,7 +50,7 @@ from pipy_harness.native.tools.base import (
 )
 from pipy_harness.native.tools.glob_match import GlobError, compile_glob
 from pipy_harness.native.tools.ignore_walk import FD_IGNORE_FILE, WalkIgnore
-from pipy_harness.native.tools.path_utils import resolve_to_cwd
+from pipy_harness.native.tools.path_utils import resolve_read_path
 from pipy_harness.native.tools.prompts import BUILTIN_TOOL_PROMPTS
 from pipy_harness.native.tools.truncate import (
     DEFAULT_MAX_BYTES,
@@ -169,7 +169,7 @@ class FindTool:
                 "find", "path must be a string", field_path=("path",)
             )
         try:
-            search_root = resolve_to_cwd(path_arg, context.workspace_root)
+            search_root = resolve_read_path(path_arg, context.workspace_root)
         except ValueError as exc:
             return _FindFailure(str(exc))
         if not search_root.exists():

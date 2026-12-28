@@ -380,6 +380,48 @@ def test_flushes_existing_files_and_reports_missing_paths(
     assert error_code(env.flush_file("dir")) == "is_directory"
 
 
+def test_flushes_a_directorys_names(
+    env: LocalExecutionEnv, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    get_or_throw(env.create_dir("dir"))
+    get_or_throw(env.write_file("file.txt", "x"))
+    os.mkfifo(root / "fifo")
+    synced: list[tuple[int, int]] = []
+    real_fsync = os.fsync
+
+    def fsync(fd: int) -> None:
+        info = os.fstat(fd)
+        synced.append((info.st_dev, info.st_ino))
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", fsync)
+    get_or_throw(env.flush_dir("dir"))
+    info = (root / "dir").stat()
+    assert synced == [(info.st_dev, info.st_ino)]
+    # A FIFO is refused at the open, which would otherwise wait for a writer.
+    for name in ("file.txt", "fifo"):
+        assert error_code(env.flush_dir(name)) == "not_directory"
+    assert error_code(env.flush_dir("missing")) == "not_found"
+    assert len(synced) == 1
+
+
+def test_a_listing_skips_an_entry_removed_while_it_is_read(
+    env: LocalExecutionEnv, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("a", "b", "c"):
+        (root / name).write_text(name)
+    listdir = os.listdir
+
+    def racing(path: str) -> list[str]:
+        names = listdir(path)
+        (root / "b").unlink(missing_ok=True)
+        return names
+
+    monkeypatch.setattr(os, "listdir", racing)
+    infos = get_or_throw(env.list_dir("."))
+    assert sorted(info.name for info in infos) == ["a", "c"]
+
+
 def test_flush_returns_sync_failures_and_always_closes(
     env: LocalExecutionEnv, root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

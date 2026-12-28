@@ -731,6 +731,11 @@ class RemoteExecutionEnv:
     ) -> Ok[None] | Err[FileError]:
         return self._file("flush_file", cancel, path=path)
 
+    def flush_dir(
+        self, path: str, *, cancel: Cancel | None = None
+    ) -> Ok[None] | Err[FileError]:
+        return self._file("flush_dir", cancel, path=path)
+
     def rename_file(
         self, source: str, destination: str, *, cancel: Cancel | None = None
     ) -> Ok[None] | Err[FileError]:

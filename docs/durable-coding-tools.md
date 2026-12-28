@@ -86,11 +86,15 @@ tool, for example
 `executable_tool(ToolRegistration(create_read_tool(), "pi.coding.read", "1", "unsafe"))`;
 nothing installs it by default (DE33g adds the extension).
 
-- **The path** (`path_utils.resolve_read_tool_path`): Unicode spaces become
-  spaces, one leading `@` goes, the environment makes it absolute; then the
-  first of these that exists is read: the path, a narrow no-break space
-  before `AM.`/`PM.` (macOS screenshot names), its NFD form, a curly
-  apostrophe, both.
+- **The path** (`path_utils.resolve_read_tool_path`, Pi 1.12): the path as
+  written is tried first, then the spellings a model commonly gets wrong: a
+  narrow no-break space before `AM.`/`PM.` (macOS screenshot names), the NFD
+  form, a curly apostrophe, both, and the same with every Unicode space as a
+  plain one. The first that exists is read, and messages name it. Only the
+  given path is varied, never the working folder; a `file://` URL is varied
+  name by name. A look-up that fails for another reason than absence (a file
+  where a folder was expected) ends there. Without a match, the path as
+  written.
 - **The text** equals decoding the whole file as UTF-8 (a leading BOM
   dropped, invalid bytes as U+FFFD), splitting on `\n` and selecting the
   lines from `offset` (1-based) for `limit` lines as JavaScript's `slice`
@@ -191,9 +195,9 @@ pass, as in Pi). `create_coding_tools()` installs them
 ([below](#installing-the-coding-tools-de33g)).
 
 - **Through the environment only.** Each tool gets the environment with
-  `require_env` and resolves the path as Pi's `resolveToolPath` does (one
-  leading `@` dropped, Unicode spaces made spaces, then the environment's
-  `absolute_path`). `write` writes the content (the environment creates
+  `require_env`. `write` takes the path exactly as written (a leading `@` and
+  Unicode spaces are part of the name); `edit` finds an existing file as `read`
+  does, and its messages and patch name the spelling found. `write` writes the content (the environment creates
   missing parents and encodes lone surrogates as U+FFFD). `edit` checks
   that the path is a file or a symbolic link (`Could not edit file: <path>.
   Path is not a file.`), reads the text, applies the edit core above and

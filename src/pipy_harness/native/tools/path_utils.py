@@ -1,52 +1,43 @@
 """Tool path resolution, following Pi's ``path-utils.ts``.
 
 Mirrors ``packages/coding-agent/src/core/tools/path-utils.ts`` and the parts
-of ``src/utils/paths.ts`` it uses (pi-mono ``1b347794e``). A tool path
+of ``src/utils/paths.ts`` it uses (Pi 1.12.0, ``145f6b3a``). A tool path
 resolves against the session's working directory with no deny list and no
 root containment, exactly like Pi:
 
-1. Unicode space variants (no-break, narrow no-break, en/em spaces, …)
-   become a plain space.
-2. One leading ``@`` is stripped.
-3. ``~`` and ``~/…`` expand to the home directory (``~user`` does not).
-4. A ``file://`` URL becomes its path.
-5. An absolute path is normalized, a relative one is joined to the working
+1. ``~`` and ``~/…`` expand to the home directory (``~user`` does not).
+2. A ``file://`` URL becomes its path.
+3. An absolute path is normalized, a relative one is joined to the working
    directory and normalized. Normalization is lexical, like Node's
    ``path.resolve``: ``..`` collapses and symlinks are not resolved.
 
-:func:`resolve_read_path` (Pi ``resolveReadPath``, used by ``read`` and the
-``@file``/``@image:`` references) also tries the file names macOS uses for
-screenshots when the plain path does not exist: a narrow no-break space
-before ``AM.``/``PM.``, the NFD form, a curly apostrophe, and NFD plus curly
-apostrophe.
+Everything else stays as written: a leading ``@`` (``@types/``) and Unicode
+spaces are part of the name. ``write`` takes that path. A tool that needs an
+existing entry tries it first and then the other spellings a model commonly
+gets wrong (:mod:`pipy_harness.native.path_spellings`, :func:`find_entry`).
 """
 
 from __future__ import annotations
 
 import os
 import posixpath
-import re
-import unicodedata
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-_UNICODE_SPACES = re.compile("[  -   　]")
-_NARROW_NO_BREAK_SPACE = " "
-_AM_PM = re.compile(r" (AM|PM)\.", re.IGNORECASE)
+from pipy_harness.native.path_spellings import path_spellings
 
 
 def normalize_path(value: str) -> str:
-    """Pi ``normalizePath`` with ``normalizeUnicodeSpaces`` and ``stripAtPrefix``.
+    """Pi ``normalizePath``: ``~`` and ``file://`` expanded, else as written.
 
     Raises ``ValueError`` for a ``file://`` URL Node's ``fileURLToPath``
     rejects (unparsable, or a host other than ``localhost``); the tools
     report it as an error result, as Pi's do.
     """
 
-    normalized = _UNICODE_SPACES.sub(" ", value)
-    if normalized.startswith("@"):
-        normalized = normalized[1:]
+    normalized = value
     home = os.path.expanduser("~")
     if normalized == "~":
         return home
@@ -83,30 +74,62 @@ def resolve_to_cwd(value: str, cwd: Path) -> Path:
     return Path(resolved)
 
 
-def resolve_read_path(
-    value: str,
-    cwd: Path,
-    *,
-    exists: Callable[[str], bool] = os.path.exists,
-) -> Path:
-    """Pi ``resolveReadPath``: :func:`resolve_to_cwd` plus macOS name variants."""
+@dataclass(frozen=True, slots=True)
+class PathCandidate:
+    """One spelling of a path a tool was given, and where it places."""
 
-    resolved = str(resolve_to_cwd(value, cwd))
-    if exists(resolved):
-        return Path(resolved)
-    am_pm = _AM_PM.sub(lambda match: f"{_NARROW_NO_BREAK_SPACE}{match[1]}.", resolved)
-    if am_pm != resolved and exists(am_pm):
-        return Path(am_pm)
-    nfd = unicodedata.normalize("NFD", resolved)
-    if nfd != resolved and exists(nfd):
-        return Path(nfd)
-    curly = resolved.replace("'", "’")
-    if curly != resolved and exists(curly):
-        return Path(curly)
-    nfd_curly = nfd.replace("'", "’")
-    if nfd_curly != resolved and exists(nfd_curly):
-        return Path(nfd_curly)
-    return Path(resolved)
+    spelling: str
+    path: Path
 
 
-__all__ = ["normalize_path", "resolve_read_path", "resolve_to_cwd"]
+def read_candidates(value: str, cwd: Path) -> list[PathCandidate]:
+    """Pi ``readCandidates``: where ``value`` may name an existing entry, in
+    the order tried, each place once; the path as written first."""
+
+    places: dict[Path, PathCandidate] = {}
+    for spelling in path_spellings(value):
+        path = resolve_to_cwd(spelling, cwd)
+        places.setdefault(path, PathCandidate(spelling, path))
+    return list(places.values())
+
+
+def find_entry(
+    candidates: list[PathCandidate], *, lstat: Callable[[Path], object] = os.lstat
+) -> PathCandidate:
+    """Pi ``findExisting``: the first candidate that names an entry, else the
+    path as written.
+
+    The entry is found by ``lstat``, so a folder or a dangling link named as
+    written wins over another spelling, and the tool reports why it can't use
+    it. The look-up also stops where asking fails for another reason than
+    absence (a file where a folder was expected, access denied): the tool's
+    own check then names the problem. A path with one spelling is not asked
+    about.
+    """
+
+    if len(candidates) > 1:
+        for candidate in candidates:
+            try:
+                lstat(candidate.path)
+            except FileNotFoundError:
+                continue
+            except (OSError, ValueError):
+                pass
+            return candidate
+    return candidates[0]
+
+
+def resolve_read_path(value: str, cwd: Path) -> Path:
+    """Pi ``resolveReadPath``: the place of the entry ``value`` names."""
+
+    return find_entry(read_candidates(value, cwd)).path
+
+
+__all__ = [
+    "PathCandidate",
+    "find_entry",
+    "normalize_path",
+    "read_candidates",
+    "resolve_read_path",
+    "resolve_to_cwd",
+]

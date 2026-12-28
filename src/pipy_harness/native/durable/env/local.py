@@ -9,6 +9,7 @@ keep reading the file they opened after its path is renamed or replaced.
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import os
 import posixpath
@@ -640,6 +641,27 @@ class LocalExecutionEnv:
             return aborted
         return self._with_rw(resolved, cancel, None)
 
+    def flush_dir(
+        self, path: str, *, cancel: Cancel | None = None
+    ) -> Ok[None] | Err[FileError]:
+        resolved = self._resolve(path)
+        if (aborted := _aborted(cancel, resolved)) is not None:
+            return aborted
+        try:
+            # O_DIRECTORY refuses anything else at the open: without it a FIFO
+            # would block the open until a writer came.
+            fd = os.open(resolved, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        except OSError as exc:
+            return Err(file_error(exc, resolved))
+        try:
+            os.fsync(fd)
+        except OSError as exc:
+            return Err(file_error(exc, resolved))
+        finally:
+            with contextlib.suppress(OSError):
+                os.close(fd)
+        return _aborted(cancel, resolved) or Ok(None)
+
     def rename_file(
         self, source: str, destination: str, *, cancel: Cancel | None = None
     ) -> Ok[None] | Err[FileError]:
@@ -681,6 +703,8 @@ class LocalExecutionEnv:
             entry_path = posixpath.join(resolved, name)
             try:
                 info = _info(entry_path, os.lstat(entry_path))
+            except FileNotFoundError:
+                continue  # Removed between enumeration and lstat.
             except OSError as exc:
                 return Err(file_error(exc, entry_path))
             if isinstance(info, Ok):

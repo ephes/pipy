@@ -38,7 +38,7 @@ from pipy_harness.native.tools.base import (
     ToolRequest,
 )
 from pipy_harness.native.tools.collation import ls_sort_key
-from pipy_harness.native.tools.path_utils import resolve_to_cwd
+from pipy_harness.native.tools.path_utils import resolve_read_path
 from pipy_harness.native.tools.prompts import BUILTIN_TOOL_PROMPTS
 from pipy_harness.native.tools.truncate import (
     DEFAULT_MAX_BYTES,
@@ -99,7 +99,7 @@ class LsTool:
         if not isinstance(path_arg, str):
             raise ToolArgumentError("ls", "path must be a string", field_path=("path",))
         try:
-            target = resolve_to_cwd(path_arg, context.workspace_root)
+            target = resolve_read_path(path_arg, context.workspace_root)
         except ValueError as exc:
             return self._error(request, str(exc))
 

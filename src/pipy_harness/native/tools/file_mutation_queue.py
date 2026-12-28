@@ -17,8 +17,8 @@ from __future__ import annotations
 import errno
 import os
 import threading
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import Iterator, Sequence
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -43,6 +43,32 @@ def mutation_queue_key(path: Path) -> str:
         if exc.errno in (errno.ENOENT, errno.ENOTDIR):
             return resolved
         raise
+
+
+def candidate_queue_keys(candidates: Sequence[Path]) -> list[str]:
+    """Pi ``withFileMutationQueues``' keys, for a tool that picks its file
+    among a path's spellings while it holds them. The first is the path as
+    written; another one whose key cannot be resolved (a link loop, a name too
+    long) keys on itself, so it never fails the mutation."""
+
+    keys = [mutation_queue_key(candidates[0])]
+    for path in candidates[1:]:
+        try:
+            keys.append(mutation_queue_key(path))
+        except (OSError, ValueError):
+            keys.append(os.path.abspath(path))
+    return keys
+
+
+@contextmanager
+def file_mutation_queues(keys: Sequence[str]) -> Iterator[None]:
+    """Hold the mutation locks of all ``keys``, taken in one order so two
+    holders cannot wait for each other."""
+
+    with ExitStack() as held:
+        for key in sorted(set(keys)):
+            held.enter_context(file_mutation_queue(key))
+        yield
 
 
 @contextmanager

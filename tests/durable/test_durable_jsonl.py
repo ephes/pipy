@@ -48,7 +48,7 @@ from pipy_harness.native.durable.storage import (
 )
 
 ROOT = 1
-OPS = ("append", "flush", "truncate", "write", "rename", "remove")
+OPS = ("append", "flush", "flushdir", "truncate", "write", "rename", "remove")
 
 
 class Instrumented:
@@ -121,6 +121,13 @@ class Instrumented:
             "flush",
             os.path.basename(path),
             lambda _: self.inner.flush_file(path, **kwargs),
+        )
+
+    def flush_dir(self, path: str, **kwargs: Any) -> Any:
+        return self._run(
+            "flushdir",
+            os.path.basename(path),
+            lambda _: self.inner.flush_dir(path, **kwargs),
         )
 
     def truncate_file(self, path: str, size: int, **kwargs: Any) -> Any:
@@ -434,6 +441,8 @@ def test_publication_flush_order(stores, tmp_path, fsync):
         f"append:doc-{second}.jsonl",
         f"append:doc-{first}.jsonl",
         *([f"flush:doc-{second}.jsonl", f"flush:doc-{first}.jsonl"] if fsync else []),
+        # Both sidecars are new: their names too, before the marker.
+        *([f"flushdir:{directory.name}"] if fsync else []),
         "append:main.jsonl",
     ]
     files.clear()
@@ -1047,6 +1056,69 @@ def base(id: int, count: int) -> dict[str, Any]:
     }
 
 
+def test_an_open_puts_every_listed_name_on_disk(stores, tmp_path):
+    """Pi 1.12: names a crashed process left only in memory. The flush comes
+    after recovery's removals; the next commits need no other."""
+    directory, storage = new_store(stores, tmp_path)
+    commit(storage, create(2, {"count": 0}))
+    storage.close()
+    (directory / "doc-2.jsonl.reclaim").write_bytes(b"")
+    (directory / "doc-2.jsonl.reclaim").chmod(0o600)
+    files = Instrumented(None)
+    reopened = stores(directory, files=files, fsync=True)
+    assert files.operations == [
+        "remove:doc-2.jsonl.reclaim",
+        f"flushdir:{directory.name}",
+    ]
+    files.clear()
+    commit(reopened, delta(2, [["s", ["count"], 1]]))
+    assert f"flushdir:{directory.name}" not in files.operations
+
+
+def test_a_reclaimed_sidecars_name_is_flushed_again(stores, tmp_path):
+    files = Instrumented(None)
+    directory, storage = new_store(stores, tmp_path, files=files, fsync=True)
+    commit(storage, create(2, {"count": 0}))
+    commit(storage, base(2, 2))
+    assert "rename:doc-2.jsonl.reclaim->doc-2.jsonl" in files.operations
+    files.clear()
+    commit(storage, delta(2, [["s", ["count"], 3]]))
+    assert files.operations == [
+        "append:doc-2.jsonl",
+        "flush:doc-2.jsonl",
+        f"flushdir:{directory.name}",
+        "append:main.jsonl",
+    ]
+    files.clear()
+    commit(storage, delta(2, [["s", ["count"], 4]]))
+    assert f"flushdir:{directory.name}" not in files.operations
+
+
+@pytest.mark.parametrize("mode", ["before", "after"])
+def test_a_failed_directory_flush_poisons_before_the_marker(stores, tmp_path, mode):
+    files = Instrumented(None)
+    directory, storage = new_store(stores, tmp_path, files=files, fsync=True)
+    main = (directory / "main.jsonl").read_bytes()
+    files.fail("flushdir", 1, mode)
+    with pytest.raises(JsonlStoragePoisonedError, match="poisoned"):
+        commit(storage, create(2, {"count": 0}))
+    assert (directory / "main.jsonl").read_bytes() == main
+    with pytest.raises(JsonlStoragePoisonedError):
+        storage.document(2)
+    storage.close()
+    assert stores(directory).document(2) is None
+
+
+def test_a_failed_directory_flush_fails_the_open(stores, tmp_path):
+    directory, storage = new_store(stores, tmp_path)
+    storage.close()
+    files = Instrumented(None)
+    files.fail("flushdir", 1, "before")
+    with pytest.raises(RuntimeError, match="flush of the storage directory failed"):
+        stores(directory, files=files, fsync=True)
+    stores(directory).close()
+
+
 def retire(id: int) -> dict[str, Any]:
     return {"type": "document.retire", "id": id}
 
@@ -1109,7 +1181,10 @@ def test_retry_base_reclamation_on_open(stores, tmp_path, op, call, mode):
         files.fail("flush", 1, mode)
         deferred = stores(directory, fsync=True, files=files)
         assert value(deferred, 2) == {"count": 3}
-        assert files.operations == ["flush:main.jsonl"]
+        assert files.operations == [
+            f"flushdir:{directory.name}",
+            "flush:main.jsonl",
+        ]
         assert len(lines(path)) == 4
         deferred.close()
     reopened = stores(directory, fsync=True)

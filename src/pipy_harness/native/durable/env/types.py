@@ -256,6 +256,15 @@ class FileSystem(Protocol):
         self, path: str, *, cancel: Cancel | None = None
     ) -> Ok[None] | Err[FileError]: ...
 
+    def flush_dir(
+        self, path: str, *, cancel: Cancel | None = None
+    ) -> Ok[None] | Err[FileError]:
+        """Pi ``flushDir``: put a directory's list of names on disk, so files
+        created, renamed or removed in it survive a power loss. This directory
+        only: its own name lives in its parent. A path that is no directory
+        fails with ``not_directory``."""
+        ...
+
     def rename_file(
         self, source: str, destination: str, *, cancel: Cancel | None = None
     ) -> Ok[None] | Err[FileError]: ...

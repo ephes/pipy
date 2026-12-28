@@ -50,7 +50,7 @@ from .edit import (
 )
 from .edit_diff import Edit, EditError
 from .mutation_queue import with_file_mutation_queue
-from .path_utils import normalize_tool_path, resolve_tool_path
+from .path_utils import resolve_read_tool_path, resolve_write_tool_path
 
 OPERATION_ABORTED = "Operation aborted"
 
@@ -158,7 +158,7 @@ class WriteTool:
         content = request.arguments["content"]
         try:
             env = _env(context)
-            absolute_path = resolve_tool_path(env, path, cancel)
+            absolute_path = resolve_write_tool_path(env, path, cancel)
 
             def mutate() -> ToolExecutionResult:
                 _check(cancel)
@@ -224,13 +224,14 @@ class EditTool:
     def invoke(self, request: ToolRequest, context: ToolContext) -> ToolExecutionResult:
         cancel = context.cancel_event
         try:
-            path, edits = validate_edit_input(request.arguments)
+            given, edits = validate_edit_input(request.arguments)
             env = _env(context)
-            absolute_path = resolve_tool_path(env, path, cancel)
+            # Messages and the patch name the spelling found.
+            found = resolve_read_tool_path(env, given, cancel)
             outcome = with_file_mutation_queue(
                 env,
-                absolute_path,
-                lambda: _edit(env, absolute_path, path, edits, cancel),
+                found.absolute_path,
+                lambda: _edit(env, found.absolute_path, found.spelling, edits, cancel),
                 cancel=cancel,
             )
         except _FAILURES as error:
@@ -261,6 +262,4 @@ __all__ = [
     "WriteTool",
     "create_edit_tool",
     "create_write_tool",
-    "normalize_tool_path",
-    "resolve_tool_path",
 ]

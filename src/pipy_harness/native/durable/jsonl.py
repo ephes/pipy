@@ -13,8 +13,8 @@ live task (``jsonl_format``). ``lock`` is the owner's never-deleted lock file.
 Publication (decisions 5 and 6). ``commit`` holds the instance lock through
 preparation, the appends, adoption and reclamation, then runs the receipts outside it. Each
 batch is prepared on the previous candidate (the first refusal ends the call,
-Pi 1.5); every affected sidecar is appended once, flushed with ``fsync``, then
-all markers are appended to ``main.jsonl`` in one write (bridge row U07), and
+Pi 1.5); every affected sidecar is appended once and flushed with ``fsync``
+(with the directory when a sidecar is new, Pi 1.12), then all markers are appended to ``main.jsonl`` in one write (bridge row U07), and
 only then is the last candidate adopted, so Memory never runs ahead of the
 files and a reader blocked on the lock during an append never sees a batch
 before its marker is written. Memory applies batches in place
@@ -269,6 +269,9 @@ class _Files(Protocol):
     def flush_file(
         self, path: str, *, cancel: Cancel | None = None
     ) -> Ok[None] | Err[FileError]: ...
+    def flush_dir(
+        self, path: str, *, cancel: Cancel | None = None
+    ) -> Ok[None] | Err[FileError]: ...
     def truncate_file(
         self, path: str, size: int, *, cancel: Cancel | None = None
     ) -> Ok[None] | Err[FileError]: ...
@@ -409,6 +412,11 @@ class JsonlStorage:
         self._directory = directory
         self._main = _done(files.join_path([directory, MAIN_FILE]), "path join")
         self._fsync = fsync
+        # With ``fsync``, the sidecars whose names are on disk: listed at open,
+        # or created by a commit that flushed the directory. A reclamation
+        # takes its file out, so the next commit that appends to it flushes
+        # the directory again before its marker.
+        self._durable_sidecars: set[str] = set()
         self._owner = owner
         self._memory = _JsonlMemory()
         self._lock = threading.Lock()
@@ -503,6 +511,12 @@ class JsonlStorage:
             if self._fsync:
                 for file, path, _ in appends:
                     _done(self._files.flush_file(path), f"flush of {file}")
+                # A sidecar this commit created has its content on disk, its
+                # name not yet: a marker that survived it would make the next
+                # open fail as corrupt.
+                if any(file not in self._durable_sidecars for file, _, _ in appends):
+                    self._flush_directory()
+                    self._durable_sidecars.update(file for file, _, _ in appends)
             _done(
                 self._files.append_file(self._main, markers), f"append to {MAIN_FILE}"
             )
@@ -520,6 +534,9 @@ class JsonlStorage:
 
         self._reclaim(replacements)
 
+    def _flush_directory(self) -> None:
+        _done(self._files.flush_dir(self._directory), "flush of the storage directory")
+
     def _reclaim(self, replacements: dict[str, bytes]) -> None:
         if not replacements:
             return
@@ -534,7 +551,9 @@ class JsonlStorage:
 
     def _replace_sidecar(self, file: str, content: bytes) -> None:
         # A failed operation leaves either the original or the complete new
-        # sidecar. A leftover temporary is discarded on the next open.
+        # sidecar. A leftover temporary is discarded on the next open. After a
+        # power loss its name may be the old one until the next flush.
+        self._durable_sidecars.discard(file)
         with contextlib.suppress(OSError, RuntimeError):
             path = self._path(file)
             if not content:
@@ -663,10 +682,13 @@ class JsonlStorage:
             if _RECLAIM.fullmatch(name):
                 # Best-effort as Pi's: a leftover is only ever removed again.
                 self._replace_sidecar(name, b"")
-        parsed = {
-            file: self._read_sidecar(file)
-            for file in sorted(name for name in names if _SIDECAR.fullmatch(name))
-        }
+        sidecars = sorted(name for name in names if _SIDECAR.fullmatch(name))
+        if self._fsync:
+            # A listed name may be only in memory (its process crashed before a
+            # commit flushed the directory); one flush puts them all on disk.
+            self._flush_directory()
+            self._durable_sidecars.update(sidecars)
+        parsed = {file: self._read_sidecar(file) for file in sidecars}
         records = {
             (file, line.value["seq"], line.value["ordinal"]): line.value["payload"]
             for file, (_, lines) in parsed.items()
@@ -1266,7 +1288,8 @@ def open_jsonl_storage(
 ) -> JsonlStorage:
     """Own the directory ``path`` and open (``mode="open"``) or create a store.
 
-    ``fsync`` flushes every affected sidecar before the markers are appended
+    ``fsync`` flushes every affected sidecar, and the directory when one of
+    them is new, before the markers are appended
     (Pi's option; decision 8 states what it claims). ``_files`` is private:
     tests wrap the factory's file system to observe and fail operations.
     """

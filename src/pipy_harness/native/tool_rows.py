@@ -67,7 +67,11 @@ from pipy_harness.native.tools.edit_diff import (
     split_bom,
 )
 from pipy_harness.native.tools.fs_errors import error_code
-from pipy_harness.native.tools.path_utils import resolve_to_cwd
+from pipy_harness.native.tools.path_utils import (
+    find_entry,
+    read_candidates,
+    resolve_to_cwd,
+)
 from pipy_harness.native.tools.truncate import (
     DEFAULT_MAX_BYTES,
     DEFAULT_MAX_LINES,
@@ -811,9 +815,10 @@ def compute_edit_preview(args: Mapping[str, Any], cwd: Path) -> EditPreview | No
         return None
     path, edits = preview_input
     try:
-        absolute = resolve_to_cwd(path, cwd)
+        found = find_entry(read_candidates(path, cwd))
+        path = found.spelling
         try:
-            with open(absolute, "rb") as handle:
+            with open(found.path, "rb") as handle:
                 raw = handle.read()
         except OSError as exc:
             code = error_code(exc)

@@ -352,3 +352,34 @@ def test_the_executor_prepares_arguments_before_validation(tmp_path: Path) -> No
 
     assert outcome.result.content.value == "Successfully replaced 1 block(s) in a.txt."
     assert (tmp_path / "a.txt").read_text() == "b\n"
+
+
+def test_another_spelling_is_found_and_named(tmp_path: Path) -> None:
+    (tmp_path / "Shot 1\u202fAM.txt").write_text("before")
+    edits = [{"oldText": "before", "newText": "after"}]
+
+    result = _invoke(tmp_path, {"path": "Shot 1 AM.txt", "edits": edits})
+
+    assert result.output_text == (
+        "Successfully replaced 1 block(s) in Shot 1\u202fAM.txt."
+    )
+    assert (tmp_path / "Shot 1\u202fAM.txt").read_text() == "after"
+
+
+def test_the_name_as_written_wins_over_its_sibling(tmp_path: Path) -> None:
+    (tmp_path / "a\u3000b.md").write_text("before")
+    (tmp_path / "a b.md").write_text("before")
+    edits = [{"oldText": "before", "newText": "after"}]
+
+    assert not _invoke(tmp_path, {"path": "a\u3000b.md", "edits": edits}).is_error
+
+    assert (tmp_path / "a\u3000b.md").read_text() == "after"
+    assert (tmp_path / "a b.md").read_text() == "before"
+
+
+def test_an_unresolvable_spelling_does_not_fail_the_edit(tmp_path: Path) -> None:
+    (tmp_path / "a\u3000b.md").write_text("before")
+    (tmp_path / "a b.md").symlink_to("a b.md")
+    edits = [{"oldText": "before", "newText": "after"}]
+
+    assert not _invoke(tmp_path, {"path": "a\u3000b.md", "edits": edits}).is_error
