@@ -246,7 +246,7 @@ def test_foreground_admitted_between_empty_mark_and_idle_sample(rig, monkeypatch
 
     async def hold_return(*args):
         reached = await mark(*args)
-        assert not reached
+        assert not reached[0]
         await marked.wait()
         return reached
 

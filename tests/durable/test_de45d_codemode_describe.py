@@ -35,11 +35,10 @@ from pipy_harness.native.durable.sqlite import open_sqlite_storage
 
 def test_the_tool_description_is_the_same_for_every_conversation(tmp_path):
     """Pi ``codemodeDescription(models)``: one text per ``models`` choice,
-    built from no registered tool; it names the call form and the search
-    global, and the ``models`` functions only when scripts have them."""
+    built from no registered tool; it names the call form and ``api``, and the ``models`` functions only when scripts have them."""
     text = CODEMODE_TOOL.description
     assert "`tools.<name>(args)`" in text
-    assert "search_tools(query" in text
+    assert "text(api(...))" in text
     assert "`models`" not in text
     assert "`models`" in CODEMODE_MODELS_TOOL.description
     # Two extensions over different tool sets declare the same text.
@@ -62,9 +61,9 @@ def test_the_section_lists_the_callable_tools_in_the_system_prompt(
     tmp_path, monkeypatch, store
 ):
     """The first system message of a conversation carries the ``codemode``
-    section of its callable tools: listed tools by name, a deferred tool
-    left to ``search_tools``, the ``codemode`` tool itself never callable
-    from scripts; the tool is declared beside them."""
+    section of its callable tools (Pi 1.9): nothing on tools the model is
+    offered anyway and that return their text, one line for a namespace,
+    whose tools ``api()`` shows; the tool is declared beside them."""
     isolated(monkeypatch, tmp_path)
     registry = codemode_registry(tmp_path)
     later = replace(tool_of(Echo(tmp_path, "mcp__github__later")), deferred=True)
@@ -79,8 +78,9 @@ def test_the_section_lists_the_callable_tools_in_the_system_prompt(
         session.close(timeout=10)
     section = dict(system.sections)["codemode"]
     assert section is not None
-    assert "### `echo`" in section
-    assert "### `mcp__github__echo`" in section
-    assert "mcp__github__later" not in section
-    assert f"### `{CODEMODE_TOOL_NAME}`" not in section
+    assert section == (
+        "<codemode>\nNamespaces of tools scripts can call; a namespace is not a "
+        'tool, api("<namespace>") shows its tools:\n- github: GitHub tools\n'
+        "</codemode>"
+    )
     assert CODEMODE_TOOL_NAME in [tool.name for tool in system.tools_added]

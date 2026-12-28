@@ -78,6 +78,16 @@ what is ported and what is missing.
   example an approval, or until a deadline: it returns
   `{"sleep": {"signals": [...], "until": ...}}`. The call has not started
   meanwhile, and the wait survives a restart.
+- Durable scripts can ask what a tool takes and returns: `api("github")`,
+  `api("read", "github.get_me")` or `api({"query": "open issues"})`. The prompt
+  therefore no longer carries every tool's declaration, only names and one line
+  for each namespace. `codemode.inlineBudget` is `0` in durable sessions; set it
+  to get declarations back.
+- Scripts reach a tool in any spelling, in durable and ordinary sessions:
+  `tools.Bash` calls `bash`, and `tools.mcp__github.get_me` or
+  `tools.mcp.github.get_me` call `mcp__github__get_me`.
+- A durable script that is running during this upgrade ends with an error,
+  because the script environment changed. What its tool calls did stays done.
 - `ConversationTranscript` shows one gap for one run of missing entries and
   keeps the `earlier` marker.
 

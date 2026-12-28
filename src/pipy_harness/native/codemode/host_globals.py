@@ -52,8 +52,10 @@ from pipy_harness.native.codemode.prelude import GUEST_BINDINGS
 _PART = re.compile(r"[A-Za-z][A-Za-z0-9_]*\Z")
 
 # Function and namespace names a declaration may not take: the prelude's
-# bindings and the ``models`` namespace DE38a2 adds.
-RESERVED_GLOBALS: Final[frozenset[str]] = frozenset(GUEST_BINDINGS) | {"models"}
+# bindings, ``api`` and the ``models`` namespace DE38a2 adds.
+RESERVED_GLOBALS: Final[frozenset[str]] = frozenset(GUEST_BINDINGS) | {"api", "models"}
+# What the durable tool declares itself to answer ``api(...)`` (Pi 1.9).
+API_GLOBAL: Final = "api"
 # The catalog reads of ``models`` (Pi ``CATALOG_GLOBALS`` in Python
 # spelling, DE38 decision 5), in Pi's order.
 CATALOG_GLOBALS: Final[tuple[str, ...]] = (
@@ -139,7 +141,7 @@ def check_globals(
 ) -> None:
     """Refuse an invalid set of declarations with ``ValueError`` (Pi
     ``checkGlobals``). ``builtin`` admits the tool's own
-    :data:`MODEL_GLOBALS`: a run's pinned declarations hold them, a host's
+    :data:`MODEL_GLOBALS` and ``api``: a run's pinned declarations hold them, a host's
     ``globals`` never do."""
 
     names: set[str] = set()
@@ -150,7 +152,7 @@ def check_globals(
         if type(declared.spread) is not bool:
             raise ValueError(f'Global "{name}": spread must be a bool')
         parts = name.split(".") if type(name) is str else []
-        own = builtin and name in MODEL_GLOBALS
+        own = builtin and (name == API_GLOBAL or name in MODEL_GLOBALS)
         if not 1 <= len(parts) <= 2 or not all(
             _valid_part(part, top=index == 0 and not own)
             for index, part in enumerate(parts)
@@ -173,6 +175,7 @@ def executor_arguments(args: Sequence[Any], *, spread: bool) -> Any:
 
 
 __all__ = [
+    "API_GLOBAL",
     "CATALOG_GLOBALS",
     "MODEL_CALL_GLOBALS",
     "MODEL_GLOBALS",

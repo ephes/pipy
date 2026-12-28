@@ -2,8 +2,7 @@
 ``codemode/describe.ts`` and the discovery part of ``codemode/codemode.ts``).
 
 What a durable codemode call knows about the tools its script may call,
-as values: the ``codemode`` prompt section (the callable tools as
-declarations, grouped by namespace, within a token budget), the start
+as values: the start
 record a call stores once before its script runs (the callable tools with
 their samples, and their namespaces), and :func:`discover`, which answers
 the script's ``search_tools``/``describe_tool``/``describe_namespace``
@@ -43,12 +42,10 @@ if TYPE_CHECKING:
 
 __all__ = [
     "CODEMODE_INTERNAL_PREFIX",
-    "DEFAULT_CODEMODE_INLINE_BUDGET",
     "DEFAULT_SEARCH_LIMIT",
     "CodemodeNamespace",
     "DiscoveryError",
     "all_tools",
-    "codemode_section",
     "declaration_of",
     "discover",
     "discovery_record",
@@ -62,15 +59,9 @@ __all__ = [
 # pipy tool name cannot hold): scripts reach them only through a global,
 # never through ``tools``, ``ALL_TOOLS`` or search (DE38 adds them).
 CODEMODE_INTERNAL_PREFIX = "pi_codemode__"
-# Default token budget of the tool declarations in the section, as in the
-# coding agent.
-DEFAULT_CODEMODE_INLINE_BUDGET = 3000
 # ``search_tools`` without a limit.
 DEFAULT_SEARCH_LIMIT = 8
-_CHARS_PER_TOKEN = 4
 _TEXT_OUTPUT_SCHEMA: Mapping[str, Any] = {"type": "string"}
-_SECTION_INTRO = "Tools scripts can call (`tools.<name>(args)`):"
-_UNLISTED = "Some tools are not listed: find them with `search_tools()`."
 
 Json = Any
 
@@ -136,23 +127,15 @@ def sample_of(tool: DurableTool) -> str:
 
 
 def section_tools(callable_tools: Sequence[DurableTool]) -> tuple[DurableTool, ...]:
-    """The tools the section lists: the callable ones without code mode's
+    """The tools the section tells of: the callable ones without code mode's
     internal tools and without deferred tools, which scripts find with
-    ``search_tools`` (Pi ``createCodemodeExtension``)."""
+    ``api()`` (Pi ``createCodemodeExtension``)."""
 
     return tuple(
         tool
         for tool in callable_tools
         if not tool.name.startswith(CODEMODE_INTERNAL_PREFIX) and not tool.deferred
     )
-
-
-# -- the section ------------------------------------------------------------
-
-
-def _units(text: str) -> int:
-    """JavaScript's ``length``: UTF-16 code units."""
-    return len(text.encode("utf-16-le", "surrogatepass")) // 2
 
 
 # ICU root collation of ASCII, as Node's ``localeCompare`` orders namespace
@@ -176,98 +159,6 @@ def _locale_key(name: str) -> tuple[tuple[int, ...], tuple[int, ...]]:
         tuple(_primary(char) for char in name),
         tuple(int(char.isupper()) for char in name),
     )
-
-
-@dataclass(slots=True)
-class _Group:
-    namespace: CodemodeNamespace | None
-    entries: list[tuple[str, str, int]]
-
-
-def _select(groups: Sequence[_Group], budget: float) -> set[str]:
-    """Pi ``selectCatalog``: in each round every group places its cheapest
-    remaining tool; a group whose next tool does not fit drops out."""
-
-    queues = [sorted(group.entries, key=lambda entry: entry[2]) for group in groups]
-    shown: set[str] = set()
-    remaining = budget
-    active = [queue for queue in queues if queue]
-    while active:
-        still: list[list[tuple[str, str, int]]] = []
-        for queue in active:
-            name, _section, cost = queue[0]
-            if cost > remaining:
-                continue
-            remaining -= cost
-            shown.add(name)
-            queue.pop(0)
-            if queue:
-                still.append(queue)
-        active = still
-    return shown
-
-
-def _tool_section(tool: DurableTool) -> str:
-    identifier = to_codemode_identifier(tool.name)
-    heading = (
-        f"### `{identifier}`"
-        if identifier == tool.name
-        else f"### `{identifier}` (`{tool.name}`)"
-    )
-    return f"{heading}\n{sample_of(tool).strip()}"
-
-
-def codemode_section(
-    tools: Sequence[DurableTool],
-    namespaces: Sequence[CodemodeNamespace],
-    budget: float = DEFAULT_CODEMODE_INLINE_BUDGET,
-) -> str | None:
-    """The ``codemode`` prompt section (Pi ``codemodeSection``): ``tools``
-    grouped by namespace, tools without one first, then namespaces by name,
-    with their declarations as far as ``budget`` (estimated tokens) allows.
-    ``None`` without tools."""
-
-    if not tools:
-        return None
-    groups: dict[str, _Group] = {"": _Group(None, [])}
-    for tool in tools:
-        namespace = namespace_of(tool.name, namespaces)
-        key = "" if namespace is None else f"ns:{namespace.name}"
-        group = groups.setdefault(key, _Group(namespace, []))
-        section = _tool_section(tool)
-        cost = math.ceil(_units(section) / _CHARS_PER_TOKEN)
-        group.entries.append((tool.name, section, cost))
-    ordered = sorted(
-        groups.values(),
-        key=lambda group: (
-            (0, ((), ()))
-            if group.namespace is None
-            else (1, _locale_key(group.namespace.name))
-        ),
-    )
-    shown = _select(ordered, budget)
-    parts = [_SECTION_INTRO]
-    for group in ordered:
-        if not group.entries:
-            continue
-        visible = [entry for entry in group.entries if entry[0] in shown]
-        if group.namespace is not None:
-            listing = (
-                ""
-                if len(visible) == len(group.entries)
-                else " (tools not listed)"
-                if not visible
-                else " (some tools not listed)"
-            )
-            description = (group.namespace.description or "").strip()
-            parts.append(
-                f"## {group.namespace.name}{listing}"
-                + (f"\n{description}" if description else "")
-            )
-        elif len(visible) < len(group.entries):
-            parts.append(_UNLISTED)
-        parts.extend(section for _name, section, _cost in visible)
-    return "\n\n".join(parts)
 
 
 # -- the start record and discover() ------------------------------------------

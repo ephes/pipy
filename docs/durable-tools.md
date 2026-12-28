@@ -1670,15 +1670,9 @@ The durable codemode tool (DE35b, below) stores the record in its start.
   declaration, rendered by `codemode/declarations.py`
   (`tools.read(args: {...}) -> str`; a tool without an output schema
   resolves to its text).
-- `codemode_section(tools, namespaces, budget=3000)` is the `codemode`
-  prompt section: tools without a namespace first, then namespaces in
-  JavaScript's `localeCompare` order, each tool as a `###` heading
-  with its identifier and its sample, as far as the budget (four UTF-16 code units a token)
-  allows. Every namespace places its cheapest tool before any namespace
-  places its next; what is left out is said (`(some tools not listed)`,
-  `(tools not listed)`, or a pointer to `search_tools()`).
-  `section_tools(agent.callable)` leaves out deferred tools and code
-  mode's internal tools.
+- `section_tools(agent.callable)` leaves out deferred tools and code
+  mode's internal tools; the prompt section is built from the rest
+  ([below](#code-mode-api-pi-19)).
 - `discovery_record(agent.callable, namespaces)` is the start record a
   codemode call stores once, before its script runs: every callable tool
   (deferred ones included) with `name`, `jsName` (its identifier), its
@@ -1711,6 +1705,62 @@ Python identifiers (a keyword gets a trailing `_`), snake_case helper
 names, and the internal prefix `pi_codemode__` instead of `pi.codemode.`;
 see the
 [work order](specs/2026-12-08-durable-de34-slices.md#de34c-decisions-2026-12-08).
+
+## Code mode `api()` (Pi 1.9)
+
+A durable session no longer puts the declarations of all tools into the
+prompt. The model learns names, and a script asks for the rest:
+
+```python
+text(api("github"))                                  # a namespace
+text(api("read", "github.get_me"))                   # tools by name
+text(api({"query": "open issues", "namespace": "github"}))  # a search
+```
+
+- **A namespace** is shown with one signature per tool, or as an index of its
+  tool names when it is large.
+- **A tool by name** is shown with its whole documentation. Any spelling
+  works: `github`, `mcp__github__get_me`, `github.get_me`, or `get_me` alone.
+  A spelling that fits several tools shows them all.
+- **A search** ranks as `search_tools` does and shows the hits.
+- Several arguments can be mixed in one call. "…" marks text cut short.
+
+`api()` also finds deferred tools. It answers for the tools the call's agent
+can run, without those the answered request withheld. The answer is journaled
+like that of any host function, so a rerun after a restart hands the script the
+same text. `search_tools`, `describe_tool`, `describe_namespace` and `ALL_TOOLS`
+stay and answer from the start record.
+
+The `codemode` prompt section (`codemode_section` in
+`durable.codemode_api`) is short:
+
+- one line for the tools the model is offered anyway, and only when some of
+  them do not return their text to a script;
+- the names of the other tools without a namespace;
+- one line for each namespace, in JavaScript's `localeCompare` order. Long
+  descriptions shrink together; a name is never dropped.
+
+Whole declarations follow only as far as
+[`codemode.inlineBudget`](settings.md#tools) allows. Its default in a durable
+session is `0`. Every group places its cheapest tool before any group places
+its next. Under `codemode.mode: "only"` the hidden `direct` tools are always
+declared, because the model sees them nowhere else.
+
+Scripts may write a tool's name in any case and punctuation, in durable and
+ordinary sessions: `tools.Bash` calls `bash`. A namespace can be written as a
+member: `tools.mcp__github.get_me` and `tools.mcp.github.get_me` call
+`mcp__github__get_me`. An exact name always wins; a spelling that fits several
+tools is an error that lists them.
+
+Different from Pi: declarations are Python; a namespace is a group of tools
+with a common name prefix, as MCP servers have, and an extension cannot declare
+one of its own. The ordinary loop keeps its tool description with declarations
+([code mode](codemode.md#what-the-model-is-told)).
+
+Tests: `tests/durable/test_codemode_api.py`,
+`tests/durable/test_de45d_codemode_describe.py`, and in
+`tests/durable/test_durable_codemode_tool.py` a script killed after `api()`
+answered.
 
 ## The durable codemode tool (DE35b)
 

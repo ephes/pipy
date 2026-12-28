@@ -198,7 +198,8 @@ def test_the_reserved_names_are_the_preludes_bindings_and_models():
         "load",
         *prelude.DISCOVERY_NAMES,
     }
-    assert RESERVED_GLOBALS == frozenset(prelude.GUEST_BINDINGS) | {"models"}
+    # `api` and `models` are bound by a host that declares them.
+    assert RESERVED_GLOBALS == frozenset(prelude.GUEST_BINDINGS) | {"api", "models"}
 
 
 def test_executor_arguments_tell_absent_from_none():

@@ -424,6 +424,7 @@ def _bind_tools(
             {str(name) for name in activated},
             mcp_tools,
             stream,
+            presented.scripted,
         )
         host.codemode = unit is not None
     presented, rounds, bound_hidden = _presentation(presented, coded=unit is not None)

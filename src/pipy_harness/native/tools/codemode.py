@@ -18,7 +18,8 @@ from pipy_harness.native.tools.prompts import BUILTIN_TOOL_PROMPTS
 # Script globals that list or look up tools and namespaces, which the script
 # may then call by any name (Pi ``DISCOVERY_GLOBALS``, with the Python names).
 _DISCOVERY_GLOBALS = re.compile(
-    r"\b(search_tools|describe_namespace|describe_tool|ALL_TOOLS)\b", re.ASCII
+    r"\b(api\s*\(|(search_tools|describe_namespace|describe_tool|ALL_TOOLS)\b)",
+    re.ASCII,
 )
 _WORDS = re.compile(r"\w+", re.ASCII)
 
@@ -85,22 +86,6 @@ _DESCRIPTION_READ_GUIDANCE = (
 CODEMODE_DESCRIPTION = "\n\n".join(
     (_DESCRIPTION_INTRO, _DESCRIPTION_GLOBALS, _DESCRIPTION_READ_GUIDANCE)
 )
-
-
-def codemode_description(globals_text: str | None = None) -> str:
-    """The description with ``globals_text`` after the globals (Pi
-    ``codemodeDescription``: durable code mode adds its ``models``
-    functions there, DE38c1); without it :data:`CODEMODE_DESCRIPTION`."""
-    if globals_text is None:
-        return CODEMODE_DESCRIPTION
-    return "\n\n".join(
-        (
-            _DESCRIPTION_INTRO,
-            _DESCRIPTION_GLOBALS,
-            globals_text,
-            _DESCRIPTION_READ_GUIDANCE,
-        )
-    )
 
 
 def codemode_definition() -> ToolDefinition:

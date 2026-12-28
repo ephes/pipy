@@ -755,17 +755,19 @@ class SettingsManager:
 
         return "only" if self._get_nested("codemode", "mode") == "only" else "on"
 
-    def get_codemode_inline_budget(self) -> float:
+    def get_codemode_inline_budget(self, default: float = 3000) -> float:
         """Pi ``codemode.inlineBudget``: estimated tokens for tool declarations.
 
         A value that is not a finite, nonnegative number is the default.
+        Durable sessions declare none by default (Pi 1.9): scripts look tools
+        up with ``api()``.
         """
 
         value: object = self._get_nested("codemode", "inlineBudget")
         if isinstance(value, bool) or not isinstance(value, (int, float)):
-            return 3000
+            return default
         # NaN fails both comparisons.
-        return value if 0 <= value < float("inf") else 3000
+        return value if 0 <= value < float("inf") else default
 
     def get_default_provider(self) -> str | None:
         return self._get_str("defaultProvider")

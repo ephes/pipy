@@ -2,7 +2,7 @@
 ``f9a26365``: ``codemode/describe.ts`` and the discovery part of
 ``codemode/codemode.ts``).
 
-Pure values first: Pi ``codemode-describe.test.ts``'s section cases, the
+Pure values first (the section and ``api()``: ``test_codemode_api``): the
 discovery case of ``codemode.test.ts`` ("finds tools with searchTools(),
 describeTool(), and describeNamespace(), and lists them in ALL_TOOLS"), the
 deferred tool in ``ALL_TOOLS`` and the hidden tools of
@@ -46,11 +46,9 @@ from pipy_harness.native.durable.canonical_codec import (
 )
 from pipy_harness.native.durable.codemode_discovery import (
     CODEMODE_INTERNAL_PREFIX,
-    DEFAULT_CODEMODE_INLINE_BUDGET,
     CodemodeNamespace,
     DiscoveryError,
     all_tools,
-    codemode_section,
     declaration_of,
     discover,
     discovery_record,
@@ -96,59 +94,11 @@ def tool(name, description, *, callers=None, deferred=False, output=None):
     )
 
 
-# -- describe.ts: the section -------------------------------------------------
-
-
-def test_lists_callable_tools_as_declarations_grouped_by_namespace():
-    section = codemode_section(
-        [
-            tool("read", "Read a file."),
-            tool("mcp__github__list_issues", "List issues."),
-        ],
-        [GITHUB],
-        3000,
-    )
-    assert section is not None
-    assert "### `read`\nRead a file." in section
-    assert "tools.read(args: {" in section
-    assert "## github\nGitHub MCP server" in section
-    # Tools before namespaces; a namespace's tools after its heading.
-    assert section.index("### `read`") < section.index("## github")
-    assert section.index("## github") < section.index("### `mcp__github__list_issues`")
-    # A tool without an output schema resolves to its text (Pi ``Promise<string>``).
-    assert ") -> str\n```" in section
-    assert section.startswith("Tools scripts can call (`tools.<name>(args)`):\n\n")
-
-
-def test_lists_what_fits_the_budget_every_namespace_first_and_says_what_is_left_out():
-    github = [tool(f"mcp__github__tool{i}", "x" * 200) for i in range(30)]
-    section = codemode_section([tool("read", "Read a file."), *github], [GITHUB], 400)
-    assert section is not None
-    assert "### `read`" in section
-    assert "## github (some tools not listed)" in section
-    assert "tool29" not in section
-    assert "## github (tools not listed)" in (
-        codemode_section(github, [GITHUB], 10) or ""
-    )
-    assert codemode_section([], [GITHUB], 3000) is None
-
-
-def test_tools_without_a_namespace_that_do_not_fit_point_to_search():
-    section = codemode_section(
-        [tool("read", "Read a file."), tool("write", "y" * 400)], [], 60
-    )
-    assert section is not None
-    assert "Some tools are not listed: find them with `search_tools()`." in section
-    assert "### `write`" not in section
-    assert DEFAULT_CODEMODE_INLINE_BUDGET == 3000
+# -- describe.ts --------------------------------------------------------------
 
 
 def test_uses_the_longest_matching_namespace_prefix():
     git = CodemodeNamespace(name="git", prefix="mcp__git")
-    section = codemode_section([tool("mcp__github__x", "x")], [git, GITHUB], 3000)
-    assert section is not None
-    assert "## github" in section
-    assert "## git\n" not in section
     assert namespace_of("mcp__github__x", [git, GITHUB]) is GITHUB
     assert namespace_of("mcp__gitlab__x", [git, GITHUB]) is git
     assert namespace_of("read", [git, GITHUB]) is None
@@ -157,46 +107,12 @@ def test_uses_the_longest_matching_namespace_prefix():
     assert namespace_of("mcp__github__x", [GITHUB, twin]) is GITHUB
 
 
-def test_namespaces_sort_as_javascript_locale_compare():
-    # ICU root order: case-insensitive first, punctuation before digits
-    # before letters (code point order would put ``Zeta`` and ``a1`` first).
-    names = ["Zeta", "alpha", "a1", "a_b", "Alpha"]
-    spaces = [CodemodeNamespace(name=n, prefix=f"{n}__") for n in names]
-    section = codemode_section([tool(f"{n}__t", "t") for n in names], spaces, 3000)
-    assert section is not None
-    order = sorted(names, key=lambda n: section.index(f"## {n}\n"))
-    assert order == ["a_b", "a1", "alpha", "Alpha", "Zeta"]
-
-
-def test_a_section_costs_utf16_code_units_four_to_a_token():
-    # An astral character is two UTF-16 units, as Pi's ``section.length``.
-    plain = tool("one", "a" * 40)
-    astral = tool("one", "\U0001f600" * 40)
-    plain_cost = -(-len(_section_of(plain)) // 4)
-    assert "### `one`" in (codemode_section([plain], [], plain_cost) or "")
-    assert "### `one`" not in (codemode_section([plain], [], plain_cost - 1) or "")
-    budget = -(-len(_section_of(astral)) // 4)
-    left_out = codemode_section([astral], [], budget)
-    assert left_out is not None and "### `one`" not in left_out
-    units = len(_section_of(astral).encode("utf-16-le")) // 2
-    shown = codemode_section([astral], [], -(-units // 4))
-    assert shown is not None and "### `one`" in shown
-
-
-def _section_of(registered):
-    return f"### `{registered.name}`\n{sample_of(registered).strip()}"
-
-
 def test_section_tools_leave_out_internal_and_deferred_tools():
     read = tool("read", "Read a file.")
     issues = tool("mcp__github__list_issues", "List issues.", callers=("tools",))
     later = tool("mcp__github__get_issue", "Get an issue.", deferred=True)
     hidden = tool(f"{CODEMODE_INTERNAL_PREFIX}models_classify", "Classify.")
     assert section_tools([read, issues, later, hidden]) == (read, issues)
-    section = codemode_section(section_tools([read, issues, later]), [GITHUB], 3000)
-    assert section is not None
-    assert "### `mcp__github__list_issues`" in section
-    assert "mcp__github__get_issue" not in section
 
 
 def test_declaration_and_sample():

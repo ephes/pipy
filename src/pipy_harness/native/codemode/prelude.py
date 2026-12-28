@@ -168,8 +168,21 @@ def _comparable(name: str) -> str:
     return "".join(char for char in name.lower() if char.isascii() and char.isalnum())
 
 
-def unknown_tool_message(name: str, available: Iterable[str]) -> str:
-    """Return the error text for a tool that does not exist.
+def spelled(name: str, names: Iterable[str]) -> str | None:
+    """The one of ``names`` equal to ``name`` but for case and punctuation, or
+    ``None`` for none or several (Pi's prelude): models trained elsewhere
+    write ``tools.Bash`` for ``tools.bash``."""
+
+    wanted = _comparable(name)
+    found = [each for each in names if wanted and _comparable(each) == wanted]
+    return found[0] if len(found) == 1 else None
+
+
+def unknown_tool_message(
+    name: str, available: Iterable[str], *, has_api: bool = False
+) -> str:
+    """Return the error text for a tool that does not exist. ``has_api``:
+    the script can ask ``api()``.
 
     ``available`` holds the identifiers of the callable tools, in ``ALL_TOOLS``
     order. Close matches are named as Pi's prelude names them: the tools whose
@@ -200,10 +213,12 @@ def unknown_tool_message(name: str, available: Iterable[str]) -> str:
         return f"{message} No tools are available."
     elif len(names) <= MAX_LISTED_TOOLS:
         message += f" Available: {', '.join(names)}."
-    return (
-        f"{message} ALL_TOOLS lists every tool; search_tools(query) finds tools "
-        f'by topic. Check for a tool with "{name}" in tools.'
+    hint = (
+        f'api("{name}") shows the APIs it may mean.'
+        if has_api
+        else "ALL_TOOLS lists every tool; search_tools(query) finds tools by topic."
     )
+    return f'{message} {hint} Check for a tool with "{name}" in tools.'
 
 
 def tool_table(
@@ -336,8 +351,10 @@ class Tools:
     """The ``tools`` object: ``tools.<identifier>`` and ``tools["<name>"]``
     return a callable for that tool.
 
-    Every attribute that is not a ``__dunder__`` name is a tool or does not
-    exist, so no tool name is shadowed by the object's own state.
+    Every attribute that is not a ``__dunder__`` name is a tool, a namespace
+    of tools (:class:`ToolNamespace`) or does not exist, so no tool name is
+    shadowed by the object's own state. A name that is a tool's but for case
+    and punctuation is that tool.
     """
 
     __slots__ = ("_state",)
@@ -348,39 +365,45 @@ class Tools:
         listed: Iterable[str],
         call: Callable[[str, dict[str, Any]], Any],
         submit: Callable[[str, dict[str, Any]], Any] | None = None,
+        has_api: bool = False,
     ) -> None:
         """``keys`` maps every key to its tool's name; ``listed`` holds the
         ``ALL_TOOLS`` names in order. ``call`` runs a call to its end,
-        ``submit`` starts one (``tools.<name>.submit``)."""
+        ``submit`` starts one (``tools.<name>.submit``). ``has_api``: the
+        script has ``api()``, which errors then point to."""
 
-        object.__setattr__(self, "_state", (dict(keys), tuple(listed), call, submit))
+        object.__setattr__(
+            self, "_state", (dict(keys), tuple(listed), call, submit, has_api)
+        )
 
     def __getattribute__(self, name: str) -> Any:
         if is_interpreter_attribute(name):
             # What the interpreter looks up (methods, copying, pickling).
             return object.__getattribute__(self, name)
         try:
-            keys, listed, call, submit = object.__getattribute__(self, "_state")
+            state = object.__getattribute__(self, "_state")
         except AttributeError:
             # An instance made without __init__, as copying makes one.
             raise AttributeError(name) from None
-        if name in keys:
-            return _bound_tool(name, keys[name], call, submit)
+        found = _find_tool(state, name)
+        if found is not None:
+            return found
         # An explicit name=None stops the interpreter from filling in name
         # and obj, so its own "Did you mean" does not repeat ours.
-        raise AttributeError(unknown_tool_message(name, listed), name=None, obj=None)
+        raise AttributeError(_unknown_tool(state, name), name=None, obj=None)
 
     def __reduce__(self) -> Any:
         # Copying reads slots by attribute, which here would look for a tool.
         return type(self), object.__getattribute__(self, "_state")
 
-    def __getitem__(self, key: object) -> Callable[..., Any]:
-        keys, listed, call, submit = object.__getattribute__(self, "_state")
+    def __getitem__(self, key: object) -> Any:
+        state = object.__getattribute__(self, "_state")
         if not isinstance(key, str):
             raise TypeError(f"tools[...] takes a tool name, not {type(key).__name__}")
-        if key not in keys:
-            raise KeyError(unknown_tool_message(key, listed))
-        return _bound_tool(key, keys[key], call, submit)
+        found = _find_tool(state, key)
+        if found is None:
+            raise KeyError(_unknown_tool(state, key))
+        return found
 
     def __contains__(self, key: object) -> bool:
         return (
@@ -399,6 +422,120 @@ class Tools:
     def __repr__(self) -> str:
         listed = object.__getattribute__(self, "_state")[1]
         return f"<tools: {', '.join(listed) or 'none'}>"
+
+
+def _unknown_tool(state: tuple[Any, ...], name: str) -> str:
+    return unknown_tool_message(name, state[1], has_api=state[4])
+
+
+def _find_tool(state: tuple[Any, ...], name: str) -> Any:
+    """The tool ``name`` names (exactly, else but for case and punctuation),
+    else the namespace of tools it names, else ``None``."""
+
+    keys, listed, call, submit, _ = state
+    key = name if name in keys else spelled(name, listed)
+    if key is not None:
+        return _bound_tool(key, keys[key], call, submit)
+    return _namespace(state, name)
+
+
+def _segments(name: str) -> list[str]:
+    return [_comparable(part) for part in name.split("__")]
+
+
+def _namespace(state: tuple[Any, ...], prefix: str) -> ToolNamespace | None:
+    """The tools whose names start with the ``__``-separated parts of
+    ``prefix``, each compared but for case and punctuation."""
+
+    wanted = _segments(prefix)
+    members: dict[str, str] = {}
+    if not all(wanted):
+        return None
+    for name in state[1]:
+        parts = _segments(name)
+        if len(parts) > len(wanted) and parts[: len(wanted)] == wanted:
+            members.setdefault("__".join(name.split("__")[len(wanted) :]), name)
+    return ToolNamespace(state, prefix, members) if members else None
+
+
+class ToolNamespace:
+    """The tools below a namespace, written as a member: ``tools.a__b.c`` and
+    ``tools.a.b.c`` call ``tools.a__b__c`` (Pi's prelude). Never listed in
+    ``tools``; calling it says what to call instead."""
+
+    __slots__ = ("_state",)
+
+    def __init__(
+        self, state: tuple[Any, ...], prefix: str, members: dict[str, str]
+    ) -> None:
+        object.__setattr__(self, "_state", (state, prefix, members))
+
+    def __getattribute__(self, name: str) -> Any:
+        if is_interpreter_attribute(name):
+            return object.__getattribute__(self, name)
+        try:
+            state, prefix, members = object.__getattribute__(self, "_state")
+        except AttributeError:
+            raise AttributeError(name) from None
+        found = _find_below(state, prefix, members, name)
+        if found is not None:
+            return found
+        message = _unknown_below(state, prefix, members, name)
+        raise AttributeError(message, name=None, obj=None)
+
+    def __getitem__(self, key: object) -> Any:
+        state, prefix, members = object.__getattribute__(self, "_state")
+        if not isinstance(key, str):
+            raise TypeError(f"tools[...] takes a tool name, not {type(key).__name__}")
+        found = _find_below(state, prefix, members, key)
+        if found is None:
+            raise KeyError(_unknown_below(state, prefix, members, key))
+        return found
+
+    def __call__(self, *_args: Any, **_kwargs: Any) -> Any:
+        state, prefix, members = object.__getattribute__(self, "_state")
+        shown = f'api("{prefix}") shows' if state[4] else "ALL_TOOLS lists"
+        raise TypeError(
+            f"tools.{prefix} is a namespace, not a tool: call one of its tools, "
+            f"tools.{prefix}.{next(iter(members))}(args). {shown} them."
+        )
+
+    def __contains__(self, key: object) -> bool:
+        return key in object.__getattribute__(self, "_state")[2]
+
+    def __iter__(self) -> Any:
+        return iter(object.__getattribute__(self, "_state")[2])
+
+    def __len__(self) -> int:
+        return len(object.__getattribute__(self, "_state")[2])
+
+    def __dir__(self) -> list[str]:
+        return sorted(object.__getattribute__(self, "_state")[2])
+
+    def __reduce__(self) -> Any:
+        return type(self), object.__getattribute__(self, "_state")
+
+    def __repr__(self) -> str:
+        _, prefix, members = object.__getattribute__(self, "_state")
+        return f"<tools.{prefix}: {', '.join(members)}>"
+
+
+def _find_below(
+    state: tuple[Any, ...], prefix: str, members: dict[str, str], name: str
+) -> Any:
+    key = name if name in members else spelled(name, members)
+    if key is not None:
+        return _find_tool(state, members[key])
+    return _namespace(state, f"{prefix}__{name}")
+
+
+def _unknown_below(
+    state: tuple[Any, ...], prefix: str, members: dict[str, str], name: str
+) -> str:
+    message = unknown_member_message(f"tools.{prefix}", name, list(members))
+    if state[4]:
+        message += f' api("{prefix}") shows its tools.'
+    return message
 
 
 def discovery_helpers(
@@ -501,8 +638,9 @@ class GlobalNamespace:
             namespace, members = object.__getattribute__(self, "_state")
         except AttributeError:
             raise AttributeError(name) from None
-        if name in members:
-            return members[name]
+        key = name if name in members else spelled(name, members)
+        if key is not None:
+            return members[key]
         raise AttributeError(
             unknown_member_message(namespace, name, list(members)),
             name=None,
@@ -1272,7 +1410,11 @@ def main() -> None:
         "__name__": "__main__",
         "__builtins__": builtins,
         "tools": Tools(
-            keys, [entry["name"] for entry in all_tools], wire.call, wire.submit_call
+            keys,
+            [entry["name"] for entry in all_tools],
+            wire.call,
+            wire.submit_call,
+            any(entry["name"] == "api" for entry in declared),
         ),
         "ALL_TOOLS": all_tools,
         "text": text,

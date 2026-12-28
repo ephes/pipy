@@ -45,6 +45,7 @@ from pipy_harness.native.agent.system_messages import tool_declaration
 from pipy_harness.native.agent.tool_details import NO_TOOL_DETAILS
 from pipy_harness.native.catalog_types import ModelCatalogPort
 from pipy_harness.native.codemode.host_globals import (
+    API_GLOBAL,
     MODEL_CALL_GLOBALS,
     CodemodeGlobal,
     DeclaredGlobal,
@@ -59,15 +60,15 @@ from pipy_harness.native.codemode.source import (
 )
 from pipy_harness.native.model_operations import ModelOperationsPort
 from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
-from pipy_harness.native.tools.codemode import (
-    CODEMODE_DESCRIPTION,
-    codemode_description,
-)
 
-from .codemode_discovery import (
-    DEFAULT_CODEMODE_INLINE_BUDGET,
-    CodemodeNamespace,
+from .codemode_api import (
+    DEFAULT_INLINE_BUDGET,
+    answer_api,
     codemode_section,
+    script_catalog,
+)
+from .codemode_discovery import (
+    CodemodeNamespace,
     discovery_record,
     section_tools,
 )
@@ -94,10 +95,20 @@ CODEMODE_SCHEMA: Mapping[str, Any] = {
     "properties": {"code": {"type": "string", "description": "Raw Python source."}},
     "required": ["code"],
 }
+# Pi ``CODEMODE_DESCRIPTION`` (1.9) for Python scripts: the environment and
+# ``api()``, the same for every conversation. What the tools are is the
+# section's and ``api()``'s to say.
+DESCRIPTION = "\n".join(
+    (
+        "Run a Python script in a sandbox. Tools are `tools.<name>(args)`: the tools you are offered, and the tools and namespaces in the `codemode` section. A call returns text, or a JSON value for a tool with an output type, and raises `ToolError` on failure, unless a tool with an output type returns a value reporting it (check its fields). `tools.<name>.submit(args)` starts a call and returns at once; its `.result()` returns or raises as the call would, so calls submitted together run at the same time. Calls still running when the script ends are cancelled. Only what you `text()` or `print()` comes back, so filter, join and count inside the script. The sandbox is an isolated Python 3.14 without files, network, processes or threads: reach them through tools.",
+        'Before first use, `text(api(...))` shows APIs: a namespace (signatures, or its tool names when it is large), tools by name (with their whole documentation), or `{"query": "what you want to do", "namespace": ...}` to search (`namespace` optional). Ask for everything you need in one call; "…" marks text cut short.',
+        'Also: `image(data_url_or_image_block)`, `store(key, value)`/`load(key)` across calls, and an optional first line `// @options: {"max_output_tokens": 10000, "timeout_ms": 60000}`. `read` returns a file\'s text as a string: use `splitlines()`, decode JSON only where the text is JSON, and follow a notice that more of the file follows.',
+    )
+)
 # The open schema is outside pipy's strict subset: held as a foreign one.
 CODEMODE_TOOL = ToolDefinition(
     CODEMODE_TOOL_NAME,
-    CODEMODE_DESCRIPTION,
+    DESCRIPTION,
     dict(CODEMODE_SCHEMA),
     schema_mode="foreign",
 )
@@ -116,7 +127,7 @@ MODELS_DESCRIPTION = "\n".join(
 # ``models !== false``.
 CODEMODE_MODELS_TOOL = ToolDefinition(
     CODEMODE_TOOL_NAME,
-    codemode_description(MODELS_DESCRIPTION),
+    f"{DESCRIPTION}\n\n{MODELS_DESCRIPTION}",
     dict(CODEMODE_SCHEMA),
     schema_mode="foreign",
 )
@@ -144,8 +155,9 @@ MODELS_REVISION = _revision(CODEMODE_MODELS_TOOL)
 @dataclass(frozen=True, slots=True)
 class CodemodeToolOptions:
     """Pi ``CodemodeToolOptions`` without the sandbox object: ``namespaces``
-    group tools by name prefix for the section and ``search_tools``;
-    ``inline_budget`` is the section's token budget; ``paths`` and
+    group tools by name prefix for the section, ``api`` and ``search_tools``;
+    ``inline_budget`` is the section's token budget for declarations and
+    ``inline`` names tools it always declares; ``paths`` and
     ``limits`` configure the sandbox (default: the installed runtime and
     pipy's default limits); ``globals`` are host functions scripts call as
     globals (Pi's internal ``globals``, DE38a1); ``models`` is the typed
@@ -156,7 +168,8 @@ class CodemodeToolOptions:
     port unless their choice turns ``models`` off (DE38c1)."""
 
     namespaces: Sequence[CodemodeNamespace] = ()
-    inline_budget: float = DEFAULT_CODEMODE_INLINE_BUDGET
+    inline_budget: float = DEFAULT_INLINE_BUDGET
+    inline: frozenset[str] = frozenset()
     paths: CodemodePaths | None = None
     limits: ScriptLimits | None = None
     globals: Sequence[CodemodeGlobal] = ()
@@ -198,7 +211,9 @@ class DurableCodemodeTool:
         # the paid calls when the tool can run them (DE38b5), the host's.
         paid = models is not None and self.options.operations is not None
         self.definition = CODEMODE_MODELS_TOOL if paid else CODEMODE_TOOL
+        # ``api`` first; it answers from the call's own agent (``invoke``).
         self.declared: tuple[DeclaredGlobal, ...] = (
+            DeclaredGlobal(API_GLOBAL, True),
             *(item.declaration for item in catalog),
             *(
                 (DeclaredGlobal(name, True) for name in MODEL_CALL_GLOBALS)
@@ -221,18 +236,14 @@ class DurableCodemodeTool:
         except CodemodeSourceError as error:
             return _error(str(error), request, context)
         options = self.options
+        # Without the tools the answered request withheld (DE44ze).
+        withheld: frozenset[str] = getattr(nested, "withheld", frozenset())
+        tools = tuple(t for t in api.agent().callable if t.name not in withheld)
+        catalog = script_catalog(tools, options.namespaces)
         setup = CodemodeCallSetup(
             commit=api.commit,
             execute=nested.execute,
-            # Without the tools the answered request withheld (DE44ze).
-            record=discovery_record(
-                tuple(
-                    tool
-                    for tool in api.agent().callable
-                    if tool.name not in getattr(nested, "withheld", frozenset())
-                ),
-                tuple(options.namespaces),
-            ),
+            record=discovery_record(tools, tuple(options.namespaces)),
             cancel=context.cancel_event,
             limits=options.limits or ScriptLimits(),
             paths=options.paths,
@@ -240,7 +251,12 @@ class DurableCodemodeTool:
             stop=nested.stop,
             fail=api.runtime._scheduler._session.fail,
             env=getattr(context, "env", None),
-            globals=self.globals,
+            globals=(
+                CodemodeGlobal(
+                    API_GLOBAL, lambda args, _call: answer_api(catalog, args), True
+                ),
+                *self.globals,
+            ),
             declared=self.declared,
         )
         stored = asyncio.run(
@@ -296,8 +312,8 @@ def codemode_extension(
     options: CodemodeToolOptions | None = None,
 ) -> Extension[DurableTool]:
     """Pi ``createCodemodeExtension``: the tool and the ``codemode``
-    section listing the tools scripts can call (deferred ones are found
-    with ``search_tools``). Install it and select it where the model should
+    section naming the tools and namespaces scripts can call (``api()``
+    shows them, and finds deferred ones). Install it and select it where the model should
     write scripts; the durable hosts install it (DE38c1,
     ``durable_codemode``)."""
 
@@ -311,10 +327,16 @@ def codemode_extension(
     )
 
     async def render(input: PromptInput) -> str | None:
+        tools = section_tools(input.agent.callable)
+        # The model knows the tools it is offered, but not what they return
+        # to a script.
+        known = {tool.name for tool in input.agent.tools}
         return codemode_section(
-            section_tools(input.agent.callable),
-            tuple(chosen.namespaces),
+            tuple(tool for tool in tools if tool.name not in known),
+            chosen.namespaces,
             chosen.inline_budget,
+            tuple(tool for tool in tools if tool.name in known),
+            chosen.inline,
         )
 
     return Extension(
@@ -331,6 +353,7 @@ __all__ = [
     "CODEMODE_TOOL",
     "CODEMODE_TOOL_NAME",
     "CODEMODE_MODELS_TOOL",
+    "DESCRIPTION",
     "IMPLEMENTATION",
     "MODELS_DESCRIPTION",
     "MODELS_REVISION",

@@ -40,7 +40,7 @@ from test_tool_boundaries import isolated
 
 from pipy_harness.native.codemode.outcome import ScriptLimits
 from pipy_harness.native.codemode.runtime import RUNTIME_PIN, CodemodePaths
-from pipy_harness.native.durable import codemode_journal
+from pipy_harness.native.durable import codemode_journal, codemode_tool
 from pipy_harness.native.durable.codemode_discovery import (
     CodemodeNamespace,
     discovery_record,
@@ -538,7 +538,7 @@ sys.path.insert(0, sys.argv[1])
 sys.path.insert(0, str(Path(sys.argv[1]).parent))
 root, cut, code = Path(sys.argv[2]), sys.argv[3], sys.argv[4]
 from test_durable_codemode_tool import codemode_host
-from pipy_harness.native.durable import codemode_journal
+from pipy_harness.native.durable import codemode_journal, codemode_tool
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 
@@ -701,6 +701,34 @@ def test_a_sigkill_before_the_outcome_resumes_on_reopen(tmp_path, monkeypatch, c
         # The rerun recorded the count the first attempt never committed.
         recorded = observed.of("journal")[0]
         assert recorded["entries"][0]["issuedAfter"] == 2
+
+
+@needs_runtime
+def test_api_answers_from_the_calls_tools_and_a_rerun_replays_it(tmp_path, monkeypatch):
+    """B35: ``api()`` is a journaled host function. A script reads a tool and
+    a namespace; killed after that answer's commit, the rerun hands it the
+    stored text without asking the catalog again."""
+    isolated(monkeypatch, tmp_path)
+    code = (
+        'shown = api("echo", "GitHub")\nprint(shown)\nprint(tools.mcp.github.echo(v=1))'
+    )
+    run_child(tmp_path, "journal", code)
+    _run, journal, keys, _status = read_cut(tmp_path / "session.sqlite")
+    assert keys == []
+    (entry,) = journal["entries"]
+    assert entry["global"]["name"] == "api"
+    shown = entry["global"]["outcome"]["value"]
+    assert "echo(" in shown and "mcp__github__echo(" in shown
+
+    def refuse(*_args: Any) -> str:
+        raise AssertionError("a rerun asked the catalog again")
+
+    monkeypatch.setattr(codemode_tool, "answer_api", refuse)
+    result, keys_after = resume(tmp_path, code)
+    assert not result.is_error, result.content.value
+    assert shown in result.content.value
+    assert "echo 1" in result.content.value.split(shown, 1)[1]
+    assert keys_after == ["c1"]
 
 
 @needs_runtime

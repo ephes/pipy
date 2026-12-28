@@ -133,8 +133,10 @@ def codemode_unit(
     extensions: Collection[str],
     mcp_tools: Sequence[DurableTool],
     notify: Callable[[str], None],
+    inline: frozenset[str] = frozenset(),
 ) -> Extension[DurableTool] | None:
-    """The ``codemode`` extension, or ``None`` (reported to ``notify``):
+    """The ``codemode`` extension (its section declares the ``inline`` tools,
+    which ``codemode.mode: "only"`` hides from the model), or ``None`` (reported to ``notify``):
     a tool of ``taken`` or an extension of ``extensions`` has one of its
     names, or the runtime is unavailable."""
     clash = [name for name in UNIT_TOOL_NAMES if name in taken]
@@ -147,6 +149,7 @@ def codemode_unit(
         return None
     if not runtime_available(notify):
         return None
+    from pipy_harness.native.durable.codemode_api import DEFAULT_INLINE_BUDGET
     from pipy_harness.native.durable.codemode_tool import (
         CodemodeToolOptions,
         codemode_extension,
@@ -154,7 +157,7 @@ def codemode_unit(
 
     catalog, operations = model_services() if choice.models else (None, None)
     budget = (
-        settings.get_codemode_inline_budget()
+        settings.get_codemode_inline_budget(DEFAULT_INLINE_BUDGET)
         if choice.inline_budget is None
         else choice.inline_budget
     )
@@ -162,6 +165,7 @@ def codemode_unit(
         CodemodeToolOptions(
             namespaces=_namespaces(mcp_tools),
             inline_budget=budget,
+            inline=inline,
             paths=runtime_paths(),
             models=catalog,
             operations=operations,

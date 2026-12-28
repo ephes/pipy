@@ -674,7 +674,9 @@ class _Product:
         self.calls = []
         self.result = result
 
-    async def _admission(self, tx, kind, message, key, when_idle, *, in_commit=False):
+    async def _admission(
+        self, tx, kind, message, key, when_idle, *, in_commit=False, on_abort=None
+    ):
         self.calls.append((kind, None if message is None else message.content.value))
         self.calls.append((key, when_idle, in_commit))
         if isinstance(self.result, Exception):

@@ -421,9 +421,14 @@ reached only as a key, and its declaration says so (`tools["__x__"](args: ...)`)
 
 Reading a tool that does not exist raises `AttributeError` (`tools.<name>`) or
 `KeyError` (`tools["<name>"]`). The message names close matches: tools whose
-name is the same apart from case and punctuation, otherwise tools whose name
-contains the wanted name or is part of it, otherwise the most similar name.
+name contains the wanted name or is part of it, otherwise the most similar name.
 With no match it lists the tools when there are at most 20.
+
+A name that differs from one tool's only in case and punctuation is that tool:
+`tools.Bash` calls `bash`. The parts of a name that `__` separates can be
+written as members: `tools.mcp__github.get_me` and `tools.mcp.github.get_me`
+call `mcp__github__get_me`. An exact name always wins, and a spelling that fits
+several tools is an error that names them.
 
 ## Globals
 
@@ -436,6 +441,7 @@ With no match it lists the tools when there are at most 20.
 | `store(key, value)`, `load(key)` | Keep a JSON value for later scripts on this branch, and read it back; see [keeping values between scripts](#keeping-values-between-scripts). |
 | `ToolError` | Raised by a tool call that failed. |
 | `ALL_TOOLS` | A list with one `{"name": ..., "description": ...}` for every callable tool, in registration order. `name` is the identifier (a key that calls the tool: `tools[entry["name"]]`); `description` is the tool's description, its prompt guidelines as `- ` lines when it has some, and its declaration. |
+| `api(...)` | Durable sessions only: the signatures of a namespace, tools by name, or a search, as text. See [code mode `api()`](durable-tools.md#code-mode-api-pi-19). |
 | `search_tools(query, limit=8, namespace=None)` | Rank the callable tools by relevance to `query` and return up to `limit` entries shaped like those of `ALL_TOOLS`, best first. `namespace` restricts the search to the tools of one namespace. |
 | `describe_tool(name)` | The `description` of the `ALL_TOOLS` entry for a tool, given its name or its identifier, or `None`. |
 | `describe_namespace(name)` | `{"name": ..., "description": ..., "instructions": ..., "tools": [...]}` for a namespace, or `None` when no callable tool belongs to it. `description` and `instructions` are present only when the namespace has them; `tools` lists the identifiers of its callable tools. |

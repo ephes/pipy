@@ -140,17 +140,17 @@ def test_tools_are_reached_by_identifier_and_by_raw_name() -> None:
 
 
 def test_a_missing_tool_names_close_matches() -> None:
-    # CMD-17, Pi's `guard`: the same name but for case and punctuation, else
-    # names that contain the wanted one or are contained in it.
+    # CMD-17, Pi's `guard`: names that contain the wanted one or are contained
+    # in it. The same name but for case and punctuation is the tool itself.
     tools, sent = _tools("mcp__dev-radius__search", "mcp__dev-radius__fetch", "read")
 
     with pytest.raises(AttributeError) as punctuation:
-        tools.mcp_dev_radius_search  # noqa: B018 - the access is under test
+        tools.dev_radius_search  # noqa: B018 - the access is under test
     assert str(punctuation.value) == (
-        "tools.mcp_dev_radius_search does not exist. Did you mean "
+        "tools.dev_radius_search does not exist. Did you mean "
         "tools.mcp__dev_radius__search? ALL_TOOLS lists every tool; "
         "search_tools(query) finds tools by topic. Check for a tool with "
-        '"mcp_dev_radius_search" in tools.'
+        '"dev_radius_search" in tools.'
     )
     assert punctuation.value.name is None
 
@@ -900,7 +900,7 @@ def test_script_lists_identifiers_namespaces_and_argument_errors(
 for attempt in (lambda: search_tools(3), lambda: search_tools("q", limit=0),
                 lambda: search_tools("q", namespace=3), lambda: describe_tool(None),
                 lambda: describe_namespace(1), lambda: search_tools({1}),
-                lambda: tools.mcp_dev_radius_search, lambda: tools["nope"]):
+                lambda: tools.dev_radius_search, lambda: tools["nope"]):
     try:
         attempt()
     except (ValueError, TypeError, AttributeError, KeyError) as error:
@@ -950,7 +950,7 @@ text({
         "Object of type set is not JSON serializable",
     ]
     assert output["errors"][6].startswith(
-        "AttributeError: tools.mcp_dev_radius_search does not exist. "
+        "AttributeError: tools.dev_radius_search does not exist. "
         "Did you mean tools.mcp__dev_radius__search?"
     )
     assert output["errors"][7].startswith("KeyError: 'tools.nope does not exist. ")
@@ -978,3 +978,74 @@ text({
     )
     # Server instructions reach a script only through describe_namespace.
     assert "Always search" not in json.dumps(output["ids"])
+
+
+def _spelled_tools(names, *, has_api=False):
+    records = [
+        {"name": n, "id": to_codemode_identifier(n), "description": ""} for n in names
+    ]
+    keys, listed = prelude.tool_table(records)
+    return prelude.Tools(
+        keys,
+        [entry["name"] for entry in listed],
+        lambda name, args: (name, args),
+        has_api=has_api,
+    )
+
+
+def test_a_tool_is_reached_in_any_spelling_only_it_has() -> None:
+    """Pi 1.6: a name that is one tool's but for case and punctuation."""
+
+    tools = _spelled_tools(["bash", "web_search", "dev-radius", "a_b", "ab"])
+    assert tools.Bash({"command": "ls"}) == ("bash", {"command": "ls"})
+    assert tools.webSearch() == tools["Web-Search"]() == ("web_search", {})
+    assert tools.DevRadius() == ("dev-radius", {})
+    # Exact names first; a spelling two tools share names neither.
+    assert tools.ab() == ("ab", {}) and tools.a_b() == ("a_b", {})
+    with pytest.raises(AttributeError, match="Did you mean tools.a_b, tools.ab"):
+        tools.AB
+    # Neither changes what the script sees listed.
+    assert "Bash" not in tools and "Bash" not in list(tools)
+
+
+def test_a_namespace_is_written_as_a_member() -> None:
+    names = ["mcp__docs__search", "mcp__docs__get__page", "mcp__git__log", "read"]
+    tools = _spelled_tools(names, has_api=True)
+    for found in (
+        tools.mcp__docs.search,
+        tools.mcp.docs.search,
+        tools.MCP.Docs.Search,
+        tools["mcp"]["docs"]["search"],
+    ):
+        assert found({"q": 1}) == ("mcp__docs__search", {"q": 1})
+    assert tools.mcp.docs.get.page() == ("mcp__docs__get__page", {})
+    assert tools.mcp__docs.get__page.submit is not None
+    assert list(tools.mcp__docs) == ["search", "get__page"]
+    assert "mcp" not in tools and copy.copy(tools.mcp__git).log() == (
+        "mcp__git__log",
+        {},
+    )
+    with pytest.raises(TypeError, match=r"call one of its tools, .*\.search\(args\)"):
+        tools.mcp__docs({"q": 1})
+    with pytest.raises(AttributeError) as missing:
+        tools.mcp__docs.sear
+    assert str(missing.value) == (
+        "tools.mcp__docs.sear does not exist. Did you mean tools.mcp__docs.search? "
+        'Check for a member with "sear" in tools.mcp__docs. '
+        'api("mcp__docs") shows its tools.'
+    )
+    # A part of a segment is no namespace.
+    with pytest.raises(AttributeError, match=r'api\("mc"\) shows the APIs it may'):
+        tools.mc
+
+
+def test_a_global_of_a_namespace_is_reached_in_any_spelling() -> None:
+    bound = prelude.bind_globals(
+        [{"name": "models.get_models_of_type", "spread": True}],
+        lambda name, args: (name, args),
+        lambda name, args: None,
+    )
+    assert bound["models"].GetModelsOfType("chat") == (
+        "models.get_models_of_type",
+        ["chat"],
+    )
