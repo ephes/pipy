@@ -55,6 +55,7 @@ from pipy_harness.native.providers.anthropic_messages_wire import (
     system_blocks,
 )
 from pipy_harness.native.providers.openai_prompt_cache import resolve_cache_retention
+from pipy_harness.native.providers.output_limit import output_limit, thinking_budget
 from pipy_harness.native.providers.replay_content import ReplayTarget
 
 # The catalog API of these rows, recorded on each answer for replay. pipy
@@ -154,8 +155,11 @@ def _apply_bedrock_thinking(
     else:
         body["thinking"] = {
             "type": "enabled",
-            "budget_tokens": ANTHROPIC_THINKING_BUDGETS.get(
-                reasoning_effort, ANTHROPIC_DEFAULT_THINKING_BUDGET
+            "budget_tokens": thinking_budget(
+                ANTHROPIC_THINKING_BUDGETS.get(
+                    reasoning_effort, ANTHROPIC_DEFAULT_THINKING_BUDGET
+                ),
+                body["max_tokens"],
             ),
             **display,
         }
@@ -166,6 +170,7 @@ def _build_bedrock_request_body(
     *,
     anthropic_version: str,
     max_tokens: int,
+    context_window: int | None = None,
     model_id: str,
     region: str | None,
     reasoning_effort: str | None,
@@ -205,6 +210,12 @@ def _build_bedrock_request_body(
         body["tools"] = [
             serialize_tool_for_anthropic(tool) for tool in request.available_tools
         ]
+    body["max_tokens"] = output_limit(
+        request,
+        body.get("tools", ()),
+        max_tokens=max_tokens,
+        context_window=context_window,
+    )
 
     _apply_bedrock_thinking(
         body,
@@ -278,6 +289,7 @@ class AmazonBedrockProvider:
     supports_tool_calls: bool = True
     anthropic_version: str = BEDROCK_ANTHROPIC_VERSION
     max_tokens: int = BEDROCK_DEFAULT_MAX_TOKENS
+    context_window: int | None = None
     provider_name: str = "amazon-bedrock"
     # Catalog-resolved request config. AWS SigV4 credentials stay env-resolved
     # (they are not api keys); catalog construction injects only ``extra_headers``
@@ -350,6 +362,7 @@ class AmazonBedrockProvider:
             request,
             anthropic_version=self.anthropic_version,
             max_tokens=self.max_tokens,
+            context_window=self.context_window,
             model_id=self.model_id,
             region=self.region,
             reasoning_effort=self.reasoning_effort,

@@ -47,6 +47,7 @@ from pipy_harness.native.providers.anthropic_messages_wire import (
     system_blocks,
 )
 from pipy_harness.native.providers.openai_prompt_cache import resolve_cache_retention
+from pipy_harness.native.providers.output_limit import output_limit, thinking_budget
 from pipy_harness.native.providers.replay_content import ReplayTarget
 from pipy_harness.native.providers.transcript import (
     ResolvedTranscript,
@@ -154,8 +155,11 @@ def _apply_anthropic_thinking(
         else:
             body["thinking"] = {
                 "type": "enabled",
-                "budget_tokens": ANTHROPIC_THINKING_BUDGETS.get(
-                    reasoning_effort, ANTHROPIC_DEFAULT_THINKING_BUDGET
+                "budget_tokens": thinking_budget(
+                    ANTHROPIC_THINKING_BUDGETS.get(
+                        reasoning_effort, ANTHROPIC_DEFAULT_THINKING_BUDGET
+                    ),
+                    body["max_tokens"],
                 ),
                 "display": ANTHROPIC_THINKING_DISPLAY_DEFAULT,
             }
@@ -286,6 +290,7 @@ def _build_anthropic_request_body(
     *,
     model_id: str,
     max_tokens: int,
+    context_window: int | None = None,
     transcript: _AnthropicTranscript,
     reasoning_effort: str | None,
     thinking_disabled: bool,
@@ -347,6 +352,12 @@ def _build_anthropic_request_body(
             serialized["defer_loading"] = True
             serialized_tools.append(serialized)
         body["tools"] = serialized_tools
+    body["max_tokens"] = output_limit(
+        request,
+        body.get("tools", ()),
+        max_tokens=max_tokens,
+        context_window=context_window,
+    )
 
     if managed_effort is not None:
         _apply_managed_effort_thinking(body)
@@ -396,7 +407,10 @@ class AnthropicProvider:
     timeout_seconds: float | None = DEFAULT_IDLE_TIMEOUT_SECONDS
     supports_tool_calls: bool = True
     anthropic_version: str = "2023-06-01"
+    # The model's output limit and context window; construction passes the
+    # catalog's. Without a window the limit is sent as it is.
     max_tokens: int = ANTHROPIC_DEFAULT_MAX_TOKENS
+    context_window: int | None = None
     provider_name: str = "anthropic"
     # Catalog-resolved request config (parity with the completions adapter).
     # ``extra_headers`` are merged models.json/model headers (an explicit
@@ -506,6 +520,7 @@ class AnthropicProvider:
             request,
             model_id=self.model_id,
             max_tokens=self.max_tokens,
+            context_window=self.context_window,
             transcript=transcript,
             reasoning_effort=self.reasoning_effort,
             thinking_disabled=self.thinking_disabled,

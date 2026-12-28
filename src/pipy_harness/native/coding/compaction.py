@@ -28,6 +28,7 @@ from pipy_harness.native.models import (
     ProviderHeaderCallback,
     ProviderRequest,
     ProviderResult,
+    stopped_at_output_limit,
 )
 from pipy_harness.status import HarnessStatus
 
@@ -308,9 +309,10 @@ def _stopped_summary_excerpts(
 
 
 def summary_text(result: ProviderResult) -> str | None:
-    """Preserve the branch helper's successful, nonempty text requirement."""
+    """The text of a successful, complete answer; ``None`` for a failed or
+    empty one and for one cut off at the output limit."""
 
-    if result.status != HarnessStatus.SUCCEEDED:
+    if result.status != HarnessStatus.SUCCEEDED or stopped_at_output_limit(result):
         return None
     return (result.final_text or "").strip() or None
 

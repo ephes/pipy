@@ -37,7 +37,7 @@ features. **State** is `open`, `landed`, `present` (pipy already behaved so) or
 
 | ID | Pi 1.12 | pipy at the start of the bridge | State |
 | --- | --- | --- | --- |
-| B01 | A compaction summary sets no output cap; a summary that hits the limit fails (1.12) | The cap was computed and stored but not sent. A summary cut off at the provider's limit was stored as complete, so the lost part was gone from the context. Claude adapters always ask for 4,096 output tokens | open |
+| B01 | A compaction summary sets no output cap; a summary that hits the limit fails (1.12) | The cap was computed and stored but not sent. A summary cut off at the provider's limit was stored as complete, so the lost part was gone from the context. Claude adapters always ask for 4,096 output tokens | landed |
 | B02 | `read`, `edit` and `write` take a path as written; `write` never changes a name (1.11) | A leading `@` was dropped and Unicode spaces became plain ones, so `write` could overwrite another file | open |
 | B03 | `FileSystem.flushDir`; a JSONL store with `fsync` puts file names on disk before a marker confirms them (1.8) | Only the files were flushed. A power loss could keep a marker and lose a new sidecar's name | open |
 | B04 | `listDir()` leaves out an entry removed during the listing (1.6) | The whole listing failed | open |

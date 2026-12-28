@@ -2067,7 +2067,7 @@
     },
     {
       "path": "src/pipy_harness/native/coding/compaction.py",
-      "current_sha256": "782a1f7fc6b60371c64b01195d4e4adcf1a9c6c5464b9deb8b158025323dd66f",
+      "current_sha256": "e347f4ea95c496ffe818bc08016fa3ffd6e97e4985e4f33a0f16a1185ae4f5d7",
       "disposition": "Actual nested file-operation evidence uses selected channel; intentional retention erasure clears both channels."
     },
     {

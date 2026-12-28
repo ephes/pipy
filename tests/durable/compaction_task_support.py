@@ -101,7 +101,10 @@ class Summarizer:
         message = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
         if type(message) is JsonResponse:
             return message
-        finish = "tool_calls" if "tool_calls" in message else "stop"
+        message = dict(message)
+        finish = message.pop(
+            "finish_reason", "tool_calls" if "tool_calls" in message else "stop"
+        )
         return JsonResponse(
             200,
             {

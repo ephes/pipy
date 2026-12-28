@@ -587,6 +587,12 @@ Remaining adapter/product follow-ons:
   is now available with either `GOOGLE_CLOUD_API_KEY` or ADC creds. Covered by
   conformance item 22 (22c/22e). Native service-account JWT signing for the ADC
   path remains a future extension.
+- Claude output limit (`anthropic-messages` and Bedrock): a request asks for the
+  row's `maxTokens`, thinking included, lowered only as far as `contextWindow`
+  requires beside the input (Pi `clampMaxTokensToContext`: a margin of 4,096
+  tokens or 15 % of the input). It never goes below 4,096, the fixed limit of
+  earlier versions, unless the row's own limit is lower. A thinking budget
+  leaves at least 1,024 tokens of the limit for the answer.
 - Anthropic-messages adaptive thinking has shipped: the `anthropic-messages`
   adapter switches rows with `compat.forceAdaptiveThinking: true` (Pi's runtime
   gate; the built-in Opus 4.7+/5.x, Sonnet 5.x and Fable 5 rows carry it) to the

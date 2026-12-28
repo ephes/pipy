@@ -55,7 +55,6 @@ from pipy_harness.native.durable.compaction import (
     serialize_conversation,
     summarized_messages,
     summary_entry,
-    summary_max_tokens,
     summary_prompt,
 )
 from pipy_harness.native.durable.context import (
@@ -493,14 +492,6 @@ def test_policy_defaults_settings_and_per_model_overrides() -> None:
     assert compaction_policy(settings, "faux", "faux-2") == CompactionPolicy(
         False, 16384, 150, 32768
     )
-
-
-def test_summary_max_tokens_caps_at_the_model_output_limit() -> None:
-    policy = CompactionPolicy(True, 1000, 150, 0)
-    assert summary_max_tokens(policy, 900) == 800
-    assert summary_max_tokens(policy, 500) == 500
-    assert summary_max_tokens(policy, 0) == 800
-    assert summary_max_tokens(CompactionPolicy(True, 16384, 1, 0), -1) == 13107
 
 
 def test_summary_entry_draft() -> None:

@@ -128,6 +128,10 @@ class ResolvedConstruction:
     # Pi's mid-conversation system-message compat for the adapter family
     # (``resolve_transcript_compat``).
     transcript: "TranscriptCompat" = field(default_factory=lambda: TranscriptCompat())
+    # The model's output limit and context window, for the Claude adapters,
+    # whose API needs an output limit. ``None`` keeps the adapter's default.
+    max_tokens: int | None = None
+    context_window: int | None = None
     # OpenAI Responses client tool search is an explicit per-model compat bit.
     # Only openai-responses reads it from the resolved value; Codex resolves it
     # from ``spec`` directly in :func:`build_openai_codex_provider`.
@@ -306,6 +310,8 @@ def resolve_construction(
         thinking_disabled=thinking_disabled,
         force_adaptive_thinking=_resolve_anthropic_adaptive_thinking(spec),
         transcript=resolve_transcript_compat(spec),
+        max_tokens=spec.max_tokens if spec.max_tokens > 0 else None,
+        context_window=spec.context_window if spec.context_window > 0 else None,
         supports_tool_search=supports_tool_search,
         responses_prompt_cache=responses_prompt_cache,
         anthropic_prompt_cache=anthropic_prompt_cache,
@@ -1336,6 +1342,7 @@ def _build_catalog_provider(
                 resolved.transcript.supports_mid_convo_tool_changes
             ),
             supports_mid_convo_effort=resolved.transcript.supports_mid_convo_effort,
+            **_output_limit_kwargs(resolved),
             **_anthropic_prompt_cache_kwargs(resolved.anthropic_prompt_cache),
             **http_kwargs,
         )
@@ -1380,6 +1387,15 @@ def _build_catalog_provider(
         ),
         **http_kwargs,
     )
+
+
+def _output_limit_kwargs(resolved: ResolvedConstruction) -> dict[str, Any]:
+    if resolved.max_tokens is None:
+        return {}
+    return {
+        "max_tokens": resolved.max_tokens,
+        "context_window": resolved.context_window,
+    }
 
 
 def _responses_prompt_cache_kwargs(
@@ -1444,6 +1460,7 @@ def _build_iam_provider(
             provider_name=resolved.provider_name,
             extra_headers=dict(resolved.headers),
             reasoning_effort=resolved.reasoning_effort,
+            **_output_limit_kwargs(resolved),
             **({} if environment is None else bedrock_environment(environment)),
             **http_kwargs,
         )

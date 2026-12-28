@@ -49,7 +49,7 @@ from pipy_harness.native.client_identity import (
     validate_client_identity,
 )
 from pipy_harness.native.http import JsonHTTPClient
-from pipy_harness.native.models import ProviderRequest
+from pipy_harness.native.models import ProviderRequest, stopped_at_output_limit
 from pipy_harness.native.oauth_providers import OAuthCredentialCache
 from pipy_harness.native.provider_construction import ConstructionOptions
 
@@ -62,7 +62,6 @@ from .compaction import (
     select_cut,
     summarized_messages,
     summary_entry,
-    summary_max_tokens,
     summary_prompt,
 )
 from .compaction_placement import admit_summary
@@ -221,22 +220,19 @@ def compact(
 # ─── The pinned request ───────────────────────────────────────────────────
 
 
-_REQUEST = frozenset(
-    {"phase", "attempt", "model", "maxTokens", "tail", "firstKept", "provider"}
-)
+_REQUEST = frozenset({"phase", "attempt", "model", "tail", "firstKept", "provider"})
 
 
 def _request(record: Tree, phase: str) -> Tree:
     """The ``summarize`` checkpoint: Pi ``SummaryRequest`` with the prepared
     provider settings in place of ``thinkingLevel``/``streamOptions``; the
-    ``retry`` checkpoint adds the backoff's ``until`` (DE29d)."""
+    ``retry`` checkpoint adds the backoff's ``until`` (DE29d). Checkpoints
+    stored before the 1.12 bridge also hold an unused ``maxTokens``."""
     checkpoint = record["state"]["checkpoint"]
     if type(checkpoint) is not dict or checkpoint.get("phase") != phase:
         _fail()
-    if not (
-        (phase == "summarize" and set(checkpoint) == _REQUEST)
-        or (phase == "retry" and set(checkpoint) == _REQUEST | {"until"})
-    ):
+    expected = _REQUEST if phase == "summarize" else _REQUEST | {"until"}
+    if set(checkpoint) - {"maxTokens"} != expected:
         _fail()
     if phase == "retry" and (
         type(checkpoint["until"]) not in (int, float)
@@ -250,7 +246,7 @@ def _request(record: Tree, phase: str) -> Tree:
         or any(type(value) is not str for value in model.values())
         or type(checkpoint["attempt"]) is not int
         or checkpoint["attempt"] < 1
-        or type(checkpoint["maxTokens"]) is not int
+        or type(checkpoint.get("maxTokens", 0)) is not int
     ):
         _fail()
     safe_integer(checkpoint["tail"])
@@ -266,9 +262,13 @@ def _imported_summary(view: Any, cut: int) -> str:
     return legacy_summary(SimpleNamespace(entries=view.entries[:cut])).strip()
 
 
-def _summary(message: AgentAssistantMessage) -> str | None:
+def _cut_short(outcome: Any) -> bool:
+    return outcome.result is not None and stopped_at_output_limit(outcome.result)
+
+
+def _summary(message: AgentAssistantMessage, outcome: Any) -> str | None:
     """Pi ``summaryText``: the text of a completed answer without a tool call."""
-    if message.stop_reason is not None or message.tool_calls:
+    if message.stop_reason is not None or message.tool_calls or _cut_short(outcome):
         return None
     text = "\n".join(
         block.text for block in message.ordered_content() if type(block) is TextContent
@@ -308,10 +308,12 @@ def _retryable(
     )
 
 
-def _summary_failure(message: AgentAssistantMessage) -> str:
+def _summary_failure(message: AgentAssistantMessage, outcome: Any) -> str:
     """Pi ``summaryFailure``."""
     if message.stop_reason is not None:
         return f"Summarization failed: {message.error_message or message.stop_reason.value}"
+    if _cut_short(outcome):
+        return "Summarization hit the token limit; the summary is incomplete"
     if message.tool_calls:
         return "Summarization attempted to call a tool"
     return "Summarization produced no text"
@@ -545,7 +547,6 @@ class _Compaction:
             "phase": "summarize",
             "attempt": 1,
             "model": {"provider": spec.provider_name, "modelId": spec.model_id},
-            "maxTokens": summary_max_tokens(policy, spec.max_tokens),
             "tail": tail,
             "firstKept": first_kept,
             "provider": saved.to_tree(),
@@ -655,9 +656,9 @@ class _Compaction:
         assistant: AgentAssistantMessage,
         outcome: Any,
     ) -> None:
-        summary = _summary(assistant)
+        summary = _summary(assistant, outcome)
         entry: Tree | None = None
-        failure = None if summary is not None else _summary_failure(assistant)
+        failure = None if summary is not None else _summary_failure(assistant, outcome)
         if summary is not None:
             try:
                 entry = summary_entry(

@@ -37,7 +37,7 @@ harness-wide value.
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `true` | Threshold and overflow compaction. Manual compaction ignores it. |
-| `reserveTokens` | 16384 | The blocking threshold is `contextWindow - reserveTokens`; a summary may use `floor(0.8 * reserveTokens)` output tokens, at most the model's `maxTokens` when that is positive. |
+| `reserveTokens` | 16384 | The blocking threshold is `contextWindow - reserveTokens`. It does not limit a summary's output. |
 | `keepRecentTokens` | 20000 | About how many recent tokens a compaction keeps verbatim. |
 | `backgroundTokens` | 32768 | A background compaction starts this far below the blocking threshold; `0` disables it. |
 | `contextWindow` | none | Native: a ceiling on the model's context window in both thresholds. |
@@ -140,7 +140,7 @@ The task runs two phases:
 
 1. `select` derives the committed context, selects the cut with the
    model's `keepRecentTokens` and pins the summarization request in its
-   checkpoint: `attempt`, `model` (`provider`, `modelId`), `maxTokens`,
+   checkpoint: `attempt`, `model` (`provider`, `modelId`),
    `tail` (the newest entry of the selected context), `firstKept` and
    `provider`, the prepared provider settings (thinking level, options,
    pricing, the credential material reference and the host's applied
@@ -175,7 +175,7 @@ stale one keeps it ([failure limit](#failure-limit)).
 | Nothing to compact | `completed`, `{}` | status removed |
 | A `beforeCompact` hook declines | `completed`, `{}` | status removed |
 | No model (`spec` is `None`, or the pinned model is not the definition's) | `failed`, `no_model` | `compactionFailure` |
-| Error after any retries, tool call, empty text, or a summary longer than a native message | `failed`, `model_error` | `compactionFailure` |
+| Error after any retries, tool call, empty text, an answer that stopped at the output limit, or a summary longer than a native message | `failed`, `model_error` | `compactionFailure` |
 | Cut off `restartLimit` times in a row | `failed`, `restart_limit` | `compactionFailure` |
 | Faulted, or orphaned on abort | `faulted` / `orphaned` | `compactionFailure` with the fault message or orphan reason |
 | Aborted | `aborted` | status removed, no failure |
@@ -185,9 +185,13 @@ summary. A crash or close before that commit leaves no usage: the reopened
 owner sends the pinned request once more per cut. After it nothing is sent
 again, so each attempt is paid once per cut at most.
 
-Native providers take no per-request output limit, so the pinned
-`maxTokens` (`min(floor(0.8 * reserveTokens), model maxTokens)`) is not
-sent; the ordinary loop's summaries have the same limit.
+A summary request names no output limit of its own (Pi 1.12): it gets what a
+turn of the model gets. An answer that stopped at that limit is not a summary,
+because its end is missing; the compaction fails with "Summarization hit the
+token limit; the summary is incomplete" and the context stays as it was. The
+ordinary loop's compaction and branch summaries follow the same rule.
+Checkpoints stored by earlier versions carry a `maxTokens` that nothing used;
+they still run.
 
 ## Placement while busy (DE29c)
 

@@ -1405,7 +1405,7 @@ def test_anthropic_catalog_construction(tmp_path):
     # claude-sonnet-4-5 is a non-adaptive reasoning model, so it keeps the
     # budget_tokens thinking path (adaptive models are covered separately below).
     resolved = _resolve(
-        _anthropic_spec(model_id="claude-sonnet-4-5"),
+        _anthropic_spec(model_id="claude-sonnet-4-5", max_tokens=64_000),
         tmp_path,
         {"ANTHROPIC_API_KEY": "ak"},
         thinking_level="high",
@@ -1505,7 +1505,9 @@ def test_anthropic_xhigh_thinking_clamps_to_high_budget(tmp_path):
     # non-adaptive reasoning model so the budget path applies; the row maps only
     # xhigh, so thinking_level="xhigh" is honored.
     spec = _anthropic_spec(
-        model_id="claude-sonnet-4-5", thinking_level_map={"xhigh": "xhigh"}
+        model_id="claude-sonnet-4-5",
+        thinking_level_map={"xhigh": "xhigh"},
+        max_tokens=64_000,
     )
     resolved = _resolve(
         spec, tmp_path, {"ANTHROPIC_API_KEY": "ak"}, thinking_level="xhigh"
@@ -1917,6 +1919,7 @@ def _bedrock_adapter(model_id, **over):
         access_key="AKIDEXAMPLE",
         secret_key="wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY",
         _clock=lambda: datetime(2015, 8, 30, 12, 36, 0, tzinfo=UTC),
+        max_tokens=64_000,
     )
     defaults.update(over)
     return AmazonBedrockProvider(**defaults)

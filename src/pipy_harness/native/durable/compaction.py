@@ -147,14 +147,6 @@ def compaction_policy(
     )
 
 
-def summary_max_tokens(policy: CompactionPolicy, model_max_tokens: int) -> int:
-    """The pinned summary ``maxTokens``: ``min(floor(0.8 * reserveTokens),
-    model maxTokens)``, the model's value only when positive."""
-
-    budget = math.floor(0.8 * policy.reserve_tokens)
-    return min(budget, model_max_tokens) if model_max_tokens > 0 else budget
-
-
 # ─── pi-ai 1.5 estimate ───────────────────────────────────────────────────
 
 

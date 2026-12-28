@@ -289,6 +289,27 @@ class ProviderResult:
     api: str | None = None
 
 
+# Each adapter's name for Pi's ``length``: Messages and Bedrock, Chat
+# Completions, Mistral, Gemini.
+_OUTPUT_LIMIT_REASONS = frozenset(
+    {
+        "max_tokens",
+        "model_context_window_exceeded",
+        "length",
+        "model_length",
+        "continuation",
+    }
+)
+
+
+def stopped_at_output_limit(result: ProviderResult) -> bool:
+    """Whether the answer ended at the output limit (Pi ``length``), so its
+    text may be incomplete. Responses adapters fail such an answer."""
+    metadata = result.metadata or {}
+    reason = metadata.get("stop_reason", metadata.get("finish_reason"))
+    return isinstance(reason, str) and reason.lower() in _OUTPUT_LIMIT_REASONS
+
+
 ProviderContentBlock = TextContent | ThinkingContent | ProviderToolCall
 """One entry of a provider's ordered assistant output."""
 

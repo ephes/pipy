@@ -374,9 +374,9 @@ def estimate_context_tokens(
                 isinstance(message, AgentAssistantMessage)
                 and message.stop_reason is None
                 and message.usage is not None
-                and _usage_context_tokens(message) > 0
+                and usage_context_tokens(message) > 0
             ):
-                usage_tokens = _usage_context_tokens(message)
+                usage_tokens = usage_context_tokens(message)
                 start = index + 1
                 break
     if not usage_tokens and system is not None:
@@ -386,8 +386,8 @@ def estimate_context_tokens(
     )
 
 
-def _usage_context_tokens(message: AgentAssistantMessage) -> int:
-    # Pi ``calculateContextTokens``.
+def usage_context_tokens(message: AgentAssistantMessage) -> int:
+    """Pi ``calculateContextTokens``."""
     usage = message.usage
     assert usage is not None
     return usage.total_tokens or (

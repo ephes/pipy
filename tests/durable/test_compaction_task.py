@@ -10,6 +10,8 @@ task over Memory and SQLite. The SIGKILL cuts around the paid request are in
 from __future__ import annotations
 
 import asyncio
+import json
+import sqlite3
 import threading
 from collections.abc import Iterator
 from pathlib import Path
@@ -49,6 +51,7 @@ from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.storage import EntryQuery
+from pipy_harness.native.http import JsonResponse
 from pipy_harness.native.models import ProviderRequest
 
 
@@ -193,11 +196,7 @@ def test_places_the_summary_at_once_when_idle_and_keeps_raw_history(
 def test_pins_the_request_and_lists_the_status_while_summarizing(rig: Rig) -> None:
     wire = Summarizer()
     wire.release.clear()
-    # 0.8 * 2000 = 1600, above the model's 900 output tokens.
-    spec = NativeModelSpec(
-        "openai", "gpt-test", "Test", "openai-completions", max_tokens=900
-    )
-    task = definition(rig.tmp_path, wire, spec, reserveTokens=2000)
+    task = definition(rig.tmp_path, wire, reserveTokens=2000)
     cid = conversation(rig.session, "1", "2", "3")
     rig.run(task)
     task_id = compact(rig.session, task, cid)
@@ -218,7 +217,6 @@ def test_pins_the_request_and_lists_the_status_while_summarizing(rig: Rig) -> No
         "phase": "summarize",
         "attempt": 1,
         "model": {"provider": "openai", "modelId": "gpt-test"},
-        "maxTokens": 900,
         "tail": entries[5]["id"],
         "firstKept": entries[4]["id"],
     }
@@ -284,6 +282,10 @@ def test_fails_with_no_model_without_a_configured_model(rig: Rig) -> None:
             "Summarization attempted to call a tool",
         ),
         ({"content": "  "}, "Summarization produced no text"),
+        (
+            {"content": "## Goal\nHalf a", "finish_reason": "length"},
+            "Summarization hit the token limit; the summary is incomplete",
+        ),
     ],
 )
 def test_fails_with_model_error_and_counts_the_spend(
@@ -431,6 +433,58 @@ def test_reopen_repeats_nothing_once_placed_and_resends_once_after_a_cut(
             assert usage is not None
             assert usage["models"]["openai/gpt-test"]["output"] == 10
         assert live(rig.session, cid) == {}
+    finally:
+        rig.session.close(timeout=10)
+
+
+def _store_checkpoint_of_an_earlier_version(path: Path, task_id: int) -> None:
+    """Give the stored checkpoint the ``maxTokens`` earlier versions pinned."""
+    with sqlite3.connect(path) as db:
+        [[raw]] = db.execute("SELECT record FROM tasks WHERE id = ?", (task_id,))
+        record = json.loads(raw)
+        assert "maxTokens" not in record["state"]["checkpoint"]
+        record["state"]["checkpoint"]["maxTokens"] = 13107
+        db.execute(
+            "UPDATE tasks SET record = ? WHERE id = ?",
+            (json.dumps(record).encode(), task_id),
+        )
+    db.close()
+
+
+@pytest.mark.parametrize("phase", ["summarize", "retry"])
+def test_a_checkpoint_stored_with_max_tokens_still_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, phase: str
+) -> None:
+    for name in ("HOME", "PIPY_AUTH_DIR", "PIPY_CONFIG_HOME", "XDG_STATE_HOME"):
+        monkeypatch.setenv(name, str(tmp_path / name.lower()))
+    rig = Rig("sqlite", tmp_path)
+    retry = {"enabled": True, "maxRetries": 1, "baseDelayMs": 300}
+    try:
+        cid = conversation(rig.session, "1", "2", "3")
+        if phase == "retry":
+            wire = Summarizer(JsonResponse(503, {"error": {"message": "overloaded"}}))
+        else:
+            wire = Summarizer()
+            wire.release.clear()
+        task = definition(tmp_path, wire, retry=retry)
+        rig.run(task)
+        task_id = compact(rig.session, task, cid)
+        if phase == "retry":
+            rig.tracker.wait(task_id, "sleeping")
+        else:
+            assert wire.entered.wait(10)
+        closing = threading.Thread(target=rig.session.close, kwargs={"timeout": 10})
+        closing.start()
+        wire.release.set()
+        closing.join(10)
+        assert not closing.is_alive()
+
+        _store_checkpoint_of_an_earlier_version(rig.path, task_id)
+        rig.reopen()
+        again = Summarizer()
+        rig.run(definition(tmp_path, again, retry=retry))
+        assert outcome(rig, task_id)["status"] == "completed"
+        assert len(again.calls) == 1
     finally:
         rig.session.close(timeout=10)
 

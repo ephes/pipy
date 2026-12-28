@@ -514,6 +514,7 @@ def test_budget_thinking_for_non_adaptive_model(tmp_path):
         api_key="sk-test",
         http_client=client,
         reasoning_effort="high",
+        max_tokens=64_000,
     ).complete(provider_request(tmp_path))
     body = client.requests[0]["body"]
     assert body["thinking"] == {
@@ -522,6 +523,19 @@ def test_budget_thinking_for_non_adaptive_model(tmp_path):
         "display": "summarized",
     }
     assert "output_config" not in body
+
+
+def test_thinking_budget_leaves_room_for_the_answer(tmp_path):
+    client = _thinking_client()
+    AnthropicProvider(
+        model_id="claude-sonnet-4-5",
+        api_key="sk-test",
+        http_client=client,
+        reasoning_effort="high",
+    ).complete(provider_request(tmp_path))
+    body = client.requests[0]["body"]
+    assert body["max_tokens"] == 4096
+    assert body["thinking"]["budget_tokens"] == 4096 - 1024
 
 
 def test_adaptive_thinking_for_adaptive_model(tmp_path):
