@@ -268,7 +268,7 @@ exercise_abort(Path(sys.argv[2]), *sys.argv[3:])
                 assert texts(result.completed) == ["first", "done", "later", "done"]
                 assert len(wire.calls) == 2
             # Nothing is live any more: the abort finds nothing.
-            assert await product.abort() is None
+            assert (await product.abort()).withdrawn == ()
             seen = await state(product)
             assert set(seen["tasks"].values()) == {"terminal"}
             assert seen["submissions"][first]["status"] == (
