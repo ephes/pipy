@@ -661,7 +661,8 @@ A tool may sleep any number of times; every signal key serves one wait. The
 `beforeTool` and `afterTool` hooks see one call. Details and diagnostics the
 tool reported stay; streamed output starts empty in each run. The call's run
 time counts from its first run, sleep included. So does the time of a
-replay-safe call that runs again after a crash.
+replay-safe call that runs again after a crash. There, as in Pi, it includes
+the hooks before the run and a wait for their answer.
 
 After a wake a nested call needs an explicit `key`, because its position no
 longer says which call it is. A tool cannot sleep while a call it started, or

@@ -3,7 +3,7 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "4f09e0b8e84d880a44f90e5d6ac5cee26f1d812fa90ced47a57c25d3c1680abe"
+    "normal_details": "ff05a808c2d9a2ffeb873102632b235ba8abd391722f8b927044c2a09343c3df"
   },
   "closure": {
     "CHANGELOG.md": "5569d0462bb4c76f7fb23498e1096b7ddef683770a1002f48b0f13eb8651855f",
@@ -21,7 +21,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "456eaad5101b09fe194f314529186729b7616ce14552976c9fd06f57d2da391f",
-    "docs/durable-tools.md": "78efcb35d810e6d46ef463bdc04bf793e1653450257e036cfb231ed68f37a49b",
+    "docs/durable-tools.md": "10c8705992a9d737455120deebd6aa6b8896075797a5b6ad1a85f26e126fa612",
     "docs/harness-spec.md": "bd3ab8c8575672ee68cc81be6c23c9835e8269cf396bfd3145749c33c23348c5",
     "docs/providers.md": "acb39846f7f53efe987cd1825103d929091ad9fd380d47c7d08b6cbc49a27100",
     "docs/sdk.md": "df76a72852b6e12d006a1521a869853c7be7c2c2b90429c900fe65c34fd98b5b",
@@ -918,7 +918,7 @@
     "src/pipy_harness/native/durable/tx_signals.py": "a6f98f05f7ba2279a86cccccae3a991ecd8e84c96528c48bb11e4efb72b69a13",
     "src/pipy_harness/native/durable/tool_gates.py": "bedc4d3ca07b358d1404f9d9112bf76b2da4852ed869612e4cda020a683f6f4f",
     "src/pipy_harness/native/durable/codemode_api.py": "8c32d0e8ea33082e5358f1cc27785edf39be6a6ffc7f1b4a686c4defd1944fa8",
-    "src/pipy_harness/native/durable/tool_parks.py": "d58e3a9bf6b79ebb3b0f85d59151cf0e7c511eab057987d5b1d97c7dac0f77e8",
+    "src/pipy_harness/native/durable/tool_parks.py": "fb92b070ef1b0ec9aaa1866a97b810046346928a6556a5842f39af7687ffd192",
     "src/pipy_harness/native/durable/hook_tasks.py": "44a82e330888b9a79db9fa34c801eada705503fc165641134c519bc2d40d1053",
     "src/pipy_harness/native/durable/fit_images.py": "51ca6b7a9534197cb435cf4dc3539ad157ca463eecefa58246828fa1e776cf91"
   },

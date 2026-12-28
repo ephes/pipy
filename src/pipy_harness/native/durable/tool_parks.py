@@ -83,7 +83,8 @@ def kept_progress(fresh: OwnedJson, old: Tree | None, frame: Tree) -> OwnedJson:
 
 def first_started(frame: Tree, record: Tree, fresh: bool) -> float | None:
     """When a call that ran before first started: what its park carries, or
-    after a cut-off the task's own start. ``None`` for a first run."""
+    after a cut-off the task's own start, which precedes its hooks and a
+    gate's wait (as Pi counts every call). ``None`` for a first run."""
     if "startedAt" in frame:
         return cast(float, frame["startedAt"])
     return None if fresh else record.get("startedAt")
