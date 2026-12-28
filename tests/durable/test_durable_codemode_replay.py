@@ -178,13 +178,15 @@ class Attempts:
                 call_id=nested.call_id,
             )
             self.current = CodemodeCall(setup)
-            return asyncio.run(
+            result = asyncio.run(
                 self.current.execute(
                     source.code,
                     timeout_ms=source.timeout_ms,
                     max_output_tokens=source.max_output_tokens or 10_000,
                 )
             )
+            assert isinstance(result, dict)  # nothing here sleeps
+            return result
 
         try:
             stored = attempt(threading.Event(), self.first_limits)

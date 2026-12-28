@@ -61,6 +61,19 @@ def parked_call(row: Tree) -> bool:
     )
 
 
+def all_parked(scheduler: TaskScheduler, on: list[int]) -> bool | None:
+    """Whether every one of the tasks sleeps or waits (Pi ``parkedStatus`` of
+    their ``pi.live`` slots); ``None`` while one runs or will."""
+    with scheduler._guard:
+        for id in on:
+            record = scheduler._index.get(id)
+            status = "terminal" if record is None else record.to_tree()["state"]
+            status = status if type(status) is str else cast(Tree, status)["status"]
+            if status not in ("sleeping", "waiting"):
+                return False if status in ("completing", "terminal") else None
+    return True
+
+
 def keeps_children(row: Tree) -> bool:
     """Pi ``keepsChildren``: a restart does not abandon the children of a tool
     call that was not running its tool, whatever its replay policy."""
@@ -101,8 +114,10 @@ def wakes(
         assert ownership is not None
         return ownership.waiting_ready(row["id"], any_of=state["policy"] == "any")
     if parked_call(row):
+        from .signals import expired
+
         on = (scheduler._has_ended(tx, id) for id in state["on"])
-        return wait_ended(state, on)
+        return expired(state, scheduler._now()) or wait_ended(state, on)
     # Reconciliation has inspected this round on this revision.
     with scheduler._guard:
         scheduler._refused_rounds.add(row["id"])
@@ -288,7 +303,7 @@ async def _below(tx: AsyncTx, owner: int) -> list[Tree]:
 
 async def slept_below(tx: AsyncTx, owner: int) -> bool:
     """Whether a live nested call below the task sleeps or slept."""
-    return any(_slept(row) for row in await _below(tx, owner))
+    return any(slept(row) for row in await _below(tx, owner))
 
 
 async def end_left_behind(runtime: TaskRuntime) -> None:
@@ -304,7 +319,7 @@ async def end_left_behind(runtime: TaskRuntime) -> None:
         roots = []
         for row in await _live_nested(tx, runtime.task_id):
             subtree = [row, *await _below(tx, row["id"])]
-            if not any(_slept(each) for each in subtree):
+            if not any(slept(each) for each in subtree):
                 continue
             roots.append(row["id"])
             for each in subtree:
@@ -319,7 +334,8 @@ async def end_left_behind(runtime: TaskRuntime) -> None:
         await asyncio.gather(*(runtime._joined(id) for id in roots))
 
 
-def _slept(row: Tree) -> bool:
+def slept(row: Tree) -> bool:
+    """Whether outside work may go on for a call: it sleeps, or it woke."""
     checkpoint = row["state"].get("checkpoint", {})
     return _phase(row) == "parked" or "wake" in checkpoint
 

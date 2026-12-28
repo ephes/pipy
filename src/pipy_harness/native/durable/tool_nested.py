@@ -29,6 +29,7 @@ from pipy_harness.native.tools.base import NestedToolResult, ToolInfo
 from .codec import OwnedJson
 from .documents import DocFamily, define_doc_family
 from .generation_tasks import TOOL_TASK, nested_key, nested_tool_input
+from .pending_tools import input_namespace
 from .phase_telemetry import replay
 from .records import safe_integer
 from .tool_hooks import copy_json
@@ -88,12 +89,25 @@ def explicit_key(key: object) -> str:
     return text
 
 
-def nested_result(task_id: int, saved: Tree, subject: Tree | None = None) -> Tree:
+def nested_result(row: Tree, saved: Tree, subject: Tree | None = None) -> Tree:
     """What the caller's document stores for a settled nested call: its task,
     its stored native output (the receipt's full fact) and what it acted on
-    when its tool says so (``tool_subject``)."""
-    result = {"taskId": task_id, "output": saved["nativeToolOutput"]}
-    return result if subject is None else {**result, "subject": subject}
+    when its tool says so (``tool_subject``). A tool that arrived after the
+    call was made (``pending_tools``) is described too: its name, when the
+    call was made with another spelling, and whether its results are
+    structured, which its caller could not know."""
+    result = {"taskId": row["id"], "output": saved["nativeToolOutput"]}
+    if subject is not None:
+        result["subject"] = subject
+    if input_namespace(row["input"]) is None:
+        return result
+    _, outcome = read_native_tool_output(saved["nativeToolOutput"])
+    if (name := outcome.result.tool_name) != row["input"]["call"]["name"]:
+        result["tool"] = name
+    intent = saved["intent"]
+    if intent is not None and intent["definition"]["output_schema"] is not None:
+        result["structured"] = True
+    return result
 
 
 def returned(
@@ -129,7 +143,7 @@ def returned(
         blocks=message.blocks,
         tool_call_id=call_id,
         arguments=arguments,
-        duration_ms=duration_ms,
+        duration_ms=stored.get("durationMs") if duration_ms is None else duration_ms,
         disposition=disposition,
         error_messages=messages,
         # Pi ``textOf``: the text without images (a result with blocks
@@ -143,6 +157,7 @@ def returned(
         # under its name when it settled (DE38b4).
         usage=message.usage,
         subject=cast("Tree | None", copy_json(stored.get("subject"))),
+        structured=stored.get("structured") is True,
     )
 
 
@@ -338,6 +353,8 @@ class DurableNestedCalls:
         reattach: bool = False,
         admitted: Callable[[], None] | None = None,
         leaf: bool = False,
+        waits: Callable[[int], None] | None = None,
+        namespace: str | None = None,
     ) -> NestedToolResult:
         """Run ``tool_name`` as a nested call, or return the call made
         under ``key``. ``reattach``: only return a call made under ``key``,
@@ -352,7 +369,10 @@ class DurableNestedCalls:
         and its child runs beside the caller's other children: it never
         holds a thread waiting for descendants. Any other call handed over
         before the stop is admitted and ended by its caller (DE36 decision
-        4), and its child runs after the caller's earlier ones (DE25e)."""
+        4), and its child runs after the caller's earlier ones (DE25e).
+        ``waits(task_id)`` is called on the phase loop when the call has to
+        wait for its child. ``namespace``: the tool may still arrive there
+        (``pending_tools``)."""
         scheduled = False
         try:
             with self._lock:
@@ -379,6 +399,8 @@ class DurableNestedCalls:
                         admitted,
                         signal if leaf else None,
                         leaf,
+                        waits,
+                        namespace,
                     ),
                     self.loop,
                 )
@@ -390,6 +412,45 @@ class DurableNestedCalls:
         if seam is not None:
             seam("scheduled", call_id)
         return _waited(future, signal, call_id)
+
+    def parked(self, on: list[int], signal: threading.Event) -> bool:
+        """Wait until each of the nested calls ``on`` sleeps or waits; ``False``
+        once one of them ended or ``signal`` is set."""
+
+        async def wait() -> bool:
+            from .released_work import all_parked
+
+            scheduler = self.runtime._scheduler
+            found: bool = await scheduler._session._wait_for_commit(
+                lambda: all_parked(scheduler, on)
+            )
+            return found
+
+        with self._lock:
+            self._live()
+            future = asyncio.run_coroutine_threadsafe(wait(), self.loop)
+            self._waits.add(cast(Any, future))
+        try:
+            while not signal.is_set():
+                try:
+                    return future.result(timeout=_SIGNAL_POLL_SECONDS)
+                except concurrent.futures.TimeoutError:
+                    continue
+            return False
+        except concurrent.futures.CancelledError:
+            return False
+        finally:
+            future.cancel()
+            with self._lock:
+                self._waits.discard(cast(Any, future))
+
+    def leave(self) -> None:
+        """The tool is done waiting: its waits end, the calls themselves go on
+        (it parks) or end with it."""
+        with self._lock:
+            pending = list(self._pending)
+        for future in pending:
+            future.cancel()
 
     def _chosen(self, key: str | None) -> str:
         """A call's key: the given one, else its position; under the lock."""
@@ -465,10 +526,12 @@ class DurableNestedCalls:
         admitted: Callable[[], None] | None = None,
         end: threading.Event | None = None,
         leaf: bool = False,
+        waits: Callable[[int], None] | None = None,
+        namespace: str | None = None,
     ) -> NestedToolResult:
         call_id = f"{self.call_id}/{key}"
         task_id, answer, replayed = await self._admitted(
-            name, arguments, key, reattach, admitted, end
+            name, arguments, key, reattach, admitted, end, namespace
         )
         if replayed:
             # Pi ``pi.durable.replay``: answered from its stored result,
@@ -480,6 +543,8 @@ class DurableNestedCalls:
             # is admitted, never started, and its caller's closing commit
             # ends it, so no request is sent (review round 1).
             _not_stopped(end, call_id)
+            if waits is not None:
+                waits(task_id)
             answer = await self._settled(task_id, key, name, leaf)
         if isinstance(answer, NestedToolResult):
             return answer
@@ -493,6 +558,7 @@ class DurableNestedCalls:
         reattach: bool = False,
         admitted: Callable[[], None] | None = None,
         end: threading.Event | None = None,
+        namespace: str | None = None,
     ) -> tuple[int, Tree | NestedToolResult | None, bool]:
         """The call under ``key``, made now unless it was before: its task,
         its answer if the key has one, and whether that is a stored result."""
@@ -531,6 +597,7 @@ class DurableNestedCalls:
                 "parentCallId": self.call_id,
                 "key": key,
                 "call": {"id": call_id, "name": name, "arguments": arguments},
+                **({} if namespace is None else {"namespace": namespace}),
             }
             created = raw.create_task(
                 TOOL_TASK,
@@ -639,7 +706,15 @@ def _answer(
         raise NestedCallRefused(
             f"Nested call {call_id} holds a result it never settled with"
         )
-    return stored
+    return _timed(row, stored)
+
+
+def _timed(row: Tree, stored: Tree) -> Tree:
+    """The stored result with how long the call took, from its first run to its
+    end, waits at gates and sleeps included (Pi ``durationMs``)."""
+    if "startedAt" not in row or "endedAt" not in row:
+        return stored
+    return {**stored, "durationMs": max(0, row["endedAt"] - row["startedAt"])}
 
 
 def _unstored(row: Tree, call_id: str, name: str) -> NestedToolResult:
@@ -663,7 +738,8 @@ async def admitted_call(
     tx: Any, key: str, call_id: str, *, settled: bool = True
 ) -> Tree | None:
     """The call ``call_id`` admitted under ``key`` below the task of ``tx``
-    (a ``TaskTx``), or ``None`` when the key was never admitted: ``taskId``
+    (a ``TaskTx``), or ``None`` when the key was never admitted: ``taskId``,
+    ``endedAt`` (``None`` while it lives)
     and the ``name`` and ``arguments`` it was admitted with (both ``None``
     when the key does not hold this call, see ``_key_call``, or, when
     ``settled``, cannot answer, see ``_answer``). Reads only (Pi
@@ -694,10 +770,13 @@ async def admitted_call(
     except NestedCallRefused:
         return {"taskId": task_id, "name": None, "arguments": None}
     call = row["input"]["call"]
+    ended = row["state"]["status"] == "terminal"
     return {
         "taskId": task_id,
         "name": call["name"],
         "arguments": copy_json(call["arguments"]),
+        # A record without a time ended before any that has one.
+        "endedAt": row.get("endedAt", 0) if ended else None,
     }
 
 
@@ -724,6 +803,7 @@ async def listed_call(
     arguments = cast(Tree, copy_json(call["arguments"]))
     if result is None:
         return call["name"], arguments, None
+    result = _timed(row, result)
     return call["name"], arguments, returned(result, call_id, arguments, None)
 
 
@@ -799,8 +879,10 @@ def _key_result(state: Tree, task_id: int, call_id: str, name: str) -> Tree | No
     try:
         if (
             type(stored) is not dict
-            or stored.keys() - {"subject"} != {"taskId", "output"}
+            or stored.keys() - {"subject", "tool", "structured"} != {"taskId", "output"}
             or type(stored.get("subject", {})) is not dict
+            or type(stored.get("tool", name)) is not str
+            or stored.get("structured", True) is not True
             or type(stored["taskId"]) is not int
             or stored["taskId"] != task_id
             or type(stored["output"]) is not dict
@@ -811,7 +893,7 @@ def _key_result(state: Tree, task_id: int, call_id: str, name: str) -> Tree | No
         raise _refused(call_id) from None
     if (
         outcome.result.provider_correlation_id != call_id
-        or outcome.result.tool_name != name
+        or outcome.result.tool_name != stored.get("tool", name)
     ):
         raise _refused(call_id)
     return cast(Tree, stored)
@@ -824,7 +906,12 @@ def _replay(row: Tree) -> object:
 
 
 async def end_nested(
-    tx: Any, caller: Tree, *, restart: bool, settling: bool = False
+    tx: Any,
+    caller: Tree,
+    *,
+    restart: bool,
+    settling: bool = False,
+    keep_slept: bool = False,
 ) -> bool:
     """End the live nested calls below ``caller`` before it settles (DE24c).
 
@@ -838,8 +925,11 @@ async def end_nested(
     policy is not replay-safe are abandoned (``abortReason: "restart"``).
     Returns ``False``, ending nothing, when ``caller`` owns other work (when
     ``settling``, other live work: ended work may stay below a settled call,
-    but not below an interrupted one).
+    but not below an interrupted one). ``keep_slept`` leaves the calls that
+    sleep or slept, with all below them, to the caller's settlement, which
+    lets them clean up (``released_work.end_left_behind``).
     """
+    from .released_work import slept
     from .scheduler import TaskTx, _state, _tasks
     from .tool_abort import settle_aborted_tool
     from .tool_graph import nested_child
@@ -858,9 +948,16 @@ async def end_nested(
         return False
     ended: list[Tree] = []
 
+    def kept(row: Tree) -> bool:
+        return slept(row) or any(
+            kept(each) for each in rows.values() if nested_child(each, row["id"])
+        )
+
     async def below(owner: Tree) -> None:
         for row in sorted(rows.values(), key=lambda row: cast(int, row["id"])):
             if not nested_child(row, owner["id"]):
+                continue
+            if keep_slept and row["state"]["status"] != "terminal" and kept(row):
                 continue
             await below(row)
             if row["state"]["status"] == "terminal":

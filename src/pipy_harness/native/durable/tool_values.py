@@ -160,8 +160,15 @@ def declaration(value: object) -> Tree:
 
 def intent(value: object) -> Tree:
     try:
-        result = shape(value, {"call", "key", "definition", "arguments", "workspace"})
-        any_tool_input(result["call"])
+        result = shape(
+            value, {"call", "key", "definition", "arguments", "workspace"}, {"tool"}
+        )
+        call = any_tool_input(result["call"])
+        if "tool" in result:
+            # The tool of a pending namespace the call resolved to.
+            prefix = f"{call['namespace']}__"
+            if type(result["tool"]) is not str or not result["tool"].startswith(prefix):
+                refuse()
         if (
             type(result["key"]) is not str
             or not result["key"]

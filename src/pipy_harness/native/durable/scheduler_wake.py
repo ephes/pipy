@@ -27,7 +27,7 @@ from .ordinary_ownership import (
 )
 from .records import TaskRecord
 from .restart_policy import RestartPolicy
-from .signals import asleep
+from .signals import asleep, expired
 from .task_values import identity
 from .tool_values import blocked_record
 
@@ -92,8 +92,9 @@ def project(
         elif id in held or id in cascade:
             continue
         elif status == "waiting" and _waits(
-            tasks, id, state, ordinary or row["kind"] == TOOL_NAME
+            tasks, id, state, ordinary or row["kind"] == TOOL_NAME, now
         ):
+            _wake_at(wake, state)
             continue
         wake["active"] = _has_handler(
             row, rows, generation, failed.get(id), policy, migrates_marks
@@ -102,15 +103,23 @@ def project(
 
 
 def _wake_at(wake: Wake, state: dict[str, Any]) -> None:
-    """A sleep on signals alone has no deadline (Pi 1.6)."""
+    """A sleep on signals alone has no deadline (Pi 1.6); a wait has one only
+    for a parked timed script."""
     if "until" in state:
         wake["at"] = min(wake.get("at", state["until"]), state["until"])
 
 
 def _waits(
-    tasks: Mapping[int, _Task], id: int, state: dict[str, Any], ordinary: bool
+    tasks: Mapping[int, _Task],
+    id: int,
+    state: dict[str, Any],
+    ordinary: bool,
+    now: float,
 ) -> bool:
-    """Whether a wait still holds: ``any`` until one of its tasks ended."""
+    """Whether a wait still holds: ``any`` until one of its tasks ended, one
+    with a deadline until then."""
+    if expired(state, now):
+        return False
     on = state["on"]
     live = [t for t in on if t not in tasks or not tasks[t].terminal]
     if state["policy"] == "any":

@@ -682,11 +682,14 @@ def nested_parent(current: Tree, parent: Tree | None) -> bool:
     )
 
 
-def nested_agent_call(value: Tree) -> AgentToolCall:
-    call = value["call"]
+def nested_agent_call(row: Tree) -> AgentToolCall:
+    """The call of a nested task, under the name of the tool it runs."""
+    from .pending_tools import called_name
+
+    call = row["input"]["call"]
     return AgentToolCall(
         call["id"],
-        call["name"],
+        called_name(row),
         ProductContent(
             json.dumps(call["arguments"], ensure_ascii=False, separators=(",", ":"))
         ),
@@ -715,7 +718,9 @@ def nested_call(
             return None
         if not _runnable(current["state"]):
             return None
-        return NestedCall(parent, nested_agent_call(value), _descendants(current, rows))
+        return NestedCall(
+            parent, nested_agent_call(current), _descendants(current, rows)
+        )
     except (ValueError, TypeError, KeyError, IndexError):
         return None
 

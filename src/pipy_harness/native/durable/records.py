@@ -188,6 +188,8 @@ def task_state(value: object) -> str:
         "sleeping": {"until", "signals"},
         "pending": {"wake"},
         "running": {"wake"},
+        # Native: a wait that ends at a deadline too (a parked timed script).
+        "waiting": {"until"},
     }.get(status, set())
     shape(
         item,

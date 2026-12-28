@@ -206,9 +206,9 @@ def _terminal(scheduler: TaskScheduler, id: int) -> bool:
 
 def _startable(scheduler: TaskScheduler, lane: Lane) -> bool:
     """Whether a reservation may start a call of the round: it runs fewer
-    than the bound, and a call outside every slot is pending or sleeping (a
-    reservation arms its deadline, as the main drain's does) or waited for
-    tasks that ended. Reads the
+    than the bound, and a call outside every slot is pending, sleeping or
+    waits until a deadline (a reservation arms it, as the main drain's does) or
+    waited for tasks that ended. Reads the
     scheduler's mirror only, so a wake (any commit) costs no reservation
     transaction while every call runs."""
     from .released_work import wait_ended
@@ -226,6 +226,7 @@ def _startable(scheduler: TaskScheduler, lane: Lane) -> bool:
                 and lane.admits(row)
                 and (
                     row["state"]["status"] in ("pending", "sleeping")
+                    or "until" in row["state"]
                     or row["state"]["status"] == "waiting"
                     and wait_ended(
                         row["state"],

@@ -782,6 +782,8 @@ class NestedToolResult:
     naming where the whole text is; ``None`` without one. ``subject`` is what
     a durable call acted on, as its tool says from the call's final arguments
     (Pi ``NestedToolExecutionResult.subject``), such as the file it wrote.
+    ``structured`` says that a durable call ran a tool with an output schema
+    that arrived after the call was made (Pi ``structured``).
     """
 
     content: str
@@ -801,6 +803,7 @@ class NestedToolResult:
     full_output: str | None = None
     usage: AgentMessageUsage | None = None
     subject: Mapping[str, Any] | None = None
+    structured: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "details", copy_tool_details(self.details))

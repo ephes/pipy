@@ -39,7 +39,7 @@ from __future__ import annotations
 import json
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from keyword import iskeyword
@@ -51,6 +51,7 @@ __all__ = [
     "render_tool_output_type",
     "render_tool_sample",
     "render_tool_signature",
+    "pending_namespace_of",
     "resolve_schema_ref",
     "schema_to_type",
     "to_codemode_identifier",
@@ -119,6 +120,15 @@ def to_codemode_identifier(name: str) -> str:
     if iskeyword(identifier):
         identifier += "_"
     return identifier or "_"
+
+
+def pending_namespace_of(name: str, namespaces: Iterable[str]) -> str | None:
+    """The namespace whose tools may still arrive that ``name`` is under: the
+    longest of ``namespaces`` it starts with, followed by ``__`` (Pi
+    ``pendingNamespaceOf``)."""
+
+    found = [each for each in namespaces if name.startswith(f"{each}__")]
+    return max(found, key=len, default=None)
 
 
 def schema_to_type(schema: object, *, max_chars: int | None = None) -> str:

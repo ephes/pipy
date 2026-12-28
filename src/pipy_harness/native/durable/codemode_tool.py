@@ -39,7 +39,7 @@ import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from pipy_harness.native.agent.system_messages import tool_declaration
 from pipy_harness.native.agent.tool_details import NO_TOOL_DETAILS
@@ -59,7 +59,11 @@ from pipy_harness.native.codemode.source import (
     parse_codemode_source,
 )
 from pipy_harness.native.model_operations import ModelOperationsPort
-from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
+from pipy_harness.native.tools.base import (
+    ToolDefinition,
+    ToolExecutionResult,
+    ToolPort,
+)
 
 from .codemode_api import (
     DEFAULT_INLINE_BUDGET,
@@ -73,11 +77,13 @@ from .codemode_discovery import (
     section_tools,
 )
 from .codemode_docs import apply_store_writes, result_blocks, result_text
-from .codemode_journal import CodemodeCall, CodemodeCallSetup
+from .codemode_journal import CodemodeCall, CodemodeCallSetup, ScriptPark
 from .codemode_model_tools import MAX_CONCURRENT_MODEL_CALLS, model_tools
 from .codemode_models import catalog_globals
+from .pending_tools import pending_namespaces
 from .prompt import PromptInput, PromptSection
 from .registry import Extension
+from .tool_parks import ToolPark
 
 if TYPE_CHECKING:
     from .generation_agent import DurableTool
@@ -223,7 +229,7 @@ class DurableCodemodeTool:
             *(item.declaration for item in host),
         )
 
-    def invoke(self, request: Any, context: Any) -> ToolExecutionResult:
+    def invoke(self, request: Any, context: Any) -> ToolExecutionResult | ToolPark:
         api = getattr(context, "api", None)
         nested = getattr(context, "nested_tools", None)
         if api is None or nested is None:
@@ -238,12 +244,14 @@ class DurableCodemodeTool:
         options = self.options
         # Without the tools the answered request withheld (DE44ze).
         withheld: frozenset[str] = getattr(nested, "withheld", frozenset())
-        tools = tuple(t for t in api.agent().callable if t.name not in withheld)
-        catalog = script_catalog(tools, options.namespaces)
+        agent = api.agent()
+        tools = tuple(t for t in agent.callable if t.name not in withheld)
+        pending = pending_namespaces(agent.extensions)
+        catalog = script_catalog(tools, options.namespaces, pending)
         setup = CodemodeCallSetup(
             commit=api.commit,
             execute=nested.execute,
-            record=discovery_record(tools, tuple(options.namespaces)),
+            record=discovery_record(tools, tuple(options.namespaces), pending),
             cancel=context.cancel_event,
             limits=options.limits or ScriptLimits(),
             paths=options.paths,
@@ -258,6 +266,7 @@ class DurableCodemodeTool:
                 *self.globals,
             ),
             declared=self.declared,
+            parked=nested.parked,
         )
         stored = asyncio.run(
             CodemodeCall(setup).execute(
@@ -268,6 +277,11 @@ class DurableCodemodeTool:
                 else source.max_output_tokens,
             )
         )
+        # Nothing waits for its nested calls any more: they go on while the
+        # call is parked, or were ended with its outcome.
+        nested.leave()
+        if isinstance(stored, ScriptPark):
+            return ToolPark(on=stored.on, policy="any", _deadline=stored.deadline)
         for message in stored.get("diagnostics", ()):
             context.report_diagnostic(
                 severity="warning", message=message, code=NESTED_OUTPUT_TRUNCATED
@@ -293,7 +307,7 @@ def codemode_registration(
 
     tool = DurableCodemodeTool(options)
     return ToolRegistration(
-        tool,
+        cast("ToolPort", tool),  # it may park, which no port declares
         IMPLEMENTATION,
         MODELS_REVISION if tool.definition is CODEMODE_MODELS_TOOL else REVISION,
         "safe",
@@ -329,16 +343,26 @@ def codemode_extension(
     async def render(input: PromptInput) -> str | None:
         tools = section_tools(input.agent.callable)
         # Deferred tools count: ``api()`` finds them.
-        catalog = script_catalog(input.agent.callable, chosen.namespaces)
+        catalog = script_catalog(
+            input.agent.callable,
+            chosen.namespaces,
+            pending_namespaces(input.agent.extensions),
+        )
+        connecting = {n.name for n in catalog.namespaces if catalog.connecting(n)}
         # The model knows the tools it is offered, but not what they return
         # to a script.
         known = {tool.name for tool in input.agent.tools}
         return codemode_section(
             tuple(tool for tool in tools if tool.name not in known),
-            tuple(each for each in catalog.namespaces if catalog.of(each)),
+            tuple(
+                each
+                for each in catalog.namespaces
+                if each.name in connecting or catalog.of(each)
+            ),
             chosen.inline_budget,
             tuple(tool for tool in tools if tool.name in known),
             chosen.inline,
+            connecting,
         )
 
     return Extension(

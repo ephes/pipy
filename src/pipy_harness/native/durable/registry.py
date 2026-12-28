@@ -96,6 +96,9 @@ class Extension(Generic[ToolT]):
     wraps: tuple[WrapTool[ToolT] | WrapSection, ...] = ()
     tasks: tuple[Task[Any, Any, Any], ...] = ()
     hooks: tuple[Hook, ...] = field(default=())
+    # Namespaces whose tools may still arrive (Pi ``ToolNamespace.pending``):
+    # scripts call ``<name>__<tool>`` before it is there (``pending_tools``).
+    pending_namespaces: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,6 +153,9 @@ def _parts(extension: Extension[Any]) -> None:
     for part in ("tools", "sections", "wraps", "tasks", "hooks"):
         if type(getattr(extension, part)) is not tuple:
             raise TypeError(f"Extension {part} must be a tuple")
+    names = extension.pending_namespaces
+    if type(names) is not tuple or any(type(n) is not str or not n for n in names):
+        raise TypeError("Extension pending_namespaces are a tuple of names")
     for wrap in extension.wraps:
         target = (
             wrap.tool

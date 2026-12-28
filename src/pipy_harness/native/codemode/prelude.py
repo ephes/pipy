@@ -15,7 +15,8 @@ stdin and stdout carry it:
   description; what ``load()`` reads, each key's value as JSON text
   (``store`` may be left out: an empty store); and the host's declared
   globals (DE38a1), a function ``name`` or a namespace member ``ns.name``
-  (``globals`` may be left out: none)
+  (``globals`` may be left out: none). ``"pending": [str]`` (may be left
+  out) names namespaces whose tools may still arrive
 - guest -> host: ``{"type": "call", "id": int, "name": str, "args": object}``;
   ids count up from 1. The guest may send further messages before the
   reply, with at most :data:`MAX_PENDING_REQUESTS` requests whose reply it
@@ -366,14 +367,18 @@ class Tools:
         call: Callable[[str, dict[str, Any]], Any],
         submit: Callable[[str, dict[str, Any]], Any] | None = None,
         has_api: bool = False,
+        pending: Iterable[str] = (),
     ) -> None:
         """``keys`` maps every key to its tool's name; ``listed`` holds the
         ``ALL_TOOLS`` names in order. ``call`` runs a call to its end,
         ``submit`` starts one (``tools.<name>.submit``). ``has_api``: the
-        script has ``api()``, which errors then point to."""
+        script has ``api()``, which errors then point to. ``pending``: the
+        namespaces whose tools may still arrive (:class:`PendingTools`)."""
 
         object.__setattr__(
-            self, "_state", (dict(keys), tuple(listed), call, submit, has_api)
+            self,
+            "_state",
+            (dict(keys), tuple(listed), call, submit, has_api, tuple(pending)),
         )
 
     def __getattribute__(self, name: str) -> Any:
@@ -432,7 +437,7 @@ def _find_tool(state: tuple[Any, ...], name: str) -> Any:
     """The tool ``name`` names (exactly, else but for case and punctuation),
     else the namespace of tools it names, else ``None``."""
 
-    keys, listed, call, submit, _ = state
+    keys, listed, call, submit = state[:4]
     key = name if name in keys else spelled(name, listed)
     if key is not None:
         return _bound_tool(key, keys[key], call, submit)
@@ -443,10 +448,13 @@ def _segments(name: str) -> list[str]:
     return [_comparable(part) for part in name.split("__")]
 
 
-def _namespace(state: tuple[Any, ...], prefix: str) -> ToolNamespace | None:
+def _namespace(
+    state: tuple[Any, ...], prefix: str
+) -> ToolNamespace | PendingTools | None:
     """The tools whose names start with the ``__``-separated parts of
     ``prefix``: exactly, else but for case and punctuation when only one
-    namespace is spelled so (``mcp__git_hub`` and ``mcp__github`` are two)."""
+    namespace is spelled so (``mcp__git_hub`` and ``mcp__github`` are two).
+    Without any, what may still arrive there."""
 
     wanted = _segments(prefix)
     if not all(wanted):
@@ -457,6 +465,8 @@ def _namespace(state: tuple[Any, ...], prefix: str) -> ToolNamespace | None:
         if len(parts) > len(wanted) and own[: len(wanted)] == wanted:
             real = "__".join(parts[: len(wanted)])
             found.setdefault(real, {})["__".join(parts[len(wanted) :])] = name
+    if not found:
+        return _pending(state, prefix, wanted)
     if prefix not in found and len(found) != 1:
         return None
     members = found.get(prefix) or next(iter(found.values()))
@@ -523,6 +533,78 @@ class ToolNamespace:
     def __repr__(self) -> str:
         _, prefix, members = object.__getattribute__(self, "_state")
         return f"<tools.{prefix}: {', '.join(members)}>"
+
+
+def _pending(
+    state: tuple[Any, ...], prefix: str, wanted: list[str]
+) -> PendingTools | None:
+    """What ``prefix`` names at or below a namespace whose tools may still
+    arrive, or on the way to one (Pi ``pendingOf``)."""
+
+    spaces = [(name, _segments(name)) for name in state[5]]
+    under = [
+        (name, own)
+        for name, own in spaces
+        if len(wanted) > len(own) and wanted[: len(own)] == own
+    ]
+    if under:
+        name, own = max(under, key=lambda each: len(each[1]))
+        called = "__".join([name, *prefix.split("__")[len(own) :]])
+        return PendingTools(state, prefix, called)
+    if any(own[: len(wanted)] == wanted for _, own in spaces):
+        return PendingTools(state, prefix, None)
+    return None
+
+
+class PendingTools:
+    """A name below a namespace whose tools may still arrive: calling it
+    calls that tool, by the namespace's name and the rest as written (the
+    host waits for it and matches the spelling). Members are the names below
+    it. A name on the way to such a namespace only has members."""
+
+    __slots__ = ("_state",)
+
+    def __init__(self, state: tuple[Any, ...], prefix: str, called: str | None) -> None:
+        object.__setattr__(self, "_state", (state, prefix, called))
+
+    def __getattribute__(self, name: str) -> Any:
+        if is_interpreter_attribute(name):
+            return object.__getattribute__(self, name)
+        try:
+            state, prefix, called = object.__getattribute__(self, "_state")
+        except AttributeError:
+            raise AttributeError(name) from None
+        if called is not None and name == "submit":
+            return getattr(_bound_tool(prefix, called, state[2], state[3]), name)
+        found = _find_tool(state, f"{prefix}__{name}")
+        if found is None:
+            message = f"tools.{prefix}.{name} does not exist."
+            raise AttributeError(message, name=None, obj=None)
+        return found
+
+    def __getitem__(self, key: object) -> Any:
+        state, prefix, _ = object.__getattribute__(self, "_state")
+        if not isinstance(key, str):
+            raise TypeError(f"tools[...] takes a tool name, not {type(key).__name__}")
+        found = _find_tool(state, f"{prefix}__{key}")
+        if found is None:
+            raise KeyError(f"tools.{prefix}.{key} does not exist.")
+        return found
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        state, prefix, called = object.__getattribute__(self, "_state")
+        if called is None:
+            raise TypeError(
+                f"tools.{prefix} is a namespace, not a tool: call one of its "
+                f"tools, tools.{prefix}.<tool>(args)."
+            )
+        return _bound_tool(prefix, called, state[2], state[3])(*args, **kwargs)
+
+    def __reduce__(self) -> Any:
+        return type(self), object.__getattribute__(self, "_state")
+
+    def __repr__(self) -> str:
+        return f"<tools.{object.__getattribute__(self, '_state')[1]}: not there yet>"
 
 
 def _find_below(
@@ -1353,11 +1435,12 @@ def protocol_failure(reason: str) -> NoReturn:
 
 def _run_request(
     message: dict[str, Any],
-) -> tuple[str, list[dict[str, Any]], dict[str, str], list[dict[str, Any]]]:
+) -> tuple[str, list[dict[str, Any]], dict[str, str], list[dict[str, Any]], list[str]]:
     code = message.get("code")
     records = message.get("tools")
     snapshot = message.get("store", {})
     declared = message.get("globals", [])
+    pending = message.get("pending", [])
     if (
         message.get("type") != "run"
         or not isinstance(code, str)
@@ -1379,16 +1462,18 @@ def _run_request(
             and isinstance(entry.get("spread"), bool)
             for entry in declared
         )
+        or not isinstance(pending, list)
+        or not all(isinstance(name, str) for name in pending)
     ):
         protocol_failure("the first host message is not a run request")
-    return code, records, snapshot, declared
+    return code, records, snapshot, declared, pending
 
 
 def main() -> None:
     deterministic = sys.argv[1:] == ["deterministic"]
     del sys.argv[1:]
     wire = Wire(deterministic=deterministic)
-    code, records, snapshot, declared = _run_request(wire.receive())
+    code, records, snapshot, declared, pending = _run_request(wire.receive())
     keys, all_tools = tool_table(records)
     stream = TextStream(wire.console)
     empty = io.StringIO()
@@ -1420,6 +1505,7 @@ def main() -> None:
             wire.call,
             wire.submit_call,
             any(entry["name"] == "api" for entry in declared),
+            pending,
         ),
         "ALL_TOOLS": all_tools,
         "text": text,

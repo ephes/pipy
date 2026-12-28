@@ -98,6 +98,8 @@ class TaskGraphState:
         if self.status == "waiting":
             tree["on"] = list(self.on or ())
             tree["policy"] = self.policy
+            if self.until is not None:
+                tree["until"] = self.until
         elif self.status == "sleeping":
             if self.until is not None:
                 tree["until"] = self.until
@@ -247,7 +249,11 @@ def _state(row: dict[str, Any]) -> TaskGraphState:
     phase = phase if type(phase) is str else None
     if status == "waiting":
         return TaskGraphState(
-            status, phase, on=tuple(state["on"]), policy=state["policy"]
+            status,
+            phase,
+            on=tuple(state["on"]),
+            policy=state["policy"],
+            until=state.get("until"),
         )
     if status == "sleeping":
         keys = state.get("signals")

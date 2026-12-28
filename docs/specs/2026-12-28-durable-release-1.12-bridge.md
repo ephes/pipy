@@ -77,9 +77,9 @@ features. **State** is `open`, `landed`, `present` (pipy already behaved so) or
 | B32 | Gates: a `beforeTool` hook holds a call for an answer (1.6) | landed; [how it works](../durable-hooks.md#holding-a-call-for-an-answer-pi-16) |
 | B33 | Tasks started by `afterTools` and `onYield` hooks (1.6) | landed; [what differs](../durable-hooks.md#tasks-that-decide-aftertools-and-onyield) |
 | B34 | `onRunEnd` hook (1.11) | landed; [what differs](../durable-hooks.md#seeing-every-run-end-onrunend) |
-| B35 | Code mode: `api()`, short section and description, any spelling of a tool name, namespaces from extensions (1.6, 1.9) | landed; [how it works](../durable-tools.md#code-mode-api-pi-19). Left out: namespaces that an extension declares; pipy groups tools by name prefix. The changed guest ends scripts that are in flight during the upgrade, once |
+| B35 | Code mode: `api()`, short section and description, any spelling of a tool name, namespaces from extensions (1.6, 1.9) | landed; [how it works](../durable-tools.md#code-mode-api-pi-19). Left out: namespace objects that an extension declares; pipy groups tools by name prefix, and an extension only names the pending ones (B37). The changed guest ends scripts that are in flight during the upgrade, once |
 | B36 | A tool's `subject` in nested results and code mode rows (1.11) | landed; [what differs](../durable-tools.md#ended-nested-calls-aborts-and-the-per-call-signal-de25d) |
-| B37 | Code mode parks (1.11) and pending namespaces (1.10) | open, after B31. pipy's MCP tools never arrive mid-session today |
+| B37 | Code mode parks (1.11) and pending namespaces (1.10) | parking landed; [how it works](../durable-tools.md#a-script-that-sleeps-pi-111). Pending namespaces landed for extensions; [how it works](../durable-tools.md#tools-that-arrive-later-pi-110). pipy's own MCP tools never arrive mid-session, so they do not use them |
 | B38 | Images fitted before they are stored (1.6) | landed for tool results, with or without an agent; [what differs](../durable-tools.md#images-fitted-before-they-are-stored) |
 
 ### Left out

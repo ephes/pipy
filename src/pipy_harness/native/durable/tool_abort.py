@@ -309,7 +309,7 @@ async def _abort_ending(tx: TaskTx, current: Tree) -> _AbortEnding | None:
         return None
     nested = is_nested(current)
     value = current["input"]
-    call = nested_agent_call(value) if nested else await _round_call(tx, current)
+    call = nested_agent_call(current) if nested else await _round_call(tx, current)
     name = call.tool_name
     uncertain = frame["phase"] != "call" and _may_have_run(frame, current)
     if not nested and unoffered(value):

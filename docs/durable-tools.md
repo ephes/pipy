@@ -1928,6 +1928,8 @@ checks the calls it holds against those an earlier attempt admitted and
 goes on live (DE36b). Every outcome an
 attempt stores ends the call's live nested calls in the same commit
 (DE36a2, [the attempt's end](#codemode-recovery-guide-de36d)).
+A script that waits only for nested calls that sleep stops, and the call
+waits for them without a worker ([below](#a-script-that-sleeps-pi-111)).
 The result's layout, output files and images are DE37c's, its result
 mapping and `details.calls` DE37b's (both below).
 Tests: `tests/durable/test_durable_codemode_tool.py` (Memory, SQLite,
@@ -1935,6 +1937,72 @@ reopen, SIGKILL before the first admission, after an admission before its
 result's journal commit, after a journal commit before its delivery, after
 a delivery before the next count commit, after the outcome). See the
 [work order](specs/2026-12-08-durable-de35-slices.md#de35b-decisions-2026-12-08).
+
+### A script that sleeps (Pi 1.11)
+
+A script can wait for hours for a call that sleeps: one a `beforeTool` hook
+[holds for an answer](durable-hooks.md#holding-a-call-for-an-answer-pi-16), or
+one whose tool returned a [`ToolPark`](#tools-that-sleep-pi-16). It does not
+hold a worker meanwhile. The call parks when all of this holds:
+
+- the script waits, and has made at least one call,
+- every call it is still waiting for is a nested tool call that sleeps or waits
+  itself; one that runs, or a global such as `models.classify`, keeps the
+  worker,
+- every result it got before is in the journal.
+
+The worker then stops, the call stores no result and shows `waiting`, and the
+Session can go idle. The first of the calls that ends wakes it. The script runs
+again from the journal, as after a restart, gets what ended meanwhile in the
+order it ended, and goes on or parks again. That is no restart: nothing counts
+against the restart limit, and no call that ended runs again.
+
+`timeout_ms` stays the deadline it was, sleep included. When it passes while the
+script sleeps, the call ends with the same message as a running script's, lists
+its calls, and starts no worker for it. The sleeping calls are aborted, and so
+are calls a script leaves behind asleep; their tools' `cancel` runs. In the
+result's call rows an ended call's time is its whole span, sleep included; a
+call without a result has none.
+
+Different from Pi: Pi wakes the script at its deadline with a task of its own
+(`pi.codemode.deadline`). Here the wait itself has a deadline (`until` in the
+task's `waiting` state), which only code mode sets, so there is no other task to
+see or to disarm. A pipy older than this one cannot open a store whose script
+waits with a deadline. Tests: `tests/durable/test_codemode_park.py`.
+
+### Tools that arrive later (Pi 1.10)
+
+A script can call a tool that is not there yet, for example of a server that is
+still connecting. The extension names the namespace, the tool's name prefix
+without `__`:
+
+```python
+registry.install(Extension("docs", pending_namespaces=("docs",)))
+# later, with its tools; no longer pending
+registry.install(Extension("docs", tools=(search,)))
+```
+
+- **What the model sees.** The prompt section and `api()` list the namespace as
+  "connecting: its tools are not listed yet; a call to one by name waits for
+  it", until its first tool is there. A search names the namespaces it could not
+  search. A `CodemodeNamespace` with the prefix adds a description; without one
+  the namespace is listed under its own name.
+- **The call.** `tools.docs.search({...})` in any spelling makes the call, with
+  the namespace in its input. The call sleeps until a tool fits the name; hooks
+  and results then see that tool's name. Every change of the registry wakes it.
+  The script waits like for [any sleeping call](#a-script-that-sleeps-pi-111).
+- **When no tool comes.** The call fails with a `ToolError` that says why: the
+  namespace arrived without tools, it has no such tool (with up to ten names it
+  has), or it is still connecting after a minute.
+- **Fixed at the start.** A script keeps the pending namespaces it started with,
+  also when it runs again. The discovery helpers and `ALL_TOOLS` do not list
+  late tools.
+
+Different from Pi: `pending` belongs to the extension and not to a namespace
+object, because pipy groups tools by name prefix. The name of the found tool is
+kept in the call's stored intent (`tool`), not beside it. pipy's own MCP servers do not
+use this: a session has all their tools when it opens. Tests:
+`tests/durable/test_codemode_pending.py`.
 
 ## Declared host globals (DE38a1)
 
@@ -2671,9 +2739,10 @@ What a script gets for `tools.<name>(args)` follows Pi's `outcomeOf`:
   call, by id, with the name, the arguments as compact JSON cut to 200
   characters, `status` (`ok`, `error` for an error result even when the
   script got a value, or `cancelled` for a call still running or never
-  launched when the outcome was decided), `durationMs` (measured around
-  the keyed call; on a replay the time to reattach) and an error's
-  message cut to 500 (for a call whose script got a value, its error
+  launched when the outcome was decided), `durationMs` (the nested task's
+  own span, from its first run to its end, live and on a replay; measured by
+  the attempt when the call made no task, absent for a `cancelled` call) and
+  an error's message cut to 500 (for a call whose script got a value, its error
   diagnostics, and no `error` without any, as Pi's `finishRow`; DE38b6).
   A rerun rebuilds them from the replayed calls. A
   script's own outcome takes the rows once: they are its failure's call

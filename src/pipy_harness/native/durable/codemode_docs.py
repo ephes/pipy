@@ -144,6 +144,9 @@ def start_value(
     }
     start["tools"] = list(record["tools"])
     start["namespaces"] = list(record["namespaces"])
+    if "pendingNamespaces" in record:
+        # Only a start with some has the field (Pi 1.12).
+        start["pendingNamespaces"] = list(record["pendingNamespaces"])
     start["globals"] = [{"name": name} for name in GLOBALS] + [
         {"name": item.name, "spread": item.spread} for item in declared
     ]

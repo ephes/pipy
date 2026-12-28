@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal, cast
 
 from pipy_harness.native.agent.messages import AgentToolCall
@@ -12,6 +12,7 @@ from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
 from .canonical_codec import _schema_lists, decode_canonical, encode_canonical
 from .codec import OwnedJson
 from .generation_tasks import is_nested, tool_row
+from .pending_tools import result_name
 from .records import safe_integer
 from .tool_progress_values import initial_progress, progress
 from .tool_values import (
@@ -78,6 +79,10 @@ def classify(
             and OwnedJson(saved["intent"]) != OwnedJson(final)
         ):
             refuse()
+        if is_nested(row):
+            # A settle checkpoint has no intent to name a late tool.
+            name = result_name(row["input"], outcome.result.tool_name)
+            call = replace(call, tool_name=name)
         match_result(outcome.result, call)
         return Recovery("settle", OwnedJson(saved), None, None)
     if final is None:
@@ -292,7 +297,7 @@ def _committed_nested(
     unflagged = {k: v for k, v in row.items() if k != "abandonOnRestart"}
     return classify(
         unflagged,
-        nested_agent_call(row["input"]),
+        nested_agent_call(row),
         None,
         current,
         raw_saved,

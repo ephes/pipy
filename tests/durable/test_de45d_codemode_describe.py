@@ -96,7 +96,9 @@ def test_a_namespace_without_a_callable_tool_is_not_in_the_section(tmp_path):
     options = CodemodeToolOptions(namespaces=spaces)
     ((section,), names) = codemode_extension(options).sections, ("a", "b")
     first, second = (tool_of(Echo(tmp_path, f"mcp__{n}__echo")) for n in names)
-    agent = SimpleNamespace(callable=(first, replace(second, deferred=True)), tools=())
+    agent = SimpleNamespace(
+        callable=(first, replace(second, deferred=True)), tools=(), extensions=()
+    )
     text = asyncio.run(section.render(SimpleNamespace(agent=agent)))
     assert [each in text for each in ("mcp__a", "mcp__b", "mcp__c")] == [
         True,

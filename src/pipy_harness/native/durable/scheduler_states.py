@@ -18,7 +18,7 @@ from .ordinary_ownership import (
     _failed_outcome,
 )
 from .records import TaskRecord
-from .signals import asleep, check_sleep, sleep_wake
+from .signals import asleep, check_sleep, expired, sleep_wake
 
 Tree = dict[str, Any]
 
@@ -84,6 +84,9 @@ def due_rows(
                 deadlines.append(state["until"])
         else:
             ready.append(row)
+            if state["status"] == "waiting" and "until" in state:
+                if not expired(state, now):
+                    deadlines.append(state["until"])
     return ready, min(deadlines, default=None)
 
 
@@ -111,8 +114,11 @@ def reserved(row: Tree, now: float, ended: Callable[[int], bool]) -> Tree:
         return {**row, "state": running}
     if state["status"] == "waiting":
         on = state["on"]
+        timed = "until" in state
         done = [id for id in on if ended(id)] if state["policy"] == "any" else on
-        wake = {"reason": "tasks", "ended": list(done)}
+        wake: Tree = {"reason": "tasks", "ended": list(done)}
+        if timed and not done and expired(state, now):
+            wake = {"reason": "time"}
         return {**row, "state": {**running, "wake": wake}}
     memos = row.get("memos", {})
     woke = sleep_wake(state, memos, now) if state["status"] == "sleeping" else None

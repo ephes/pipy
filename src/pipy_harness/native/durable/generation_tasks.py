@@ -170,9 +170,11 @@ def tool_input(value: object) -> dict[str, object]:
 
 def nested_tool_input(value: object) -> dict[str, Any]:
     """A nested call a running tool made (Pi ``ToolTaskInput`` ``nested``):
-    its caller task, the caller's call ID, its key and the call itself."""
+    its caller task, the caller's call ID, its key and the call itself, with
+    the ``namespace`` whose tool may still arrive (``pending_tools``)."""
     result = cast(
-        dict[str, Any], shape(value, {"kind", "parent", "parentCallId", "key", "call"})
+        dict[str, Any],
+        shape(value, {"kind", "parent", "parentCallId", "key", "call"}, {"namespace"}),
     )
     call = shape(result["call"], {"id", "name", "arguments"})
     if (
@@ -184,6 +186,12 @@ def nested_tool_input(value: object) -> dict[str, Any]:
         or not call["name"]
         or call["id"] != result["parentCallId"] + "/" + result["key"]
         or type(call["arguments"]) is not dict
+        or "namespace" in result
+        and (
+            type(result["namespace"]) is not str
+            or not result["namespace"]
+            or not call["name"].startswith(result["namespace"] + "__")
+        )
     ):
         raise ValueError("Durable nested tool admission is incompatible")
     safe_integer(result["parent"])

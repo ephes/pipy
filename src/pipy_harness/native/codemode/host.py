@@ -503,6 +503,8 @@ class _Launch:
     snapshot: dict[str, str]
     # The declared globals a deterministic run answers (DE38a1).
     global_names: frozenset[str] = frozenset()
+    # Namespaces whose tools may still arrive (the deterministic host's).
+    pending: tuple[str, ...] = ()
 
     @property
     def done_line_bytes(self) -> int:

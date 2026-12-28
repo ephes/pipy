@@ -60,6 +60,7 @@ from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.tool_execution import ToolRegistration
+from pipy_harness.native.durable.tool_parks import ToolPark
 from pipy_harness.native.durable.tool_resolution import executable_tool
 from pipy_harness.native.tools.base import ToolArgumentError
 
@@ -473,6 +474,7 @@ def raising_after(monkeypatch: pytest.MonkeyPatch, error: Exception) -> list[str
 
     def invoke(self: Any, request: Any, context: Any) -> Any:
         result = real(self, request, context)
+        assert not isinstance(result, ToolPark)
         stored.append(result.output_text)
         raise error
 

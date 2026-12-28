@@ -52,6 +52,15 @@ from .hooks import (
     phase_hooks,
     scheduler_source,
 )
+from .pending_tools import (
+    called_name,
+    input_namespace,
+    late_name,
+    missing_tool,
+    named_tool,
+    result_name,
+    wait_state,
+)
 from .phase_telemetry import resolved_tool
 from .recovery_catalog import HEADER, RecoveryCatalog
 from .registry import Extension, WrapTool
@@ -757,6 +766,9 @@ class _Tool:
             # its name and settles ``tool_unavailable`` through afterTool.
             await self._unavailable(runtime, previous, record, hooks, model.call)
             return
+        model = await self._arrived(runtime, previous, record, hooks, model)
+        if model is None:
+            return
         registration = resolve(self, hooks.agent, model.call.tool_name, nested=nested)
         _resolved(runtime, registration)
         if isinstance(registration, Unavailable) or model.call.tool_name in withheld:
@@ -783,6 +795,37 @@ class _Tool:
         await self._prepared(
             record, runtime, context, previous, model, registration, hooks
         )
+
+    async def _arrived(
+        self,
+        runtime: TaskRuntime,
+        previous: Tree,
+        record: Tree,
+        hooks: HookRunner,
+        model: Any,
+    ) -> Any | None:
+        """The call as it runs: one of a namespace whose tools may still
+        arrive is named after its tool. ``None`` when that is missing and the
+        call sleeps until it arrives, or settled ``tool_unavailable``
+        (``pending_tools``)."""
+        namespace, agent = input_namespace(record["input"]), hooks.agent
+        if namespace is None or agent is None:
+            return model
+        call = model.call
+        name = late_name(agent, namespace, call.tool_name)
+        if name is not None:
+            return replace(model, call=replace(call, tool_name=name))
+        found = await missing_tool(runtime, agent, namespace, call.tool_name)
+        reason = (
+            found
+            if isinstance(found, str)
+            else await park_at_gate(runtime, previous, GateSleep(wait_state(found)))
+        )
+        if reason is not None:
+            await self._unavailable(
+                runtime, previous, record, hooks, call, reason=reason
+            )
+        return None
 
     def _not_found(
         self, model: Any, registration: _Registration | None, nested: bool
@@ -832,6 +875,7 @@ class _Tool:
         hooks: HookRunner,
         call: Any,
         budget: int | None = None,
+        reason: str | None = None,
     ) -> None:
         """A nested call to a tool that cannot be called, or a model-issued
         call flagged ``unoffered``, settles ``tool_unavailable`` without
@@ -842,7 +886,8 @@ class _Tool:
             refuse()
         text, code = (
             (
-                unavailable_text(
+                reason
+                or unavailable_text(
                     call.tool_name, None if is_nested(record) else hooks.agent
                 ),
                 "tool_unavailable",
@@ -904,6 +949,7 @@ class _Tool:
                 "definition": registration.descriptor.thaw(),
                 "arguments": decided,
                 "workspace": str(self.workspace),
+                **named_tool(record["input"], model.call.tool_name),
             }
         )
         execute = {"phase": "execute", "version": 1, "intent": final}
@@ -1488,7 +1534,12 @@ class _Tool:
                 saved, outcome = receipt(raw)
                 if saved["call"] != record["input"] or saved["key"] != previous["key"]:
                     refuse()
-                match_result(outcome.result, model.call)
+                called = model.call
+                if nested:
+                    # The settle checkpoint has no intent to name the tool.
+                    name = result_name(record["input"], outcome.result.tool_name)
+                    called = replace(called, tool_name=name)
+                match_result(outcome.result, called)
             except (ValueError, TypeError, KeyError, IndexError):
                 return {
                     "status": "pending",
@@ -1536,7 +1587,17 @@ class _Tool:
         receipt says it came to, also when an abort settles it. ``None``
         before an intent, for a tool without ``subject`` or one that no
         longer resolves: the call settles regardless."""
-        name = record["input"]["call"]["name"]
+        frame = checkpoint(record["state"]["checkpoint"])
+        found: list[Tree] = []
+
+        async def read(tx: TaskTx, current: Tree) -> None:
+            _same(current, frame)
+            found.append((await tx.doc(RECEIPT_DOC)).snapshot().thaw())
+
+        name = called_name(record)
+        if input_namespace(record["input"]) is not None and frame.get("intent") is None:
+            await runtime.commit(read)
+            name = _receipt_name(found[0]) or name
         source = scheduler_source(runtime)
         agent = None
         try:
@@ -1548,29 +1609,14 @@ class _Tool:
             return None
         if not isinstance(registration, _Registration):
             return None
-        frame = checkpoint(record["state"]["checkpoint"])
-        found: list[Tree] = []
-
-        async def read(tx: TaskTx, current: Tree) -> None:
-            _same(current, frame)
-            found.append((await tx.doc(RECEIPT_DOC)).snapshot().thaw())
-
-        await runtime.commit(read)
-        intent, outcome = frame.get("intent"), None
+        if not found:
+            await runtime.commit(read)
         try:
-            if found[0]:
-                saved, executed = receipt(found[0])
-                intent = saved["intent"]
-                ending = saved["nativeToolOutput"].get("ending", "completed")
-                if not (executed.result.is_error or ending != "completed"):
-                    outcome = ToolOutcome(
-                        executed.result.structured_content, executed.result.details
-                    )
-            if intent is None:
-                return None
-            arguments = cast(Tree, stored_arguments(intent["arguments"])())
+            arguments, outcome = _subject_inputs(frame.get("intent"), found[0])
         except (ValueError, TypeError, KeyError, IndexError):
             return None  # the settling commit judges an unreadable receipt
+        if arguments is None:
+            return None
         return call_subject(runtime, registration, agent, arguments, outcome)
 
     def _may_have_subject(self, source: AgentSource | None, name: str) -> bool:
@@ -1880,6 +1926,35 @@ async def _append_saved(tx: TaskTx, saved: Tree, outcome: ToolExecutionOutcome) 
     return {"kind": "model", "entryId": entry.id}
 
 
+def _subject_inputs(
+    intent: Tree | None, raw: Tree
+) -> tuple[Tree | None, ToolOutcome | None]:
+    """What ``subject()`` is asked with: the recorded arguments (``None``
+    before an intent) and what a saved receipt says a completed call gave."""
+    outcome = None
+    if raw:
+        saved, executed = receipt(raw)
+        intent = saved["intent"]
+        ending = saved["nativeToolOutput"].get("ending", "completed")
+        if not (executed.result.is_error or ending != "completed"):
+            outcome = ToolOutcome(
+                executed.result.structured_content, executed.result.details
+            )
+    if intent is None:
+        return None, outcome
+    return cast(Tree, stored_arguments(intent["arguments"])()), outcome
+
+
+def _receipt_name(raw: Tree) -> str | None:
+    """The tool a saved receipt's call ran, ``None`` without one. A late
+    tool's call may spell it otherwise, and past its intent only the receipt
+    holds the name."""
+    try:
+        return cast(str, receipt(raw)[0]["intent"]["tool"])
+    except (ValueError, TypeError, KeyError, IndexError):
+        return None
+
+
 def _declares_subject(registration: object) -> bool:
     port = getattr(registration, "port", None)
     own = port.port if type(port) is _RegistryPort else port
@@ -1904,12 +1979,15 @@ async def _store_nested(
     state = cast(Tree, document.snapshot().thaw())
     if state.get("taskId") != current["id"] or "result" in state:
         refuse()
-    document.update({"result": nested_result(current["id"], saved, subject)})
+    document.update({"result": nested_result(current, saved, subject)})
     _, outcome = read_native_tool_output(saved["nativeToolOutput"])
     if outcome.result.usage is not None:
         ledger = await tx.doc(USAGE_DOC)
         add_usage(
-            ledger, value["call"]["name"], usage_tree(outcome.result.usage), "tools"
+            ledger,
+            result_name(value, outcome.result.tool_name),
+            usage_tree(outcome.result.usage),
+            "tools",
         )
     return {"kind": "nested"}
 

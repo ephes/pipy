@@ -236,6 +236,12 @@ def _ready_key(state: Tree, memos: Memos) -> tuple[Tree, str] | None:
     return None
 
 
+def expired(state: Tree, now: float) -> bool:
+    """Whether a wait's own deadline came. Only a parked timed script has one
+    (``tool_parks``); Pi creates a deadline task and waits for it."""
+    return "until" in state and bool(state["until"] <= now)
+
+
 def asleep(row: Tree, now: float) -> bool:
     """A sleeping record that cannot wake yet: no abort mark, no listed key
     with an unused value, ``until`` not reached."""

@@ -41,7 +41,10 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from pipy_harness.native.codemode import host
-from pipy_harness.native.codemode.declarations import to_codemode_identifier
+from pipy_harness.native.codemode.declarations import (
+    pending_namespace_of,
+    to_codemode_identifier,
+)
 from pipy_harness.native.codemode.host_globals import DeclaredGlobal, check_globals
 from pipy_harness.native.codemode.outcome import (
     CallStatus,
@@ -265,6 +268,7 @@ def start_script(
     on_finished: Callable[[], None] | None = None,
     tools: Iterable[ScriptTool | DeclaredTool] = (),
     globals: Iterable[DeclaredGlobal] = (),
+    pending: Iterable[str] = (),
     store: Mapping[str, Any] | None = None,
     store_texts: Mapping[str, str] | None = None,
     limits: ScriptLimits | None = None,
@@ -295,6 +299,11 @@ def start_script(
     with :func:`.host_globals.check_globals` (``ValueError``; the durable
     tool's own ``models`` members are admitted, DE38a2); each call
     of one is ``on_call(HostCall(id, "global", name, positional list))``.
+
+    ``pending`` are namespaces whose tools may still arrive (Pi
+    ``pendingNamespaces``): a call of a tool below one that the run started
+    without is handed to ``on_call`` by the namespace's name and the rest as
+    the script wrote it.
     """
 
     if (
@@ -338,6 +347,9 @@ def start_script(
         request["globals"] = [
             {"name": item.name, "spread": item.spread} for item in declared
         ]
+    namespaces = tuple(pending)
+    if namespaces:
+        request["pending"] = list(namespaces)
     body = host._encode(request).rstrip(b"\n")
     try:
         status_read, status_write = os.pipe()
@@ -373,6 +385,7 @@ def start_script(
         tool_stop=None,
         snapshot=snapshot,
         global_names=frozenset(item.name for item in declared),
+        pending=namespaces,
     )
     callbacks = _Callbacks(on_call, on_started, on_idle)
     thread = threading.Thread(
@@ -739,7 +752,10 @@ class _DeterministicChannel(host._Channel):
 
     def _on_call(self, message: dict[str, Any]) -> None:
         call_id, name, args = self._request(message, "tool")
-        if name not in self._launch.names:
+        if (
+            name not in self._launch.names
+            and pending_namespace_of(name, self._launch.pending) is None
+        ):
             raise host._violation("a tool call named a tool the run does not have")
         self._issue(HostCall(call_id, "tool", name, args))
 

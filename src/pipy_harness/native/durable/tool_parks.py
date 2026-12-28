@@ -20,7 +20,7 @@ from __future__ import annotations
 import math
 import threading
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, cast, final
@@ -54,6 +54,9 @@ class ToolPark:
     checkpoint: object = None
     on: Sequence[int] | None = None
     policy: Literal["allSettled", "any", "failFast"] = "allSettled"
+    # Code mode's own: a wait that also ends at this time (a timed script's
+    # deadline). Pi creates a task that sleeps until then and waits for it too.
+    _deadline: int | None = field(default=None, repr=False)
 
 
 class ToolParked(Exception):
@@ -119,7 +122,8 @@ def _wait(park: ToolPark) -> Tree:
         raise TypeError("a park's on is a list of task IDs")
     if park.policy not in ("allSettled", "any", "failFast"):
         raise ValueError(f"unknown wait policy {park.policy!r}")
-    return {"status": "waiting", "on": list(on), "policy": park.policy}
+    state: Tree = {"status": "waiting", "on": list(on), "policy": park.policy}
+    return state if park._deadline is None else {**state, "until": park._deadline}
 
 
 def _sleep(park: ToolPark) -> Tree:

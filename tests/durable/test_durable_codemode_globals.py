@@ -211,13 +211,15 @@ class GlobalAttempts:
                 globals=tuple(globals_),
             )
             self.current = CodemodeCall(setup)
-            return asyncio.run(
+            result = asyncio.run(
                 self.current.execute(
                     source.code,
                     timeout_ms=source.timeout_ms,
                     max_output_tokens=source.max_output_tokens or 10_000,
                 )
             )
+            assert isinstance(result, dict)  # nothing here sleeps
+            return result
 
         try:
             self.first_stored = attempt(threading.Event(), self.first)

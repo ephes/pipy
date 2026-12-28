@@ -70,6 +70,12 @@ Pi durable 1.5.0 (pin ``f9a26365``) ``codemode/codemode.ts``
   event: a closing host stores nothing (a later attempt replays); a living
   one stores the worker's end as the script's outcome.
 
+- **Parking (Pi 1.11).** A script that waits on nothing but nested calls that
+  sleep or wait stops its worker and stores no outcome; the call waits for
+  those calls, for the first to end, at most until its deadline. A wake is a
+  rerun: calls that ended meanwhile are delivered first, in the order they
+  ended.
+
 The tool runs on its worker thread. The attempt runs on a private event
 loop there (decision 9): the run's callbacks reach it with
 ``call_soon_threadsafe``, and the blocking task API (``api.commit``,
@@ -89,11 +95,14 @@ import secrets
 import threading
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, TypeVar, cast
 
 from pipy_harness.native.agent.content import NO_STRUCTURED_CONTENT
-from pipy_harness.native.codemode.declarations import to_codemode_identifier
+from pipy_harness.native.codemode.declarations import (
+    pending_namespace_of,
+    to_codemode_identifier,
+)
 from pipy_harness.native.codemode.deterministic import (
     DeclaredTool,
     HostCall,
@@ -163,7 +172,8 @@ T = TypeVar("T")
 # after a commit), ``delivered`` (``(seq, id)``), ``ended`` (the
 # text of an outcome the call decided, when it decides it) and ``result``
 # (the stored outcome, once it is committed) and ``foreign end`` (the signal
-# that ended the worker from outside, when the grace starts).
+# that ended the worker from outside, when the grace starts) and ``park``
+# (the :class:`ScriptPark` when it is decided).
 _observe: Callable[[str, Any], None] | None = None
 
 # How often the attempt looks at its tool call's cancel event.
@@ -240,6 +250,19 @@ class CodemodeCallSetup:
     # What a first attempt pins when it is not ``globals``' declarations:
     # the tool's, with the paid calls that have no executor (DE38b5).
     declared: Sequence[DeclaredGlobal] | None = None
+    # Blocking: ``nested_tools.parked(ids, signal)``: whether every one of the
+    # nested calls sleeps or waits. Without it the call never parks.
+    parked: Callable[[list[int], threading.Event], bool] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ScriptPark:
+    """What an attempt returns instead of an outcome: its script waits on
+    nothing but the parked nested calls ``on`` (Pi's ``wait`` park with policy
+    ``any``), at most until ``deadline``."""
+
+    on: tuple[int, ...]
+    deadline: int | None
 
 
 @dataclass(slots=True)
@@ -311,6 +334,14 @@ class CodemodeCall:
         # Set when the call ends: waits for nested calls stop, and calls not
         # admitted yet are not admitted.
         self._stop = threading.Event()
+        # The park (Pi ``checkPark``): the task of each launched nested call
+        # the script waits for, by call id; the last idle's ``seq``; whether
+        # a watch of those calls runs and must look again; the park decided.
+        self._outstanding: dict[int, int] = {}
+        self._idle_seq = -1
+        self._watching = False
+        self._look_again = False
+        self._park: ScriptPark | None = None
         # Held while the stop is set and while a declared global's executor
         # is let start (DE38a1, review round 2): an executor starts before
         # the stop or never.
@@ -338,8 +369,8 @@ class CodemodeCall:
 
     async def execute(
         self, code: str, *, timeout_ms: int | None, max_output_tokens: int
-    ) -> Tree:
-        """Run the call's attempt; its stored outcome."""
+    ) -> Tree | ScriptPark:
+        """Run the call's attempt; its stored outcome, or its park."""
 
         self._loop = asyncio.get_running_loop()
         now, seed = _now(), secrets.randbits(32)
@@ -444,7 +475,7 @@ class CodemodeCall:
             + [entry.get("issuedAfter", 0) for entry in self._replayed]
         )
 
-    async def _run_script(self, code: str, limits: ScriptLimits) -> Tree:
+    async def _run_script(self, code: str, limits: ScriptLimits) -> Tree | ScriptPark:
         setup, start = self._setup, self._start
         loop = self._loop
         assert loop is not None
@@ -461,6 +492,7 @@ class CodemodeCall:
             seed=start["seed"],
             tools=_declared(start),
             globals=declared_globals(start),
+            pending=start.get("pendingNamespaces", ()),
             store_texts=start["store"],
             limits=limits,
             paths=setup.paths,
@@ -481,6 +513,8 @@ class CodemodeCall:
         decided = await self._decided_so_far()
         if decided is not None:
             return decided
+        if self._park is not None and not setup.cancel.is_set():
+            return self._park
         if setup.cancel.is_set() or await self._host_went_away(outcome):
             raise CodemodeCallCancelled("The codemode call was stopped")
         if self._rerun:
@@ -712,7 +746,9 @@ class CodemodeCall:
                 if pending is not None:
                     run["pendingWrites"] = pending
             caller = await tx._tx.task(tx._task_id)
-            await tool_nested.end_nested(tx, caller.to_tree(), restart=False)
+            await tool_nested.end_nested(
+                tx, caller.to_tree(), restart=False, keep_slept=True
+            )
             return cast(Tree, run.snapshot().thaw()["result"])
 
         try:
@@ -873,6 +909,7 @@ class CodemodeCall:
         if seq in self._idles_heard:
             return
         self._idles_heard.add(seq)
+        self._idle_seq = seq
         _seen("idle", (seq, issued))
         if not self._barrier_holds(seq, issued):
             return
@@ -1069,12 +1106,13 @@ class CodemodeCall:
 
         if call.name == GENERATE_IMAGES_TOOL:
             self._generated[call.id] = count_images(result.structured_content)
-        structured = self._structured(call.name)
+        structured = self._structured(call.name) or result.structured
         outcome = _outcome_of(call.name, structured, result)
         self._finish_row(
             call.id,
             _row_error(call.name, structured, result, outcome),
             failed=result.is_error,
+            duration_ms=result.duration_ms,
         )
         if result.subject is not None and call.id in self._rows:
             # Whole, where the row's arguments are cut (Pi 1.11).
@@ -1152,15 +1190,42 @@ class CodemodeCall:
             return
         if self._stopped:
             return
+        ended: list[tuple[float, HostCall]] = []
+        launched: list[HostCall] = []
         for call, admitted in zip(calls, found, strict=True):
             differs = None if admitted is None else _admitted_differs(call, admitted)
             if differs is not None:
                 self._diverge(differs)
                 return
+            at = None if admitted is None else admitted["endedAt"]
+            if at is None:
+                launched.append(call)
+            else:
+                ended.append((at, call))
+        ended.sort(key=lambda each: (each[0], each[1].id))
+        if not await self._deliver_ended([call for _, call in ended]):
+            return
         self._released = True
-        self._waiting.extend(calls + sorted(self._held, key=lambda call: call.id))
+        self._waiting.extend(launched + sorted(self._held, key=lambda call: call.id))
         self._held.clear()
         self._launch_covered()
+
+    async def _deliver_ended(self, calls: list[HostCall]) -> bool:
+        """Journal and deliver the held calls whose nested call ended while no
+        script ran, as one batch in the order they ended: no script saw them
+        yet, so this order is their first (Pi ``deliverEnded``)."""
+
+        batch: list[_Finished] = []
+        for call in calls:
+            finished = await self._live_result(call)
+            if finished is None:
+                return False
+            batch.append(finished)
+        if batch:
+            now = _now()
+            self._queue.extend(replace(each, at=now) for each in batch)
+            self._spawn(self._pump())
+        return True
 
     def _launch_covered(self) -> None:
         if not self._released or self._stopped:
@@ -1176,6 +1241,15 @@ class CodemodeCall:
     async def _launch(self, call: HostCall) -> None:
         """Run one live call and queue its result for the journal."""
 
+        finished = await self._live_result(call)
+        if finished is not None:
+            self._queue.append(finished)
+            self._spawn(self._pump())
+
+    async def _live_result(self, call: HostCall) -> _Finished | None:
+        """What a live call came to; ``None`` when nothing may be delivered:
+        the attempt stopped, or the call ended it."""
+
         global_: Tree | None = None
         refusal: Tree | None = None
         self._timed(call.id)
@@ -1185,22 +1259,21 @@ class CodemodeCall:
             else:
                 outcome, global_ = await self._call_global(call)
         except NestedWaitCancelled:
-            return  # the call ended meanwhile
+            return None  # the call ended meanwhile
         except NestedCallRefused as error:
             # A key an earlier attempt admitted as another call: this
             # attempt took another path (Pi ``launch``).
             if not self._stopped:
                 self._diverge(f"call {call.id} is {describe(call)}: {error}")
-            return
+            return None
         except Exception as error:  # noqa: BLE001 - ends the call, reraised by execute
             if not self._stopped:
                 self._fail(error)
-            return
+            return None
         # A result after the outcome is decided has nowhere to go.
         if self._stopped:
-            return
-        self._queue.append(_Finished(call.id, _now(), outcome, global_, refusal))
-        self._spawn(self._pump())
+            return None
+        return _Finished(call.id, _now(), outcome, global_, refusal)
 
     async def _call_tool(self, call: HostCall) -> tuple[Outcome, Tree | None]:
         """The call's outcome and, for a call refused by its arguments
@@ -1227,6 +1300,7 @@ class CodemodeCall:
         try:
             result = await self._admitted_call(call, paid)
         finally:
+            self._outstanding.pop(call.id, None)
             if paid:
                 self._release_model_slot()
         return self._returned(call, result), None
@@ -1253,6 +1327,12 @@ class CodemodeCall:
             except RuntimeError:
                 pass  # the attempt is over
 
+        def waits(task_id: int) -> None:
+            try:
+                loop.call_soon_threadsafe(self._waits_for, call.id, task_id)
+            except RuntimeError:
+                pass  # the attempt is over
+
         run = _in_thread(
             self._setup.execute,
             call.name,
@@ -1262,6 +1342,8 @@ class CodemodeCall:
             admitted=admitted,
             unstarted=admitted,
             leaf=paid,
+            waits=waits,
+            namespace=self._late_namespace(call.name),
         )
         if not paid:
             return await run
@@ -1280,6 +1362,72 @@ class CodemodeCall:
                 handed.cancel()
             raise
         return await handed
+
+    # -- the park (Pi 1.11) ----------------------------------------------------------
+
+    def _waits_for(self, call_id: int, task_id: int) -> None:
+        self._outstanding[call_id] = task_id
+        self._check_park()
+
+    def _may_park(self) -> bool:
+        """The park rule's part about the script and its run (Pi ``mayPark``):
+        the script processed everything delivered and waits, nothing is being
+        journaled or handed over, and every call it made and has no result of
+        is an admitted nested call. A global, a model call waiting for its
+        slot or a call not admitted yet keeps the script running."""
+
+        return (
+            self._setup.parked is not None
+            and not self._stopped
+            and not self._setup.cancel.is_set()
+            and self._released
+            and not self._replaying
+            and self._idle_seq == self._journal_length
+            and not self._committing
+            and not self._queue
+            and not self._acks
+            and bool(self._outstanding)
+            and len(self._outstanding) == self._issued - self._journal_length
+        )
+
+    def _check_park(self) -> None:
+        """Watch the nested calls once the script waits on nothing else; called
+        after every change the rule reads (Pi ``checkPark``)."""
+
+        self._look_again = True
+        if not self._watching and self._may_park():
+            self._watching = True
+            self._spawn(self._watch_parked())
+
+    async def _watch_parked(self) -> None:
+        """Park once every nested call the script waits for sleeps or waits:
+        nothing can happen until one of them changes. The run ends without an
+        outcome; the wake replays it. A nested call that wakes or ends after
+        the last look ends the wait at once, and the next attempt reads it by
+        its key."""
+
+        assert self._setup.parked is not None
+        try:
+            while self._look_again and self._may_park():
+                self._look_again = False
+                on = dict(self._outstanding)
+                parked = await _in_thread(
+                    self._setup.parked, list(on.values()), self._stop
+                )
+                if parked and self._may_park() and self._outstanding == on:
+                    self._park = ScriptPark(
+                        tuple(on.values()), self._start.get("deadline")
+                    )
+                    _seen("park", self._park)
+                    self._halt()
+                    if self._run is not None:
+                        self._run.cancel("The script parked")
+                    return
+        except Exception as error:  # noqa: BLE001 - ends the call, reraised by execute
+            if not self._stopped:
+                self._fail(error)
+        finally:
+            self._watching = False
 
     # -- the paid calls' slots (DE38b5) --------------------------------------------
 
@@ -1358,16 +1506,24 @@ class CodemodeCall:
             self._row_clock[call_id] = time.monotonic()
 
     def _finish_row(
-        self, call_id: int, error: str | None, *, failed: bool = False
+        self,
+        call_id: int,
+        error: str | None,
+        *,
+        failed: bool = False,
+        duration_ms: float | None = None,
     ) -> None:
         """Pi ``finishRow``: ``ok``, or ``error`` (``failed``, or with an
-        ``error`` text) with its text when it has one."""
+        ``error`` text) with its text when it has one. ``duration_ms``: the
+        whole span its task recorded, which outlasts a park or a restart."""
 
         row = self._rows.get(call_id)
         if row is None or row["status"] != "running":
             return
         row["status"] = "error" if failed or error is not None else "ok"
-        row["durationMs"] = self._elapsed(call_id)
+        row["durationMs"] = (
+            self._elapsed(call_id) if duration_ms is None else round(duration_ms)
+        )
         if error is not None:
             row["error"] = _cut(error, ERROR_CHARS)
 
@@ -1385,13 +1541,14 @@ class CodemodeCall:
         return self._details()
 
     def _details(self) -> Tree:
-        """Pi ``details``: the rows by id, a running one ``cancelled``."""
+        """Pi ``details``: the rows by id, a running one ``cancelled``,
+        without a duration: it has no result to say how long it took."""
 
         calls = []
         for call_id in sorted(self._rows):
             row = dict(self._rows[call_id])
             if row["status"] == "running":
-                row.update(status="cancelled", durationMs=self._elapsed(call_id))
+                row["status"] = "cancelled"
             calls.append(row)
         return {"calls": calls}
 
@@ -1402,6 +1559,13 @@ class CodemodeCall:
 
         properties = None if self._structured(name) else {"structuredOutput": ""}
         return Outcome.error(text, properties)
+
+    def _late_namespace(self, name: str) -> str | None:
+        """The namespace of a tool the script started without, which may
+        still arrive (Pi ``callTool``)."""
+        if any(tool["name"] == name for tool in self._start["tools"]):
+            return None
+        return pending_namespace_of(name, self._start.get("pendingNamespaces", ()))
 
     def _structured(self, name: str) -> bool:
         return any(
@@ -1495,6 +1659,7 @@ class CodemodeCall:
         if self._committing or self._stopped:
             return
         if not self._queue and not self._acks:
+            self._check_park()
             return
         self._committing = True
         batch = self._queue[:]
@@ -1728,8 +1893,6 @@ def run_limits(limits: ScriptLimits, remaining: float | None) -> ScriptLimits:
     ms (``None``: no time limit). The rounded-up deadline never takes the
     run past the CPU ceiling ``ScriptLimits`` allows (review round 1)."""
 
-    from dataclasses import replace
-
     if remaining is None:
         return limits
     seconds = remaining / 1000
@@ -1909,6 +2072,7 @@ __all__ = [
     "CodemodeCall",
     "CodemodeCallCancelled",
     "CodemodeCallSetup",
+    "ScriptPark",
     "describe",
     "run_limits",
 ]

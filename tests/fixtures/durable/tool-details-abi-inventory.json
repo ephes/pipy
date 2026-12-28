@@ -2082,7 +2082,7 @@
     },
     {
       "path": "src/pipy_harness/native/durable/tool_graph.py",
-      "current_sha256": "cc7b9c9bbd26fe5228fc6bc92bfd628a2537665fc4f32a04f1ccd546158202e1",
+      "current_sha256": "624fe1788e06bffbcae77a5c011ad213033cacbc4fbd1020b089f9cae9044876",
       "disposition": "Compare result using its recorded arena version, without changing raw task status/ownership/control validation.; DE43c4 reads the coded details of an aborted round's harness results, details ABI unchanged; DE25e skips unsettled earlier siblings of a concurrent round, details ABI unchanged"
     },
     {
@@ -2177,7 +2177,7 @@
     },
     {
       "path": "src/pipy_harness/native/tools/base.py",
-      "current_sha256": "b1f6cb338eeaab0b698d41966f871f884920cd7e98565065a4d602bc26398e30",
+      "current_sha256": "a447e1711e19318fbf0ea0281ab63fb5c0ad1a84a322f19af67da6a97431f311",
       "disposition": "Direct ToolExecutionResult owns normal values and applies a stdlib encoding predicate; extension forwarding retains its JSON text-copy policy. Nested/history DTOs copy values only; durable ingress retains exact binary64/plain JSON validation."
     },
     {

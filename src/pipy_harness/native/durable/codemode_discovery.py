@@ -164,30 +164,10 @@ def _locale_key(name: str) -> tuple[tuple[int, ...], tuple[int, ...]]:
 # -- the start record and discover() ------------------------------------------
 
 
-def discovery_record(
+def _grouped(
     callable_tools: Sequence[DurableTool], namespaces: Sequence[CodemodeNamespace]
-) -> dict[str, Json]:
-    """The discovery part of a codemode call's start (Pi ``Start.tools`` and
-    ``Start.namespaces``), from ``agent.callable``: every callable tool,
-    deferred ones included, with its identifier and sample, ``structured``
-    when it declares an output schema and ``hidden`` for code mode's
-    internal tools; and the namespaces of the tools that are not hidden.
-
-    A canonical-codec value: build it once and store it; answers come from
-    it alone (decision 6)."""
-
-    tools: list[dict[str, Json]] = []
-    for tool in callable_tools:
-        entry: dict[str, Json] = {
-            "name": tool.name,
-            "jsName": to_codemode_identifier(tool.name),
-            "description": sample_of(tool),
-        }
-        if tool.definition.output_schema is not None:
-            entry["structured"] = True
-        if tool.name.startswith(CODEMODE_INTERNAL_PREFIX):
-            entry["hidden"] = True
-        tools.append(entry)
+) -> list[Json]:
+    """The namespaces of the tools that are not hidden, with their tools."""
     found: dict[str, dict[str, Json]] = {}
     for tool in callable_tools:
         if tool.name.startswith(CODEMODE_INTERNAL_PREFIX):
@@ -205,7 +185,44 @@ def discovery_record(
             group["tools"] = []
             found[namespace.name] = group
         group["tools"].append(tool.name)
-    return {"tools": tools, "namespaces": list(found.values())}
+    return list(found.values())
+
+
+def discovery_record(
+    callable_tools: Sequence[DurableTool],
+    namespaces: Sequence[CodemodeNamespace],
+    pending: Sequence[str] = (),
+) -> dict[str, Json]:
+    """The discovery part of a codemode call's start (Pi ``Start.tools`` and
+    ``Start.namespaces``), from ``agent.callable``: every callable tool,
+    deferred ones included, with its identifier and sample, ``structured``
+    when it declares an output schema and ``hidden`` for code mode's
+    internal tools; and the namespaces of the tools that are not hidden.
+    ``pending`` are the namespaces whose tools may still arrive
+    (``pendingNamespaces``, left out without any).
+
+    A canonical-codec value: build it once and store it; answers come from
+    it alone (decision 6)."""
+
+    tools: list[dict[str, Json]] = []
+    for tool in callable_tools:
+        entry: dict[str, Json] = {
+            "name": tool.name,
+            "jsName": to_codemode_identifier(tool.name),
+            "description": sample_of(tool),
+        }
+        if tool.definition.output_schema is not None:
+            entry["structured"] = True
+        if tool.name.startswith(CODEMODE_INTERNAL_PREFIX):
+            entry["hidden"] = True
+        tools.append(entry)
+    record: dict[str, Json] = {
+        "tools": tools,
+        "namespaces": _grouped(callable_tools, namespaces),
+    }
+    if pending:
+        record["pendingNamespaces"] = list(pending)
+    return record
 
 
 def script_tools(record: Mapping[str, Json]) -> list[Json]:

@@ -60,6 +60,13 @@ class Catalog:
 
     tools: Sequence[DurableTool]
     namespaces: Sequence[CodemodeNamespace]
+    # Prefixes without ``__`` whose tools may still arrive.
+    pending: frozenset[str] = frozenset()
+
+    def connecting(self, namespace: CodemodeNamespace) -> bool:
+        """Whether its tools may still arrive and none is there yet."""
+        prefix = namespace.prefix.removesuffix("__")
+        return prefix in self.pending and not self.of(namespace)
 
     def of(self, namespace: CodemodeNamespace) -> list[DurableTool]:
         return [tool for tool in self.tools if self.namespace(tool) is namespace]
@@ -69,10 +76,18 @@ class Catalog:
 
 
 def script_catalog(
-    callable_tools: Sequence[DurableTool], namespaces: Sequence[CodemodeNamespace]
+    callable_tools: Sequence[DurableTool],
+    namespaces: Sequence[CodemodeNamespace],
+    pending: Sequence[str] = (),
 ) -> Catalog:
-    """The catalog of an agent's callable tools, without the internal ones."""
+    """The catalog of an agent's callable tools, without the internal ones.
+    A ``pending`` namespace that ``namespaces`` does not describe is listed
+    under its own name."""
     unique = {namespace.name: namespace for namespace in reversed(namespaces)}
+    prefixes = {namespace.prefix for namespace in namespaces}
+    for name in pending:
+        if f"{name}__" not in prefixes:
+            unique.setdefault(name, CodemodeNamespace(name, f"{name}__"))
     return Catalog(
         tuple(
             tool
@@ -80,6 +95,7 @@ def script_catalog(
             if not tool.name.startswith(CODEMODE_INTERNAL_PREFIX)
         ),
         tuple(sorted(unique.values(), key=lambda each: _locale_key(each.name))),
+        frozenset(pending),
     )
 
 
@@ -210,16 +226,28 @@ def _shown(entries: Sequence[_Entry], shown: set[str]) -> list[str]:
     return [f"\n{entry.text}\n" for entry in entries if entry.name in shown]
 
 
-def _summaries(namespaces: Sequence[CodemodeNamespace]) -> list[str]:
+# How a namespace whose tools may still arrive is marked while none is there.
+PENDING_NOTE = (
+    "connecting: its tools are not listed yet; a call to one by name waits for it"
+)
+
+
+def _summaries(
+    namespaces: Sequence[CodemodeNamespace], connecting: Collection[str]
+) -> list[str]:
     """One line per namespace; the descriptions shrink evenly to the limit."""
-    names = sum(len(namespace.name) + 3 for namespace in namespaces)
+    heads = {
+        each.name: each.name + (f" ({PENDING_NOTE})" if each.name in connecting else "")
+        for each in namespaces
+    }
+    names = sum(len(head) + 3 for head in heads.values())
     room = (_NAMESPACE_LINES_CHARS - names) // max(len(namespaces), 1) - 2
     lines = []
     for namespace in namespaces:
         text = " ".join((namespace.description or "").split())
         if len(text) > room:
             text = f"{text[: room - 1].rstrip()}…" if room > 1 else ""
-        lines.append(f"- {namespace.name}" + (f": {text}" if text else ""))
+        lines.append(f"- {heads[namespace.name]}" + (f": {text}" if text else ""))
     return lines
 
 
@@ -229,13 +257,15 @@ def codemode_section(
     budget: float = DEFAULT_INLINE_BUDGET,
     offered: Sequence[DurableTool] = (),
     inline: Collection[str] = (),
+    connecting: Collection[str] = (),
 ) -> str | None:
     """The ``codemode`` prompt section (Pi ``codemodeSection``). ``offered``
     tools the model has already: only what they return to a script is said. Of
     the other ``tools`` those without a namespace are named, then every
     namespace is listed; declarations follow as far as ``budget`` (estimated
     tokens, none by default) allows, and always for the tools named in
-    ``inline``. ``None`` without any of them."""
+    ``inline``. ``connecting`` names the namespaces to mark as such. ``None``
+    without any of them."""
     catalog = script_catalog(tools, namespaces)
     plain = [_entry(t) for t in catalog.tools if catalog.namespace(t) is None]
     groups = [[_entry(t) for t in catalog.of(n)] for n in catalog.namespaces]
@@ -251,7 +281,7 @@ def codemode_section(
             "Namespaces of tools scripts can call; a namespace is not a tool, "
             'api("<namespace>") shows its tools:'
         )
-    summaries = _summaries(catalog.namespaces)
+    summaries = _summaries(catalog.namespaces, connecting)
     for summary, group in zip(summaries, groups, strict=True):
         parts += [summary, *_shown(group, shown)]
     return "\n".join(parts) if parts else None
@@ -650,6 +680,7 @@ class _Answer:
         found = _search(self.catalog, query, limit, within)
         if not found:
             self.blocks.append(f'# nothing matches "{query}"{where}')
+            self._unsearched(within)
             return
         lines = [f'# best matches for "{query}"{where}']
         lines += [self._under(tool, "hit", self.types) for tool in found[:_FULL_HITS]]
@@ -657,6 +688,20 @@ class _Answer:
         if len(found) > _FULL_HITS:
             lines.append('# full signatures: api("<name>")')
         self.blocks.append("\n".join(lines))
+        self._unsearched(within)
+
+    def _unsearched(self, within: Sequence[CodemodeNamespace] | None) -> None:
+        """The connecting namespaces a search could not search."""
+        names = [
+            each.name
+            for each in (self.catalog.namespaces if within is None else within)
+            if self.catalog.connecting(each)
+        ]
+        if names:
+            self.blocks.append(
+                f"# not searched, still connecting: {', '.join(names)}; look again "
+                "in a later script, or call a tool by name"
+            )
 
     def _under(self, tool: DurableTool, detail: str, types: _Types) -> str:
         """The tool's signature, under its namespace's header the first time."""
@@ -669,7 +714,7 @@ class _Answer:
         they are the first to name, fit the budget."""
         types, seen = self.types.fork(), namespace.name in self.headers
         tools = [_signature(t, detail, types) for t in self.catalog.of(namespace)]
-        if not tools:
+        if not tools and not self.catalog.connecting(namespace):
             tools = ["# scripts can call none of its tools"]
         text = "\n".join(filter(None, (self._header(namespace), *tools)))
         added = types.declarations()[len(self.types.named) :]
@@ -690,11 +735,13 @@ class _Answer:
             return ""
         self.headers.add(name)
         text = " ".join((namespace.instructions or "").split())
+        note = f" ({PENDING_NOTE})" if self.catalog.connecting(namespace) else ""
+        title = f"# {name}{note}"
         if not text:
-            return f"# {name}"
+            return title
         if len(text) > _INSTRUCTIONS_CHARS:
-            return f"# {name} (instructions: describe_namespace({json.dumps(name)}))"
-        return f"# {name}\n# {text}"
+            return f"{title} (instructions: describe_namespace({json.dumps(name)}))"
+        return f"{title}\n# {text}"
 
 
 def _limit(value: object) -> int:

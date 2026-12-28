@@ -104,6 +104,13 @@ what is ported and what is missing.
   first, or until one fails. Started calls and subagents go on while the tool
   sleeps, also across a restart. Before, a tool could not sleep while a call or
   a subagent of its own still worked.
+- A durable script sleeps too: while it waits only for calls that sleep, for
+  example for an approval, no worker runs for it, also across a restart. It
+  goes on with the first call that ends. `timeout_ms` still counts from the
+  script's start.
+- A durable script can call a tool that arrives later, for example of a server
+  that is still connecting. An extension names such a group with
+  `pending_namespaces`; the call waits for the tool, a minute at most.
 - An `onYield` hook can let tasks decide whether a durable run's answer stands,
   and an `afterTools` hook can start tasks after a round of tool calls that may
   end the run: both return `{"tasks": [hook_task(task, input), ...]}`.

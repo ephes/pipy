@@ -709,8 +709,10 @@ def check_rows(details: Any) -> None:
     assert calls[1]["error"] == "echo refused"
     assert calls[2]["error"]
     assert "error" not in calls[0] and "error" not in calls[3]
+    # A call without a result has no time (Pi 1.12).
+    assert "durationMs" not in calls[3]
     assert all(
-        type(row["durationMs"]) is int and row["durationMs"] >= 0 for row in calls
+        type(row["durationMs"]) is int and row["durationMs"] >= 0 for row in calls[:3]
     )
 
 
