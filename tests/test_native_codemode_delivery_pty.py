@@ -116,11 +116,15 @@ def close_capture(master, stop, reader):
         os.close(master)
 
 
+# How long a run that ends by itself may take to exit.
+EXIT_SECONDS = 60
+
+
 def finish(process, master, chunks, stop, reader, root):
     """Assert normal exit, or preserve the active failure while cleaning up."""
     try:
         if sys.exception() is None:
-            assert process.wait(timeout=15) == 0, b"".join(chunks).decode(
+            assert process.wait(timeout=EXIT_SECONDS) == 0, b"".join(chunks).decode(
                 errors="replace"
             )
     finally:
@@ -164,13 +168,13 @@ def test_full_tui_driver_and_replay(tmp_path, phase):
         if child_handoff is not None:
             child_handoff.close()
     try:
-        assert wait_for_output(chunks, b"\x1b[?2004h", timeout=15)
+        assert wait_for_output(chunks, b"\x1b[?2004h", timeout=60)
         os.write(fd, b"summarize fixtures\r")
         if phase == "success":
-            assert wait_for_output(chunks, "… bash", timeout=15)
-            assert wait_for_output(chunks, "✓ read", timeout=15)
+            assert wait_for_output(chunks, "… bash", timeout=60)
+            assert wait_for_output(chunks, "✓ read", timeout=60)
         else:
-            deadline = monotonic() + 15
+            deadline = monotonic() + 60
             marker = "… bash" if phase == "bash" else "✓ read"
             assert wait_for_output(
                 chunks, marker, timeout=max(0, deadline - monotonic())
@@ -180,17 +184,17 @@ def test_full_tui_driver_and_replay(tmp_path, phase):
 
                 wait_until(lambda: (root / "bash-active").exists())
             send_first_escape(fd, handoff, deadline)
-            assert wait_for_input_ready_after(chunks, "Script aborted", timeout=15)
+            assert wait_for_input_ready_after(chunks, "Script aborted", timeout=60)
             if phase == "bash":
                 assert wait_for_output(chunks, "⊘ bash")
             os.write(fd, b"fresh summary\r")
-        summary_end = wait_for_output(chunks, '"count": 3', timeout=15)
+        summary_end = wait_for_output(chunks, '"count": 3', timeout=60)
         assert summary_end is not None
         # The parent result paints before the final provider continuation.
         # Wait for its *later* answer and editor readiness, not a raw-mode
         # transition owned by an active-turn watcher between loop steps.
         assert wait_for_input_ready_after(
-            chunks, "T9_DONE", after=summary_end, timeout=15
+            chunks, "T9_DONE", after=summary_end, timeout=60
         )
         os.write(fd, b"/exit\r")
     finally:
@@ -214,7 +218,7 @@ def test_full_tui_driver_and_replay(tmp_path, phase):
     replay = launch(tmp_path / "replay", "success", tree)
     process, fd, chunks, stop, reader = replay
     try:
-        assert wait_for_input_ready_after(chunks, "✓ read", timeout=15)
+        assert wait_for_input_ready_after(chunks, "✓ read", timeout=60)
         assert wait_for_output(chunks, "gamma.txt")
         if phase == "bash":
             assert wait_for_output(chunks, "⊘ bash")
@@ -223,7 +227,7 @@ def test_full_tui_driver_and_replay(tmp_path, phase):
         after = len(output_bytes(chunks))
         os.write(fd, f"/tree select {result_entry['id']}\r".encode())
         assert wait_for_input_ready_after(
-            chunks, "continuing from entry", after=after, timeout=15
+            chunks, "continuing from entry", after=after, timeout=60
         )
         assert wait_for_output(chunks, "✓ read", after=after)
         os.write(fd, b"/exit\r")
@@ -272,7 +276,7 @@ def test_failed_assertion_reaps_child_without_success_wait(tmp_path, monkeypatch
     assert worker.wait(timeout=5) == -signal.SIGKILL
     assert caught.value is failure
     assert process.poll() is not None and not reader.is_alive()
-    assert 15 not in waits
+    assert EXIT_SECONDS not in waits
     with pytest.raises(OSError) as closed:
         os.fstat(master)
     assert closed.value.errno == errno.EBADF

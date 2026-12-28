@@ -14,8 +14,10 @@ import stat
 import subprocess
 import sys
 import textwrap
+import time
 import zipfile
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -344,18 +346,32 @@ def test_hung_worker_times_out_and_its_group_is_killed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     paths, pin, _ = _installed(tmp_path)
-    pid_file = tmp_path / "pid"
+    running = tmp_path / "running"
     _with_fake_worker(
         monkeypatch,
         tmp_path,
-        f"import os, time\nopen({str(pid_file)!r}, 'w').write(str(os.getpid()))\ntime.sleep(60)\n",
+        f"import time\nopen({str(running)!r}, 'w').close()\ntime.sleep(120)\n",
     )
+    workers: list[int] = []
 
+    class Worker(subprocess.Popen[bytes]):
+        """The time limit starts once the worker's own code runs, however
+        long its interpreter took to start."""
+
+        def communicate(self, *args: Any, **kwargs: Any) -> tuple[bytes, bytes]:
+            workers.append(self.pid)
+            deadline = time.monotonic() + 60
+            while not running.exists():
+                assert time.monotonic() < deadline, "the worker did not start"
+                time.sleep(0.01)
+            return super().communicate(*args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", Worker)
     result = availability(paths, pin=pin, timeout=1.0, find_spec=lambda name: object())
 
     assert result.available is False
     assert "timed out" in (result.reason or "")
-    pid = int(pid_file.read_text())
+    (pid,) = workers
     with pytest.raises(ProcessLookupError):
         os.kill(pid, 0)
 

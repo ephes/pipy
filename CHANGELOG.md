@@ -120,6 +120,11 @@ what is ported and what is missing.
 - Three codemode tests and one overflow-pattern test no longer fail on a busy
   machine: a script's deadline passes once its call has arrived, and the
   pattern is checked by how its CPU time grows.
+- The other codemode tests with a time limit (`tests/test_native_codemode_*.py`)
+  no longer fail on a busy machine either. A script's deadline covers the start
+  of its worker, which can take seconds there. Limits that only end a hang are
+  60 s now, and a test of a deadline or an abort lets it pass once the script
+  has got that far.
 - The stopped-command shell test without `os.waitid` no longer fails on a busy
   machine. Its writing process can wait more than 100 ms for the CPU, which the
   shell rightly takes for silence, so the test uses a longer grace period.

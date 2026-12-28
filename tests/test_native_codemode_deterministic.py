@@ -213,10 +213,11 @@ def test_random_stream_is_sha256_blocks_over_the_seed() -> None:
 
 def test_random_stream_takes_time_linear_in_the_length() -> None:
     stream = worker.RandomStream(3)
-    started = time.monotonic()
+    started = time.process_time()
     data = stream.take(16 * 1024 * 1024)
-    # Quadratic buffering took about a minute for 16 MiB.
-    assert time.monotonic() - started < 15
+    # Quadratic buffering took about a minute for 16 MiB. Processor time: what
+    # else the machine does counts little.
+    assert time.process_time() - started < 15
     assert len(data) == 16 * 1024 * 1024
     assert data[:32] == worker.RandomStream(3).take(32)
     # Generated in bounded pieces that join to the same stream.

@@ -158,7 +158,7 @@ def test_store_writes_of_a_snapshot_over_the_limit_may_only_shrink() -> None:
 
 FAKE_WORKER = Path(__file__).with_name("codemode_fake_worker.py")
 PIN = RuntimePin(version="0", url="file:///fake", sha256="ab" * 32, size=1)
-LIMITS = ScriptLimits(wall_seconds=5.0)
+LIMITS = ScriptLimits(wall_seconds=60.0)
 
 
 @pytest.fixture
@@ -308,7 +308,7 @@ def test_deletions_of_keys_the_snapshot_lacks_are_dropped(
 def test_only_a_done_line_with_writes_may_pass_the_line_limit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    limits = ScriptLimits(wall_seconds=5.0, line_bytes=4096)
+    limits = ScriptLimits(wall_seconds=60.0, line_bytes=4096)
     value = json.dumps("\U0001f600" * 5000, ensure_ascii=False)
     done = (
         json.dumps(

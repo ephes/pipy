@@ -334,8 +334,8 @@ def test_a_blocked_guest_is_killed_with_its_whole_group(
     run = _run(
         sandbox,
         "import os\ntext('blocking')\nos.read(0, 1)\n",
-        wall_seconds=1.0,
-        cpu_seconds=30.0,
+        text_seconds=1.0,
+        cpu_seconds=60.0,
     )
 
     assert run.timed_out and run.texts == ["blocking"]

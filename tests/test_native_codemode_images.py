@@ -228,14 +228,14 @@ def test_images_and_text_share_the_output_cap_and_the_message_cap(
     by_bytes = run_fake(
         monkeypatch,
         flood,
-        limits=ScriptLimits(wall_seconds=5.0, output_chars=3 * len(PNG)),
+        limits=ScriptLimits(wall_seconds=60.0, output_chars=3 * len(PNG)),
     )
     assert by_bytes.error is not None and by_bytes.error.kind is ErrorKind.SCRIPT
     assert f"the limit of {3 * len(PNG)} characters" in by_bytes.error.message
     assert by_bytes.output == (ScriptImage(PNG, "image/png"),) * 3
 
     by_count = run_fake(
-        monkeypatch, flood, limits=ScriptLimits(wall_seconds=5.0, output_messages=5)
+        monkeypatch, flood, limits=ScriptLimits(wall_seconds=60.0, output_messages=5)
     )
     assert by_count.error is not None
     assert "or 5 text(), image() and print calls" in by_count.error.message
@@ -248,12 +248,12 @@ def test_images_and_text_share_the_output_cap_and_the_message_cap(
         f"raw({_image_line()!r})\n"
         "done()\nexit_status()\n"
     )
-    fits = ScriptLimits(wall_seconds=5.0, output_chars=900 + len(PNG))
+    fits = ScriptLimits(wall_seconds=60.0, output_chars=900 + len(PNG))
     assert run_fake(monkeypatch, mixed, limits=fits).ok
     over = run_fake(
         monkeypatch,
         mixed,
-        limits=ScriptLimits(wall_seconds=5.0, output_chars=900 + len(PNG) - 1),
+        limits=ScriptLimits(wall_seconds=60.0, output_chars=900 + len(PNG) - 1),
     )
     assert over.error is not None and over.error.kind is ErrorKind.SCRIPT
     assert over.output == ("x" * 900,)
@@ -265,7 +265,7 @@ def test_only_an_image_line_may_be_longer_than_the_line_limit(
 ) -> None:
     big = PNG[:-4] + "A" * 100_000 + PNG[-4:]
     assert prelude.is_base64(big) and prelude.image_type(big) == "image/png"
-    limits = ScriptLimits(wall_seconds=5.0, line_bytes=64 * 1024)
+    limits = ScriptLimits(wall_seconds=60.0, line_bytes=64 * 1024)
     scenario = f"start()\nraw({_image_line(big)!r})\ndone()\nexit_status()\n"
     outcome = run_fake(monkeypatch, scenario, limits=limits)
     assert outcome.ok, outcome
@@ -273,13 +273,13 @@ def test_only_an_image_line_may_be_longer_than_the_line_limit(
 
     # A long line that only starts like an image is still measured, by the
     # image cap, and is refused when it turns out not to be one.
-    tight = ScriptLimits(wall_seconds=5.0, line_bytes=64 * 1024, output_chars=80_000)
+    tight = ScriptLimits(wall_seconds=60.0, line_bytes=64 * 1024, output_chars=80_000)
     too_long = run_fake(monkeypatch, scenario, limits=tight)
     _sandbox_error(too_long, "a guest line exceeded 65536 bytes")
     # A second ``type`` key wins in JSON: such a line is another message and
     # has the limit of its own type, before anything acts on it. A call's
     # is the reply limit.
-    calls = ScriptLimits(wall_seconds=5.0, line_bytes=64 * 1024, reply_bytes=64 * 1024)
+    calls = ScriptLimits(wall_seconds=60.0, line_bytes=64 * 1024, reply_bytes=64 * 1024)
     called: list[str] = []
 
     def call_tool(name: str, arguments_json: str) -> Any:

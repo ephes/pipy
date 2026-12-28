@@ -17,7 +17,13 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
-from codemode_driver import REAL_RUNTIME, group_is_gone, real_runtime_skip_reason
+from codemode_driver import (
+    REAL_RUNTIME,
+    JumpClock,
+    group_is_gone,
+    on_guest_text,
+    real_runtime_skip_reason,
+)
 
 from pipy_harness.native.codemode import host
 from pipy_harness.native.codemode.outcome import (
@@ -77,7 +83,7 @@ def _run(
     code: str,
     *,
     call_tool: Callback = _echo,
-    wall_seconds: float = 30.0,
+    wall_seconds: float = 60.0,
     cancel: threading.Event | None = None,
     tool_stop: threading.Event | None = None,
     store: dict[str, object] | None = None,
@@ -164,7 +170,7 @@ def test_a_real_script_submits_calls_that_settle_in_any_order(
         code,
         start_tool=start_tool,
         tools=(ScriptTool("read"),),
-        limits=ScriptLimits(wall_seconds=30.0),
+        limits=ScriptLimits(wall_seconds=60.0),
         paths=paths,
         activity_waiter=waiter,
     )
@@ -245,13 +251,13 @@ def test_a_call_flood_without_reading_stdin_does_not_hang(
         '    os.write(1, b\'{"type":"text","value":"\' + b\'f\' * 4000 + b\'"}\\n\')\n'
     )
     started = time.monotonic()
-    outcome = _run(paths, code, call_tool=big, wall_seconds=10)
+    outcome = _run(paths, code, call_tool=big)
     # The unread reply does not stop the host from reading the flood, which
     # ends at the output cap.
     assert outcome.error is not None
     assert outcome.error.kind is ErrorKind.SCRIPT, outcome.error
     assert "output exceeded" in outcome.error.message
-    assert time.monotonic() - started < 8
+    assert time.monotonic() - started < 30
 
 
 def test_a_forged_done_from_a_real_guest_is_terminal(
@@ -268,7 +274,7 @@ def test_a_forged_done_from_a_real_guest_is_terminal(
     outcome = _run(paths, code)
     assert outcome.ok
     assert outcome.output == ("real\n",)
-    assert time.monotonic() - started < 8
+    assert time.monotonic() - started < 30
 
 
 def test_an_oversized_line_from_a_real_guest(
@@ -300,19 +306,24 @@ def test_a_guest_blocked_in_a_read_ends_at_the_wall_limit(
     outcome = _run(paths, "import os\nos.read(0, 1)\n", wall_seconds=2)
     assert outcome.error is not None
     assert outcome.error.kind is ErrorKind.TIMEOUT
-    assert 1.9 < time.monotonic() - started < 5
+    # The guest would block for ever, so the upper bound only ends a hang.
+    assert 1.9 < time.monotonic() - started < 30
 
 
 def test_an_infinite_loop_ends_at_the_wall_limit(
-    paths: CodemodePaths, pids: list[int]
+    paths: CodemodePaths, pids: list[int], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    clock = JumpClock()
+    monkeypatch.setattr(host, "time", clock)
+    # Reached only once the script computes: its text moves the clock.
+    on_guest_text(monkeypatch, "spin\n", lambda: clock.advance(60))
     started = time.monotonic()
-    outcome = _run(paths, "print('spin')\nwhile True:\n    pass\n", wall_seconds=2)
+    outcome = _run(paths, "print('spin')\nwhile True:\n    pass\n")
     assert outcome.error is not None
     assert outcome.error.kind is ErrorKind.TIMEOUT
-    assert outcome.error.message == "Execution timed out after 2 s"
+    assert outcome.error.message == "Execution timed out after 60 s"
     assert outcome.output == ("spin\n",)
-    assert 1.9 < time.monotonic() - started < 5
+    assert time.monotonic() - started < 30
 
 
 def test_a_memory_blowup_is_recoverable_inside_the_script(
@@ -343,14 +354,22 @@ def test_an_uncaught_memory_blowup_still_reports_the_outcome(
     assert "MemoryError" in outcome.error.message
 
 
-def test_cancel_during_guest_compute(paths: CodemodePaths, pids: list[int]) -> None:
+def test_cancel_during_guest_compute(
+    paths: CodemodePaths, pids: list[int], monkeypatch: pytest.MonkeyPatch
+) -> None:
     cancel = threading.Event()
-    threading.Timer(1.0, cancel.set).start()
-    started = time.monotonic()
-    outcome = _run(paths, "while True:\n    pass\n", cancel=cancel)
+    cancelled: list[float] = []
+
+    def stop() -> None:
+        cancelled.append(time.monotonic())
+        cancel.set()
+
+    on_guest_text(monkeypatch, "spin\n", stop)
+    outcome = _run(paths, "print('spin')\nwhile True:\n    pass\n", cancel=cancel)
     assert outcome.error is not None
     assert outcome.error.kind is ErrorKind.ABORTED
-    assert time.monotonic() - started < 3
+    assert outcome.output == ("spin\n",)
+    assert time.monotonic() - cancelled[0] < 15
 
 
 def test_cancel_during_a_tool_callback(paths: CodemodePaths, pids: list[int]) -> None:

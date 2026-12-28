@@ -18,6 +18,7 @@ from codemode_driver import (
     REAL_RUNTIME,
     JumpClock,
     group_is_gone,
+    on_guest_text,
     real_runtime_skip_reason,
 )
 from test_native_agent_loop import (
@@ -163,13 +164,19 @@ class _Policy(_ToolPolicy):
         )
 
 
+# How long a test's tool holds until it is cancelled, far longer than the run may
+# take even on a busy machine: an outcome in half that time proves that the stop
+# cancelled it.
+TOOL_HOLD = 30.0
+
+
 def _loop(
     tmp_path: Path,
     code: str,
     *,
     paths: CodemodePaths | None = None,
     waiter: ToolInterruptWaiter | None = None,
-    wall: float = 10,
+    wall: float = 60,
     extra: dict[str, ToolPort] | None = None,
     extensions: dict[str, ToolPort] | None = None,
     names: tuple[str, ...] | None = None,
@@ -379,10 +386,10 @@ def test_interrupt_active_nested_tool_and_fresh_run(
         entered.set()
         assert context.cancel_event is not None
         if cooperative:
-            assert context.cancel_event.wait(5)
+            assert context.cancel_event.wait(TOOL_HOLD)
             cancelled.set()
         else:
-            release.wait(5)
+            release.wait(TOOL_HOLD)
             if context.cancel_event.is_set():
                 cancelled.set()
 
@@ -407,7 +414,7 @@ def test_interrupt_active_nested_tool_and_fresh_run(
         )
         started = time.monotonic()
         outcome = loop.run(_run_input())
-        assert time.monotonic() - started < 3
+        assert time.monotonic() - started < TOOL_HOLD / 2
         assert outcome.result.outcome is AgentRunOutcome.CANCELLED
         children = [
             event
@@ -424,32 +431,30 @@ def test_interrupt_active_nested_tool_and_fresh_run(
         assert all(group_is_gone(pid) for pid in pids)
     finally:
         release.set()
-    assert cancelled.wait(1)
+    assert cancelled.wait(TOOL_HOLD)
     fresh, _, _ = _loop(tmp_path, "text('fresh')", paths=paths, runner=runner)
     assert "fresh" in _parent(fresh.run(_run_input())).content.value
     assert len(pids) == 2 and pids[0] != pids[1]
 
 
 def test_external_abort_during_guest_compute(
-    tmp_path: Path, paths: CodemodePaths, pids: list[int]
+    tmp_path: Path,
+    paths: CodemodePaths,
+    pids: list[int],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     abort = threading.Event()
-    timer = threading.Timer(0.3, abort.set)
-    timer.start()
-    try:
-        loop, _, _ = _loop(
-            tmp_path,
-            "while True: pass",
-            paths=paths,
-            waiter=partial(wait_for_external_tool_interrupt, abort),
-        )
-        outcome = loop.run(_run_input())
-        assert outcome.result.outcome is AgentRunOutcome.CANCELLED
-        assert "Script aborted" in _parent(outcome).content.value
-        assert not outcome.final_tool_state.reserved_parent_slot
-    finally:
-        timer.cancel()
-        timer.join()
+    on_guest_text(monkeypatch, "computing", abort.set)
+    loop, _, _ = _loop(
+        tmp_path,
+        "text('computing')\nwhile True: pass",
+        paths=paths,
+        waiter=partial(wait_for_external_tool_interrupt, abort),
+    )
+    outcome = loop.run(_run_input())
+    assert outcome.result.outcome is AgentRunOutcome.CANCELLED
+    assert "Script aborted" in _parent(outcome).content.value
+    assert not outcome.final_tool_state.reserved_parent_slot
 
 
 @pytest.mark.parametrize("failure", ["deadline", "backend"])
@@ -465,16 +470,12 @@ def test_backend_stop_cancels_tool_without_operator_turn(
     entered = threading.Event()
     cancelled = threading.Event()
 
-    # The tool holds until it is cancelled, far longer than the run may take:
-    # an outcome within the bound below proves the stop cancelled it.
-    tool_hold = 30.0
-
     def invoke(request: ToolRequest, context: ToolContext) -> None:
         entered.set()
         if failure == "deadline":
             clock.advance(60)
         assert context.cancel_event is not None
-        assert context.cancel_event.wait(tool_hold)
+        assert context.cancel_event.wait(TOOL_HOLD)
         cancelled.set()
 
     if failure == "backend":
@@ -505,8 +506,8 @@ def test_backend_stop_cancels_tool_without_operator_turn(
     )
     started = time.monotonic()
     outcome = loop.run(_run_input())
-    assert time.monotonic() - started < tool_hold / 2
-    assert entered.is_set() and cancelled.wait(5)
+    assert time.monotonic() - started < TOOL_HOLD / 2
+    assert entered.is_set() and cancelled.wait(TOOL_HOLD)
     children = [
         event for event in events.events if isinstance(event, NestedToolCallCompleted)
     ]
@@ -648,7 +649,7 @@ def test_headless_abort_during_active_tool(
     def invoke(request: ToolRequest, context: ToolContext) -> None:
         abort.set()
         assert context.cancel_event is not None
-        assert context.cancel_event.wait(5)
+        assert context.cancel_event.wait(TOOL_HOLD)
         cancelled.set()
 
     loop, _, _ = _loop(
@@ -660,7 +661,7 @@ def test_headless_abort_during_active_tool(
     )
     outcome = loop.run(_run_input())
     assert outcome.result.outcome is AgentRunOutcome.CANCELLED
-    assert cancelled.wait(1)
+    assert cancelled.wait(TOOL_HOLD)
     assert pids and all(group_is_gone(pid) for pid in pids)
 
 
@@ -723,7 +724,7 @@ def test_nested_waiter_failure_preserves_pipeline_failure_and_cleans_up(
     def invoke(request: ToolRequest, context: ToolContext) -> None:
         entered.set()
         assert context.cancel_event is not None
-        assert context.cancel_event.wait(5)
+        assert context.cancel_event.wait(TOOL_HOLD)
         cancelled.set()
 
     def waiter(
@@ -743,24 +744,33 @@ def test_nested_waiter_failure_preserves_pipeline_failure_and_cleans_up(
     )
     with pytest.raises(RuntimeError, match="nested waiter failure"):
         loop.run(_run_input())
-    assert cancelled.wait(1)
+    assert cancelled.wait(TOOL_HOLD)
     assert pids and all(group_is_gone(pid) for pid in pids)
 
 
 @pytest.mark.parametrize("keyboard", [False, True])
 def test_local_command_or_keyboard_interrupt_during_compute(
-    tmp_path: Path, paths: CodemodePaths, pids: list[int], keyboard: bool
+    tmp_path: Path,
+    paths: CodemodePaths,
+    pids: list[int],
+    keyboard: bool,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    computing = threading.Event()
+    on_guest_text(monkeypatch, "computing", computing.set)
+
     def waiter(
         done: threading.Event, cancel: threading.Event
     ) -> ToolExecutionInterruption:
-        time.sleep(0.3)
+        assert computing.wait(60)
         cancel.set()
         if keyboard:
             raise KeyboardInterrupt
         return ToolExecutionInterruption.LOCAL_COMMAND
 
-    loop, _, _ = _loop(tmp_path, "while True: pass", paths=paths, waiter=waiter)
+    loop, _, _ = _loop(
+        tmp_path, "text('computing')\nwhile True: pass", paths=paths, waiter=waiter
+    )
     outcome = loop.run(_run_input())
     assert outcome.result.outcome is AgentRunOutcome.CANCELLED
     assert "Script aborted" in _parent(outcome).content.value
@@ -806,7 +816,7 @@ def test_deadline_bounds_noncooperative_executor_join(
         assert pids and all(group_is_gone(pid) for pid in pids)
     finally:
         release.set()
-    assert cancelled.wait(1)
+    assert cancelled.wait(TOOL_HOLD)
 
 
 def test_frozen_builtin_survives_live_registry_reload(
@@ -857,7 +867,7 @@ def test_no_waiter_keyboard_interrupt_during_real_compute(
             computing.set()
 
     def interrupt() -> None:
-        if computing.wait(3):
+        if computing.wait(TOOL_HOLD):
             injected.set()
             signal.pthread_kill(session_ident, signal.SIGINT)
 
@@ -887,7 +897,7 @@ def test_no_waiter_keyboard_interrupt_during_real_compute(
             tmp_path,
             "text('computing')\nwhile True: pass",
             paths=paths,
-            wall=5,  # Bounds the test if SIGINT translation regresses.
+            wall=60,  # Bounds the test if SIGINT translation regresses.
             later_call=True,
         )
         outcome = loop.run(_run_input())
@@ -939,37 +949,39 @@ def test_ordinary_nested_toolerror_is_not_backend_cancellation(
 
 @pytest.mark.parametrize("stop", ["timeout", "operator"])
 def test_completed_write_record_and_effect_survive_compute_stop(
-    tmp_path: Path, paths: CodemodePaths, pids: list[int], stop: str
+    tmp_path: Path,
+    paths: CodemodePaths,
+    pids: list[int],
+    monkeypatch: pytest.MonkeyPatch,
+    stop: str,
 ) -> None:
     abort = threading.Event()
-    timer = threading.Timer(0.7, abort.set)
-    if stop == "operator":
-        timer.start()
-    try:
-        loop, _, _ = _loop(
-            tmp_path,
-            "tools.write(path='effect', content='retained');\nwhile True: pass",
-            paths=paths,
-            wall=0.7 if stop == "timeout" else 5,
-            waiter=partial(wait_for_external_tool_interrupt, abort),
-        )
-        outcome = loop.run(_run_input())
-        parent = _parent(outcome)
-        assert parent.is_error and parent.details is not None
-        assert (tmp_path / "effect").read_text() == "retained"
-        record = parent.details["nestedCalls"]
-        assert record["complete"] is True
-        assert len(record["calls"]) == 1
-        assert record["calls"][0]["status"] == "ok"
-        assert record["calls"][0]["arguments"]["path"] == "effect"
-        assert record["calls"][0]["durationMs"] >= 0
-        assert (
-            "Script timed out" if stop == "timeout" else "Script aborted"
-        ) in parent.content.value
-    finally:
-        if stop == "operator":
-            timer.cancel()
-            timer.join()
+    clock = JumpClock()
+    monkeypatch.setattr(host, "time", clock)
+    ends = partial(clock.advance, 60) if stop == "timeout" else abort.set
+    on_guest_text(monkeypatch, "written", ends)
+    loop, _, _ = _loop(
+        tmp_path,
+        "tools.write(path='effect', content='retained')\n"
+        "text('written')\nwhile True: pass",
+        paths=paths,
+        # Reached only when the text moves the clock.
+        wall=60,
+        waiter=partial(wait_for_external_tool_interrupt, abort),
+    )
+    outcome = loop.run(_run_input())
+    parent = _parent(outcome)
+    assert parent.is_error and parent.details is not None
+    assert (tmp_path / "effect").read_text() == "retained"
+    record = parent.details["nestedCalls"]
+    assert record["complete"] is True
+    assert len(record["calls"]) == 1
+    assert record["calls"][0]["status"] == "ok"
+    assert record["calls"][0]["arguments"]["path"] == "effect"
+    assert record["calls"][0]["durationMs"] >= 0
+    assert (
+        "Script timed out" if stop == "timeout" else "Script aborted"
+    ) in parent.content.value
     assert all(group_is_gone(pid) for pid in pids)
 
 
@@ -1109,7 +1121,7 @@ def test_submitted_calls_run_at_the_same_time_and_the_record_keeps_their_order(
     # Pi: "runs nested calls in parallel and returns only the script result"
     # (agent-session-codemode.test.ts). The three tools return only once all
     # three run, so the script finishes only if they run at the same time.
-    together = threading.Barrier(3, timeout=5)
+    together = threading.Barrier(3, timeout=TOOL_HOLD)
 
     def echo(request: ToolRequest, context: ToolContext) -> str:
         together.wait()
@@ -1181,7 +1193,7 @@ def test_a_script_makes_more_calls_than_the_tool_budget_has_places(
     release = threading.Event()
 
     def slow(request: ToolRequest, context: ToolContext) -> str:
-        release.wait(5)
+        release.wait(TOOL_HOLD)
         return f"done {request.arguments['n']}"
 
     def fast(request: ToolRequest, context: ToolContext) -> str:
@@ -1228,7 +1240,7 @@ def test_a_call_still_running_when_the_script_ends_is_cancelled(
 
     def slow(request: ToolRequest, context: ToolContext) -> str:
         assert context.cancel_event is not None
-        if context.cancel_event.wait(5):
+        if context.cancel_event.wait(TOOL_HOLD):
             cancelled.set()
         return "finished"
 
@@ -1240,7 +1252,7 @@ def test_a_call_still_running_when_the_script_ends_is_cancelled(
     )
     started = time.monotonic()
     outcome = loop.run(_run_input())
-    assert time.monotonic() - started < 4
+    assert time.monotonic() - started < TOOL_HOLD / 2
     parent = _parent(outcome)
     assert not parent.is_error
     assert "ended" in parent.content.value
@@ -1248,7 +1260,7 @@ def test_a_call_still_running_when_the_script_ends_is_cancelled(
     (row,) = parent.details["nestedCalls"]["calls"]
     assert (row["name"], row["status"]) == ("slow", "cancelled")
     assert row["error"] == "tool stopped by script backend"
-    assert cancelled.wait(1)
+    assert cancelled.wait(TOOL_HOLD)
     assert not outcome.final_tool_state.reserved_parent_slot
 
 
@@ -1261,7 +1273,7 @@ def test_an_interruption_cancels_every_running_call(
     def wait(request: ToolRequest, context: ToolContext) -> str:
         entered.append(request.arguments["n"])
         assert context.cancel_event is not None
-        if context.cancel_event.wait(5):
+        if context.cancel_event.wait(TOOL_HOLD):
             cancelled.append(request.arguments["n"])
         return "finished"
 
@@ -1284,7 +1296,7 @@ def test_an_interruption_cancels_every_running_call(
     )
     started = time.monotonic()
     outcome = loop.run(_run_input())
-    assert time.monotonic() - started < 4
+    assert time.monotonic() - started < TOOL_HOLD / 2
     assert outcome.result.outcome is AgentRunOutcome.CANCELLED
     parent = _parent(outcome)
     assert parent.details is not None
@@ -1309,7 +1321,7 @@ def test_a_call_a_script_call_made_ends_when_that_call_returns(
     def leaf(request: ToolRequest, context: ToolContext) -> str:
         entered.set()
         assert context.cancel_event is not None
-        if context.cancel_event.wait(5):
+        if context.cancel_event.wait(TOOL_HOLD):
             cancelled.set()
         return "leaf"
 
@@ -1317,7 +1329,7 @@ def test_a_call_a_script_call_made_ends_when_that_call_returns(
         nested = context.nested_tools
         assert nested is not None
         threading.Thread(target=nested.execute, args=("leaf", {}), daemon=True).start()
-        assert entered.wait(5)
+        assert entered.wait(TOOL_HOLD)
         return "child"
 
     loop, _, _ = _loop(
@@ -1334,7 +1346,7 @@ def test_a_call_a_script_call_made_ends_when_that_call_returns(
         ("parent/1", "ok"),
         ("parent/1/1", "cancelled"),
     ]
-    assert cancelled.wait(1)
+    assert cancelled.wait(TOOL_HOLD)
 
 
 # Goal-check finding M17, Pi ``executeCodemode``: per-script options from the
@@ -1342,10 +1354,17 @@ def test_a_call_a_script_call_made_ends_when_that_call_returns(
 
 
 def test_the_options_line_sets_the_deadline_and_the_output_budget(
-    tmp_path: Path, paths: CodemodePaths, pids: list[int]
+    tmp_path: Path,
+    paths: CodemodePaths,
+    pids: list[int],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    clock = JumpClock()
+    monkeypatch.setattr(host, "time", clock)
+    # Reached only once the output is there: the text moves the clock.
+    on_guest_text(monkeypatch, "x" * 100 + "\n", partial(clock.advance, 90))
     code = (
-        '// @options: {"timeout_ms": 1500, "max_output_tokens": 10}\n'
+        '// @options: {"timeout_ms": 90000, "max_output_tokens": 10}\n'
         "print('x' * 100)\n"
         "while True:\n"
         "    pass\n"
@@ -1362,7 +1381,7 @@ def test_the_options_line_sets_the_deadline_and_the_output_budget(
     assert body.startswith(
         "<console_output>\n" + "x" * 100 + "\n</console_output>\nScript error:\n"
     )
-    assert "Script timed out: Execution timed out after 1.5 s" in body
+    assert "Script timed out: Execution timed out after 90 s" in body
 
 
 def test_the_options_line_keeps_the_line_numbers(

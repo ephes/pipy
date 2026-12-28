@@ -213,7 +213,7 @@ def main() -> int:
         tree = NativeSessionTree.create(root, session_dir=root / "sessions")
         first = "tools.bash(command='touch bash-active; sleep 3')\n" + SUMMARY
         if args.phase == "bash":
-            first = "tools.bash(command='touch bash-active; sleep 30')\n" + SUMMARY
+            first = "tools.bash(command='touch bash-active; sleep 180')\n" + SUMMARY
         elif args.phase == "compute":
             first = (
                 "store('aborted', 42)\ntools.read(path='alpha.txt')\nwhile True: pass"

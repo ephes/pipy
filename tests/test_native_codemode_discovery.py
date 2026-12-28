@@ -458,7 +458,7 @@ def test_discovery_failures_become_errors_in_the_script_or_the_sandbox(
             monkeypatch,
             scenario,
             discover=answer,
-            limits=ScriptLimits(wall_seconds=5.0, reply_bytes=65536),
+            limits=ScriptLimits(wall_seconds=60.0, reply_bytes=65536),
         )
         assert outcome.ok, outcome
         reply = json.loads(outcome.texts[0])

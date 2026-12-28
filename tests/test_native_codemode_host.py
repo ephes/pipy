@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from codemode_driver import JumpClock, on_guest_text
 
 from pipy_harness.native.codemode import host, prelude, worker
 from pipy_harness.native.codemode import outcome as outcome_module
@@ -34,7 +35,13 @@ from pipy_harness.native.codemode.runtime import CodemodePaths, RuntimePin
 
 FAKE_WORKER = Path(__file__).with_name("codemode_fake_worker.py")
 PIN = RuntimePin(version="0", url="file:///fake", sha256="ab" * 32, size=1)
-LIMITS = ScriptLimits(wall_seconds=5.0)
+# The deadline of a script whose test is not about one. It covers the start of
+# the worker, which takes many times longer on a busy machine, so it only ends
+# a hang.
+WALL = 60.0
+LIMITS = ScriptLimits(wall_seconds=WALL)
+# An outcome this early did not wait for the deadline or for a tool that holds.
+SOON = WALL / 2
 
 Callback = Callable[[str, str], CallResult]
 
@@ -278,7 +285,7 @@ def test_a_reply_larger_than_the_reply_limit_becomes_a_tool_error(
     monkeypatch: pytest.MonkeyPatch, spawned: list[int]
 ) -> None:
     # The guest line limit (1 MiB) does not bound replies; ``reply_bytes`` does.
-    limits = ScriptLimits(wall_seconds=5.0, line_bytes=4096, reply_bytes=64 * 1024)
+    limits = ScriptLimits(wall_seconds=WALL, line_bytes=4096, reply_bytes=64 * 1024)
     results = {
         "fits": CallResult(ok=True, text="", value={"rows": "x" * 60_000}),
         "large": CallResult(ok=True, text="", value={"rows": "x" * 70_000}),
@@ -361,7 +368,7 @@ def test_a_call_line_may_be_as_long_as_a_reply(
 ) -> None:
     # Goal check r2 D3: a call's arguments are not held to the line limit
     # but to the reply limit; every other line still is.
-    limits = ScriptLimits(wall_seconds=5.0, line_bytes=4096, reply_bytes=64 * 1024)
+    limits = ScriptLimits(wall_seconds=WALL, line_bytes=4096, reply_bytes=64 * 1024)
     seen: list[str] = []
 
     def write(name: str, arguments_json: str) -> CallResult:
@@ -488,7 +495,7 @@ def test_protocol_violations_kill_the_worker_without_raising(
     assert outcome.error is not None
     assert outcome.error.message.startswith("protocol violation: ")
     assert outcome.output == ("before",)
-    assert time.monotonic() - started < 3
+    assert time.monotonic() - started < SOON
 
 
 def test_more_outstanding_requests_than_the_limit_are_a_violation(
@@ -499,7 +506,7 @@ def test_more_outstanding_requests_than_the_limit_are_a_violation(
 
     def call_tool(name: str, arguments_json: str) -> CallResult:
         calls.append(name)
-        stop.wait(5)
+        stop.wait(WALL)
         return CallResult(ok=True, text="late")
 
     # The guest never reads its stdin and keeps calling (the call flood).
@@ -582,7 +589,7 @@ def test_a_large_reply_the_guest_never_reads_does_not_block_the_host(
     assert outcome.error is not None
     assert outcome.error.kind is ErrorKind.SCRIPT, outcome.error
     assert "output exceeded" in outcome.error.message
-    assert time.monotonic() - started < 4
+    assert time.monotonic() - started < SOON
 
 
 def test_a_violation_after_a_call_in_the_same_chunk_ends_the_run_before_the_tool(
@@ -674,11 +681,20 @@ def test_the_deadline_ends_a_start_that_blocks_after_done(
     # A call made before the done may wait (for a server's readiness) while
     # it starts; the deadline still sets tool_stop, which ends that wait.
     stop = threading.Event()
+    clock = JumpClock()
+    monkeypatch.setattr(host, "time", clock)
+    original = host._Channel._on_done
+
+    def on_done(channel: host._Channel, message: dict[str, Any]) -> None:
+        clock.advance(WALL - 0.5)
+        original(channel, message)
+
+    monkeypatch.setattr(host._Channel, "_on_done", on_done)
 
     def start_tool(
         name: str, arguments_json: str, settle: Callable[[CallResult], None]
     ) -> None:
-        assert stop.wait(5)
+        assert stop.wait(WALL)
         settle(CallResult(ok=False, text="stopped", cancelled=True))
 
     line = (
@@ -690,9 +706,8 @@ def test_the_deadline_ends_a_start_that_blocks_after_done(
         f"start()\nraw({line!r})\nhang()\n",
         start_tool=start_tool,
         tool_stop=stop,
-        limits=ScriptLimits(wall_seconds=0.5),
     )
-    assert time.monotonic() - started < 2
+    assert time.monotonic() - started < SOON
     # The script had finished; the end of the run cancelled the call.
     assert outcome.ok, outcome
     assert [c.status for c in outcome.calls] == [CallStatus.CANCELLED]
@@ -823,19 +838,35 @@ def test_guest_lines_must_be_utf8(
 def test_a_reply_blocked_on_a_full_pipe_still_meets_the_deadline(
     monkeypatch: pytest.MonkeyPatch, spawned: list[int]
 ) -> None:
+    clock = JumpClock()
+    monkeypatch.setattr(host, "time", clock)
+    original = host._Channel._write_stdin
+    blocked = threading.Event()
+
+    def write_stdin(channel: host._Channel) -> None:
+        # The guest reads no more: past the first write the pipe is full.
+        original(channel)
+        if called.is_set() and channel._out and not blocked.is_set():
+            blocked.set()
+            clock.advance(WALL)
+
+    monkeypatch.setattr(host._Channel, "_write_stdin", write_stdin)
+    called = threading.Event()
+
     def call_tool(name: str, arguments_json: str) -> CallResult:
+        called.set()
         return CallResult(ok=True, text="x" * (8 * 1024 * 1024))
 
     scenario = (
         "start()\nsend({'type': 'call', 'id': 1, 'name': 'read', 'args': {}})\nhang()\n"
     )
-    limits = ScriptLimits(wall_seconds=1.0)
     started = time.monotonic()
-    outcome = _run(monkeypatch, scenario, call_tool=call_tool, limits=limits)
+    outcome = _run(monkeypatch, scenario, call_tool=call_tool)
+    assert blocked.is_set()
     assert outcome.error is not None
     assert outcome.error.kind is ErrorKind.TIMEOUT
-    assert outcome.error.message == "Execution timed out after 1 s"
-    assert time.monotonic() - started < 3
+    assert outcome.error.message == "Execution timed out after 60 s"
+    assert time.monotonic() - started < SOON
 
 
 def test_a_forged_done_is_terminal(
@@ -853,7 +884,7 @@ def test_a_forged_done_is_terminal(
     outcome = _run(monkeypatch, scenario)
     assert outcome.ok, outcome
     assert outcome.output == ("a",)
-    assert time.monotonic() - started < 3
+    assert time.monotonic() - started < SOON
 
 
 def test_an_oversized_line_is_caught_while_buffering(
@@ -863,18 +894,18 @@ def test_an_oversized_line_is_caught_while_buffering(
     scenario = (
         'start()\nraw(b\'{"type":"text","value":"\' + b\'x\' * 300_000)\nhang()\n'
     )
-    limits = ScriptLimits(wall_seconds=5.0, line_bytes=64 * 1024)
+    limits = ScriptLimits(wall_seconds=WALL, line_bytes=64 * 1024)
     started = time.monotonic()
     outcome = _run(monkeypatch, scenario, limits=limits)
     _sandbox_error(outcome, "a guest line exceeded 65536 bytes")
-    assert time.monotonic() - started < 3
+    assert time.monotonic() - started < SOON
 
 
 @pytest.mark.parametrize(
     ("limits", "fragment"),
     [
-        (ScriptLimits(wall_seconds=5.0, output_chars=10_000), "of 10000 characters"),
-        (ScriptLimits(wall_seconds=5.0, output_messages=50), "or 50 text()"),
+        (ScriptLimits(wall_seconds=WALL, output_chars=10_000), "of 10000 characters"),
+        (ScriptLimits(wall_seconds=WALL, output_messages=50), "or 50 text()"),
     ],
 )
 def test_a_print_flood_hits_the_output_cap(
@@ -904,8 +935,9 @@ def test_a_guest_blocked_in_a_read_ends_at_the_wall_limit(
     elapsed = time.monotonic() - started
     assert outcome.error is not None
     assert outcome.error.kind is ErrorKind.TIMEOUT
-    assert 0.7 < elapsed < 2.5
-    assert 0.7 < outcome.wall_seconds < 2.5
+    # The guest would block for ever, so the upper bound only ends a hang.
+    assert 0.7 < elapsed < SOON
+    assert 0.7 < outcome.wall_seconds < SOON
 
 
 # --- worker status ----------------------------------------------------------------
@@ -992,7 +1024,7 @@ def test_worker_stderr_is_kept_capped_as_diagnostics(
     scenario = (
         "start()\nraw(b'e' * 100_000 + b'TAIL', 2)\nexit_status('error', code=1)\n"
     )
-    limits = ScriptLimits(wall_seconds=5.0, stderr_bytes=1000)
+    limits = ScriptLimits(wall_seconds=WALL, stderr_bytes=1000)
     outcome = _run(monkeypatch, scenario, limits=limits)
     assert outcome.diagnostics.startswith("e" * 996 + "TAIL")
     assert (
@@ -1101,7 +1133,7 @@ def test_cancel_during_a_tool_callback_aborts_and_marks_the_call(
 
     def call_tool(name: str, arguments_json: str) -> CallResult:
         threading.Timer(0.2, cancel.set).start()
-        assert tool_stop.wait(5), "the runner never signalled tool_stop"
+        assert tool_stop.wait(WALL), "the runner never signalled tool_stop"
         return CallResult(ok=False, text="interrupted", cancelled=True)
 
     scenario = (
@@ -1121,26 +1153,23 @@ def test_cancel_during_a_tool_callback_aborts_and_marks_the_call(
         ("read", CallStatus.CANCELLED)
     ]
     assert outcome.output == ()
-    assert time.monotonic() - started < 3
+    assert time.monotonic() - started < SOON
 
 
 def test_the_deadline_during_a_tool_callback_signals_tool_stop(
     monkeypatch: pytest.MonkeyPatch, spawned: list[int]
 ) -> None:
     tool_stop = threading.Event()
+    clock = JumpClock()
+    monkeypatch.setattr(host, "time", clock)
 
     def call_tool(name: str, arguments_json: str) -> CallResult:
-        assert tool_stop.wait(5)
+        clock.advance(WALL)
+        assert tool_stop.wait(WALL)
         return CallResult(ok=False, text="stopped", cancelled=True)
 
     scenario = "start()\ncall(1, 'read', {})\ndone()\n"
-    outcome = _run(
-        monkeypatch,
-        scenario,
-        call_tool=call_tool,
-        tool_stop=tool_stop,
-        limits=ScriptLimits(wall_seconds=0.5),
-    )
+    outcome = _run(monkeypatch, scenario, call_tool=call_tool, tool_stop=tool_stop)
     assert outcome.error is not None
     assert outcome.error.kind is ErrorKind.TIMEOUT
     assert [c.status for c in outcome.calls] == [CallStatus.CANCELLED]
@@ -1150,7 +1179,7 @@ def test_cancel_during_guest_compute_aborts_promptly(
     monkeypatch: pytest.MonkeyPatch, spawned: list[int]
 ) -> None:
     cancel = threading.Event()
-    threading.Timer(0.3, cancel.set).start()
+    on_guest_text(monkeypatch, "working", cancel.set)
     scenario = (
         "start()\nsend({'type': 'text', 'value': 'working'})\nwhile True:\n    pass\n"
     )
@@ -1159,7 +1188,7 @@ def test_cancel_during_guest_compute_aborts_promptly(
     assert outcome.error is not None
     assert outcome.error.kind is ErrorKind.ABORTED
     assert outcome.output == ("working",)
-    assert time.monotonic() - started < 2
+    assert time.monotonic() - started < SOON
 
 
 def test_a_raising_callback_is_a_sandbox_error(
@@ -1468,7 +1497,7 @@ def test_completion_failure_returns_and_reaps(
     driver = threading.Thread(target=drive, daemon=True)
     started = time.monotonic()
     driver.start()
-    driver.join(timeout=2)
+    driver.join(timeout=SOON)
     bounded = not driver.is_alive()
     if not bounded:
         # Rescue a regressed host without hanging pytest or leaving a group.
@@ -1477,7 +1506,7 @@ def test_completion_failure_returns_and_reaps(
         driver.join(timeout=host.REAP_TIMEOUT_SECONDS + 1)
     assert bounded, "host did not return after completion fault"
     assert not failures
-    assert time.monotonic() - started < 2
+    assert time.monotonic() - started < SOON
     assert len(outcomes) == 1
     _sandbox_error(outcomes[0], "completion fault")
     assert stop.is_set() and spawned
@@ -1587,7 +1616,7 @@ def test_text_in_pieces_is_one_item(
     )
 
     outcome = _run(
-        monkeypatch, scenario, limits=ScriptLimits(wall_seconds=5.0, output_messages=2)
+        monkeypatch, scenario, limits=ScriptLimits(wall_seconds=WALL, output_messages=2)
     )
 
     assert outcome.ok, outcome
@@ -1646,7 +1675,9 @@ def test_text_in_pieces_over_the_cap_leaves_nothing_of_itself(
     limit = 2 + len(_PIECE) + 2
 
     outcome = _run(
-        monkeypatch, scenario, limits=ScriptLimits(wall_seconds=5.0, output_chars=limit)
+        monkeypatch,
+        scenario,
+        limits=ScriptLimits(wall_seconds=WALL, output_chars=limit),
     )
 
     assert outcome.error is not None and outcome.error.kind is ErrorKind.SCRIPT

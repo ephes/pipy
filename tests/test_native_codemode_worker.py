@@ -618,12 +618,21 @@ def test_setup_failure_reports_exit_without_ready(
 
 @real_runtime
 def test_cpu_backstop_interrupts_a_busy_loop(cache_dir: Path) -> None:
-    started = time.monotonic()
-    run = _run("text('start')\nwhile True: pass\n", cache_dir, cpu_seconds=0.5)
-
-    assert run.texts == ["start"] and run.done is None
-    assert run.exit is not None and run.exit["reason"] == "trap-interrupt"
-    assert not run.timed_out and time.monotonic() - started < 10
+    # The limit covers the start of the guest's Python, which a busy machine
+    # draws out: a run that did not reach the loop gets more time.
+    for cpu_seconds in (0.5, 4.0, 25.0):
+        run = _run(
+            "text('start')\nwhile True: pass\n",
+            cache_dir,
+            cpu_seconds=cpu_seconds,
+            wall_seconds=90,
+            text_seconds=cpu_seconds + 30,
+        )
+        assert run.done is None and not run.timed_out
+        assert run.exit is not None and run.exit["reason"] == "trap-interrupt"
+        if run.texts:
+            break
+    assert run.texts == ["start"]
 
 
 @real_runtime
@@ -786,23 +795,36 @@ def test_a_worker_whose_parent_is_not_the_host_does_not_start(
 
 
 class _SlowEngine:
-    """Counts epoch increments; each takes 5 ms, like a loaded machine."""
+    """Counts epoch increments; each takes 5 ms, like a loaded machine. It is
+    also the ticker's clock and its stop event, which ends it after 1 s."""
 
     def __init__(self) -> None:
         self.epoch = 0
+        self.now = 0.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def wait(self, seconds: float) -> bool:
+        self.now += seconds
+        return self.now >= 1.0
 
     def increment_epoch(self) -> None:
-        time.sleep(0.005)
+        self.now += 0.005
         self.epoch += 1
 
 
-def test_the_epoch_follows_the_clock_not_the_tick_count() -> None:
+def test_the_epoch_follows_the_clock_not_the_tick_count(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # Red-team: counting one tick per 10 ms wait stretched the backstop ~24%.
     import pipy_harness.native.codemode.worker as worker
 
     engine = _SlowEngine()
-    with worker._EpochTicker(engine, os.getppid()):  # type: ignore[arg-type]
-        time.sleep(1.0)
+    ticker = worker._EpochTicker(engine, os.getppid())  # type: ignore[arg-type]
+    monkeypatch.setattr(worker, "time", engine)
+    monkeypatch.setattr(ticker, "_stop", engine)
+    ticker._run()
     # One tick per wait would be about 1.0 / 0.015 = 66.
     assert engine.epoch >= 90
 

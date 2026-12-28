@@ -44,7 +44,7 @@ def _declared_codemode():
     )
 
 
-def wait_until(predicate, timeout=10):
+def wait_until(predicate, timeout=60):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if predicate():
@@ -298,7 +298,7 @@ def test_cli_modes_real_delivery(tmp_path, monkeypatch, capfd, runtime, mode):
         def readline(self, *args):
             line = super().readline(*args)
             if not line:
-                assert settled.wait(15)
+                assert settled.wait(60)
             return line
 
     output = Output()
@@ -514,7 +514,7 @@ def test_rpc_live_abort_reaps_and_next_turn_succeeds(
 
     monkeypatch.setattr(host._Channel, "_on_text", on_text)
     code = (
-        "tools.bash(command='touch active; sleep 30')"
+        "tools.bash(command='touch active; sleep 180')"
         if phase == "bash"
         else "text('T9_COMPUTING');\nwhile True: pass"
     )
@@ -541,10 +541,10 @@ def test_rpc_live_abort_reaps_and_next_turn_succeeds(
             )
         )
         client.send({"id": "live", "type": "get_state"})
-        assert client.wait_for(lambda e: e.get("id") == "live", timeout=10)["success"]
+        assert client.wait_for(lambda e: e.get("id") == "live", timeout=60)["success"]
         client.send({"id": "stop", "type": "abort"})
         records = client.collect_until(
-            lambda e: e["type"] == "agent_settled", timeout=10
+            lambda e: e["type"] == "agent_settled", timeout=60
         )
         assert next(e for e in records if e.get("id") == "stop")["success"]
         parent = next(
@@ -560,7 +560,7 @@ def test_rpc_live_abort_reaps_and_next_turn_succeeds(
             ["cancelled"] if phase == "bash" else []
         )
         client.send({"type": "prompt", "message": "fresh summary"})
-        fresh = client.collect_until(lambda e: e["type"] == "agent_settled", timeout=15)
+        fresh = client.collect_until(lambda e: e["type"] == "agent_settled", timeout=60)
         end = next(
             e
             for e in fresh

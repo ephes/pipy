@@ -62,6 +62,21 @@ class JumpClock:
         self._ahead += seconds
 
 
+def on_guest_text(monkeypatch: Any, value: str, action: Callable[[], object]) -> None:
+    """Calls ``action`` once the host has taken the guest's text ``value``: a
+    stop then comes after the script got that far, however slowly it did."""
+    from pipy_harness.native.codemode import host
+
+    original = host._Channel._on_text
+
+    def on_text(channel: Any, message: dict[str, Any]) -> None:
+        original(channel, message)
+        if message.get("value") == value:
+            action()
+
+    monkeypatch.setattr(host._Channel, "_on_text", on_text)
+
+
 class ToolFailure(Exception):
     """Raised by a fake tool to send an ``ok: false`` result."""
 
@@ -129,7 +144,10 @@ def run_worker(
     first_line: bytes | None = None,
     reply: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
     host_pid: int | None = None,
+    text_seconds: float | None = None,
 ) -> WorkerRun:
+    """``text_seconds``: the deadline counts from the script's first text
+    instead, so a slow start of the worker does not use it up."""
     tools = dict(tools or {})
     request = json.dumps(
         {
@@ -168,7 +186,8 @@ def run_worker(
             ).encode()
         process.stdin.write(first_line)
         process.stdin.flush()
-        _pump(process, result, tools, reply, time.monotonic() + wall_seconds)
+        deadline = time.monotonic() + wall_seconds
+        _pump(process, result, tools, reply, deadline, text_seconds)
     finally:
         if process.returncode is None:
             try:
@@ -190,6 +209,7 @@ def _pump(
     tools: dict[str, ToolFn],
     reply: Callable[[dict[str, Any]], dict[str, Any]] | None,
     deadline: float,
+    text_seconds: float | None,
 ) -> None:
     assert process.stdout is not None and process.stderr is not None
     selector = selectors.DefaultSelector()
@@ -217,6 +237,8 @@ def _pump(
                 line, buffer = buffer.split(b"\n", 1)
                 message = json.loads(line)
                 result.messages.append(message)
+                if text_seconds is not None and message.get("type") == "text":
+                    deadline, text_seconds = time.monotonic() + text_seconds, None
                 if message.get("type") in ("call", "discover"):
                     answer = (reply or (lambda m: _answer(m, tools)))(message)
                     assert process.stdin is not None
