@@ -472,7 +472,7 @@ def test_estimate_context_ignores_usage_measured_before_the_head_marker() -> Non
 
 
 def test_policy_defaults_settings_and_per_model_overrides() -> None:
-    default = compaction_policy(resolve_settings(None), "faux", "faux-1")
+    default = compaction_policy(resolve_settings(None), "faux", "faux-1", None)
     assert default == CompactionPolicy(True, 16384, 20000, 32768)
     settings = resolve_settings(
         HarnessSettings(
@@ -486,11 +486,80 @@ def test_policy_defaults_settings_and_per_model_overrides() -> None:
             }
         )
     )
-    assert compaction_policy(settings, "faux", "faux-1") == CompactionPolicy(
+    assert compaction_policy(settings, "faux", "faux-1", None) == CompactionPolicy(
         False, 1000, 150, 32768
     )
-    assert compaction_policy(settings, "faux", "faux-2") == CompactionPolicy(
+    assert compaction_policy(settings, "faux", "faux-2", None) == CompactionPolicy(
         False, 16384, 150, 32768
+    )
+
+
+@pytest.mark.parametrize(
+    ("harness", "conversation", "kept"),
+    [
+        ({}, {"keepRecentTokens": 350}, 350),
+        ({"modelOverrides": {"faux/faux-1": {"keepRecentTokens": 250}}}, None, 250),
+        (
+            {"modelOverrides": {"faux/faux-1": {"keepRecentTokens": 250}}},
+            {"keepRecentTokens": 350},
+            250,
+        ),
+        (
+            {"modelOverrides": {"faux/faux-1": {"keepRecentTokens": 250}}},
+            {
+                "keepRecentTokens": 350,
+                "modelOverrides": {"faux/faux-1": {"keepRecentTokens": 0}},
+            },
+            0,
+        ),
+        (
+            {},
+            {
+                "keepRecentTokens": 350,
+                "modelOverrides": {"faux/other": {"keepRecentTokens": 150}},
+            },
+            350,
+        ),
+    ],
+)
+def test_a_model_s_value_beats_a_general_one_and_the_conversation_the_harness(
+    harness: Any, conversation: Any, kept: int
+) -> None:
+    """Pi 1.12 (#11771), at the same level."""
+    settings = resolve_settings(HarnessSettings(compaction=harness))
+    found = compaction_policy(settings, "faux", "faux-1", conversation)
+    assert found == CompactionPolicy(True, 16384, kept, 32768)
+
+
+@pytest.mark.parametrize(
+    ("conversation", "enabled"),
+    [
+        (None, True),
+        ({"enabled": True}, True),
+        ({"enabled": False}, False),
+        (
+            {"enabled": False, "modelOverrides": {"faux/faux-1": {"enabled": True}}},
+            True,
+        ),
+        (
+            {"enabled": False, "modelOverrides": {"faux/faux-1": {"reserveTokens": 1}}},
+            False,
+        ),
+    ],
+)
+def test_a_conversation_that_turns_compaction_off_beats_the_harness_s_model(
+    conversation: Any, enabled: bool
+) -> None:
+    settings = resolve_settings(
+        HarnessSettings(
+            compaction={
+                "enabled": False,
+                "modelOverrides": {"faux/faux-1": {"enabled": True}},
+            }
+        )
+    )
+    assert compaction_policy(settings, "faux", "faux-1", conversation).enabled is (
+        enabled
     )
 
 

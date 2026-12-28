@@ -376,6 +376,17 @@ def test_spill_files_live_in_the_remote(env: RemoteExecutionEnv) -> None:
     assert get_or_throw(env.exists(timed_out.error.spill_path)) is True
 
 
+def test_a_timeout_carries_the_shells_exit_across(env: RemoteExecutionEnv) -> None:
+    left = env.exec("(while :; do echo x; done) & exit 7", timeout=1)
+    assert isinstance(left, Err) and isinstance(left.error, ExecutionError)
+    assert left.error.exited is not None
+    assert left.error.exited.exit_code == 7
+    assert 0 <= left.error.exited.after_ms <= 1000
+    waited = env.exec("sleep 5", timeout=0.3)
+    assert isinstance(waited, Err) and isinstance(waited.error, ExecutionError)
+    assert waited.error.exited is None
+
+
 def test_without_a_window_every_chunk_is_delivered(env: RemoteExecutionEnv) -> None:
     infos: list[ShellOutputInfo] = []
     text: list[str] = []

@@ -34,6 +34,7 @@ from pipy_harness.sdk import (
     DurableProductError,
     create_durable_product_session,
     create_durable_sync_session,
+    open_durable_product_session,
 )
 
 pytestmark = pytest.mark.usefixtures("stores")
@@ -77,7 +78,11 @@ def test_abort_while_the_provider_request_runs(tmp_path):
                 )
             finally:
                 wire.gate.set()
-            assert await aborting is None
+            (withdrawn,) = (await aborting).withdrawn
+            assert (withdrawn["id"], withdrawn["content"]) == (
+                later.submission_id,
+                "later",
+            )
             resumed = await running
             assert (resumed.task_id, resumed.status) == (
                 first.generation_task_id,
@@ -131,7 +136,7 @@ def test_abort_during_the_tool_round_aborts_the_round(tmp_path):
                 assert not aborting.done()
             finally:
                 release.set()
-            assert await aborting is None
+            assert (await aborting).withdrawn == ()
             resumed = await running
             assert resumed.task_id == first.generation_task_id
             assert resumed.inspection.outcome == "aborted"
@@ -196,7 +201,7 @@ def test_abort_after_the_call_saved_its_receipt_keeps_its_result(tmp_path, monke
                 await marked(product)
             finally:
                 release.set()
-            assert await aborting is None
+            assert (await aborting).withdrawn == ()
             resumed = await running
             assert resumed.task_id == first.generation_task_id
             assert resumed.inspection.outcome == "aborted"
@@ -224,12 +229,13 @@ def test_idle_abort_marks_an_unresumed_run_for_the_next_resume(tmp_path):
         async with await create(tmp_path / "product.sqlite", wire) as product:
             # Nothing live: the abort writes nothing.
             before = await state(product)
-            assert await product.abort() is None
+            assert (await product.abort()).withdrawn == ()
             assert await state(product) == before
             first = await product.submit("first")
             later = await product.submit("later")
             # Nobody executes: the abort marks and withdraws, nothing runs.
-            assert await product.abort() is None
+            (withdrawn,) = (await product.abort()).withdrawn
+            assert withdrawn["id"] == later.submission_id
             seen = await state(product)
             assert unanswered(seen, later.submission_id) == ("unanswered", "aborted")
             assert seen["items"] == []
@@ -246,6 +252,51 @@ def test_idle_abort_marks_an_unresumed_run_for_the_next_resume(tmp_path):
             # A second abort finds nothing live and writes nothing.
             await product.abort()
             assert await state(product) == seen
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+
+
+def test_a_kept_input_stays_queued_and_the_next_input_places_it(tmp_path):
+    """Pi 1.12 ``onAbort: "keep"`` as the product's ``on_abort``, also in a
+    host commit and after a reopen; ``withdraw()`` takes it back."""
+
+    async def run():
+        wire = Wire()
+        path = tmp_path / "product.sqlite"
+        async with await create(path, wire) as product:
+            await product.submit("first")
+            kept = await product.submit("kept", on_abort="keep")
+
+            async def queue(tx):
+                return await tx.submit("host", on_abort="keep")
+
+            host = await product.commit(queue)
+            gone = await product.submit("gone", on_abort="withdraw")
+            result = await product.abort()
+            assert [w["id"] for w in result.withdrawn] == [gone.submission_id]
+            seen = await state(product)
+            assert [item["id"] for item in seen["items"]] == [
+                kept.submission_id,
+                host.submission_id,
+            ]
+            assert await product.withdraw(host.submission_id) == "aborted"
+            assert (await product.resume()).inspection.outcome == "aborted"
+            with pytest.raises(DurableProductError, match="invalid_request"):
+                await product.submit("x", on_abort="drop")
+        async with await open_durable_product_session(
+            path,
+            workspace=tmp_path,
+            profile=profile(tmp_path, wire),
+            tools={},
+        ) as product:
+            assert wire.calls == []
+            again = await product.submit("next")
+            while (await product.submission_status(again.submission_id)).to_tree()[
+                "status"
+            ] != "done":
+                result = await product.resume()
+                assert result.inspection.outcome == "completed"
+            assert texts(result.completed) == ["first", "kept", "done", "next", "done"]
 
     asyncio.run(asyncio.wait_for(run(), 30))
 
@@ -277,7 +328,7 @@ def test_abort_while_the_first_resume_opens_its_scheduler(tmp_path, monkeypatch)
                 assert not aborting.done()
             finally:
                 release.set()
-            assert await aborting is None
+            assert (await aborting).withdrawn == ()
             result = await running
             assert result.task_id == first.generation_task_id
             assert result.inspection.outcome == "aborted"
@@ -336,7 +387,7 @@ def test_an_executing_resume_cleans_up_what_a_cold_preflight_refuses(
                 await marked(product)
             finally:
                 wire.release.set()
-            assert await aborting is None
+            assert (await aborting).withdrawn == ()
             result = await running
             assert result.task_id == first.generation_task_id
             assert result.inspection.outcome == "aborted"
@@ -399,7 +450,7 @@ def test_a_compaction_call_that_drives_nothing_does_not_hold_the_abort(tmp_path)
             parked = asyncio.get_running_loop().create_future()
             product._compaction_work.add(parked)
             try:
-                assert await asyncio.wait_for(product.abort(), 5) is None
+                assert await asyncio.wait_for(product.abort(), 5) is not None
             finally:
                 product._compaction_work.discard(parked)
                 parked.cancel()
@@ -549,13 +600,13 @@ def test_sync_abort_from_another_thread_ends_the_running_run(tmp_path):
         aborter.join(15)
         runner.join(15)
         assert not aborter.is_alive() and not runner.is_alive()
-        assert results["abort"] is None
+        assert [w["content"] for w in results["abort"].withdrawn] == ["later"]
         assert results["resume"].task_id == first.generation_task_id
         assert results["resume"].inspection.outcome == "aborted"
         for call in (session.abort_retry, lambda: session.configure(model="x")):
             with pytest.raises(DurableProductError, match="incompatible"):
                 call()
-        assert session.abort() is None
+        assert session.abort().withdrawn == ()
         session.submit("again")
         assert session.resume().inspection.outcome == "completed"
     assert len(wire.bodies) == 2

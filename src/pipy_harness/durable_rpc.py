@@ -1384,7 +1384,7 @@ class DurableRpcServer:
         assert product is not None and gate is not None
         if inputs := self._withdraw_inputs("aborted"):
             await asyncio.wait(inputs)
-        reached = await product._abort_reached()
+        reached, _withdrawn = await product._abort_reached()
         if reached and await product._abort_pending(reached):
             self._refusal = None
             self._drive_after_compactions()

@@ -131,13 +131,15 @@ def test_a_failing_command_answers_with_its_tail_and_diagnostics_in_order(
 class Caller:
     """Calls ``bash`` twice as nested calls and records what it got."""
 
+    commands: tuple[str, ...] = ("printf ok", "printf bad; exit 4")
+
     def __init__(self, root):
         self.root = Path(root)
         self.definition = ToolDefinition("caller", "caller", SCHEMA)
 
     def invoke(self, request, context):
         got = []
-        for command in ("printf ok", "printf bad; exit 4"):
+        for command in self.commands:
             result = context.nested_tools.execute("bash", {"command": command})
             got.append(
                 {"is_error": result.is_error, "structured": result.structured_content}
@@ -168,6 +170,28 @@ def test_callers_of_bash_get_its_retained_output_and_exit_code(session, tmp_path
             "structured": {"output": "bad", "truncated": False, "exitCode": 4},
         },
     ]
+
+
+def test_a_caller_of_bash_gets_a_long_output_whole(session, tmp_path):
+    """Pi 1.12 "gives callers of bash all of an output its window cut": the
+    spill file's text, not the retained tail."""
+
+    class LongCaller(Caller):
+        commands = (LINES,)
+
+    Conversations(session, env=env_of(tmp_path))
+    tools = [
+        ext(create_bash_tool(), replay="unsafe"),
+        ext(LongCaller(tmp_path), replay="unsafe"),
+    ]
+    _conversation, rows = run(session, tmp_path, tools, calls=("caller",))
+    assert completed(rows)
+    (got,) = json.loads((tmp_path / "nested.json").read_text())
+    structured = got["structured"]
+    whole = "".join(f"line-{i}\n" for i in range(1, 3001))
+    assert structured["output"] == whole
+    assert structured["truncated"] is False and structured["exitCode"] == 0
+    assert Path(structured["fullOutputPath"]).read_text() == whole
 
 
 class Skipping(LocalExecutionEnv):

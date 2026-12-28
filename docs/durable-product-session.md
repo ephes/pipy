@@ -197,7 +197,9 @@ writes stay in both cases. Aborting a generation alone leaves the inbox.
 `abort()` (DE43c4, Pi `Conversation.abort`) is that conversation abort on
 the product conversation: one commit marks every live foreground task of
 it (the generation, its tool calls, a live compaction) and withdraws the
-queued inputs. The plain mark gives the generation root its cleanup
+queued inputs, which it returns (`AbortResult.withdrawn`); an input
+submitted with `on_abort="keep"` stays queued for the next input's
+boundary. The plain mark gives the generation root its cleanup
 authority, also in a tool round, so its abort handler ends the run
 `aborted` and closes the round with a result per call: a started call's
 task settles its own result through `afterTool` (Pi's tool abort handler,
@@ -208,7 +210,7 @@ call never started gets the generation's error result (`aborted`, or
 `tool_unavailable` when unoffered), and a call whose task saved its
 receipt keeps that result. `abort()` itself
 executes nothing. While a `resume()` (or a compaction's drive) executes,
-its scheduler runs the cleanup and `abort()` returns `None` once that work
+its scheduler runs the cleanup and `abort()` returns once that work
 has physically retired, after the aborted run's result. Otherwise the mark
 waits for the next `resume()`, which ends the run `aborted` without a
 provider request (`resume(selection)` for a run that needs a retry
@@ -434,7 +436,7 @@ callback's value is returned as is; an awaitable is awaited. `host_tx`
 
 | Method | Meaning |
 | --- | --- |
-| `await host_tx.submit(content, request_id=None, when_idle=None, when_busy=None)` | The DE18d in-commit admission of an input, with every rule above. |
+| `await host_tx.submit(content, request_id=None, when_idle=None, when_busy=None, on_abort=None)` | The DE18d in-commit admission of an input, with every rule above. |
 | `await host_tx.submit_continue(request_id=None)` | The in-commit admission of a continue. |
 | `await host_tx.document(name)` | The mutable `host.<name>` document of the product conversation, a JSON object (empty until written). The first acquisition creates it. `name` is 1-128 ASCII letters, digits, `_`, `.` or `-`, not starting with `.` or `-`. |
 | `await host_tx.append_entry(kind, data=...)` | A display-only entry (no model message) of the host's own `kind` (not `pi.` or `pipy.`), returning its entry ID. The model's context does not include it; the completed view returns it under `displays`. |
@@ -518,7 +520,7 @@ The factories and `DurableProductSession`, `DurableHostTransaction`,
 | --- | --- |
 | `await create_durable_product_session(path, workspace=..., profile=...)` | Create one empty product header and actual ownerless conversation together. |
 | `await open_durable_product_session(path, workspace=..., profile=None, selection=None)` | Open the existing product store, including an empty one. Adopt a validated DE18a key when present. Refuse `busy` while another owner holds the store. |
-| `await product.submit(text_or_user_message, request_id=None, when_idle=None, when_busy=None)` | Start an idle run or queue input in the active conversation. Return the numeric admission receipt. Behind items a failed run kept, commit the input queued and the final boundary together; the receipt then has no entry or generation until a boundary places it. `when_idle="reject"` refuses an idle conversation with `idle` before any write. |
+| `await product.submit(text_or_user_message, request_id=None, when_idle=None, when_busy=None, on_abort=None)` | Start an idle run or queue input in the active conversation. Return the numeric admission receipt. Behind items a failed run kept, commit the input queued and the final boundary together; the receipt then has no entry or generation until a boundary places it. `when_idle="reject"` refuses an idle conversation with `idle` before any write. |
 | `await product.submit_continue(request_id=None)` | In an idle conversation, place kept queued items and start a run with them and the continue, adding no entry. Return its receipt (`entry_id` is `None`). `busy` while a run is active. |
 | `await product.commit(callback)` | Run `callback(host_tx)` in one commit: in-commit admission, `host.` documents and display-only entries together ([host commit](#host-commit-de43e)). |
 | `await product.get_submission(id)` | Return the conversation's handle, or `None` if absent. |

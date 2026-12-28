@@ -57,6 +57,7 @@ from pipy_harness.native.durable.conversation_tree import (
     ConversationTree,
 )
 from pipy_harness.native.durable.generation_agent import AgentSource
+from pipy_harness.native.durable.inbox import AbortResult
 from pipy_harness.native.durable.inspection_values import (
     InspectionPage,
     TaskInspection,
@@ -195,6 +196,7 @@ class DurableSyncSession:
         request_id: str | None = None,
         when_idle: str | None = None,
         when_busy: str | None = None,
+        on_abort: str | None = None,
         provider_text: str | None = None,
         held_mark: int | None = None,
         **unsupported: object,
@@ -206,6 +208,7 @@ class DurableSyncSession:
                 request_id=request_id,
                 when_idle=when_idle,
                 when_busy=when_busy,
+                on_abort=on_abort,
                 provider_text=provider_text,
                 held_mark=held_mark,
                 **unsupported,
@@ -432,12 +435,12 @@ class DurableSyncSession:
             lambda: self._product.follow_up(content, request_id=request_id)
         )
 
-    def abort(self, **unsupported: object) -> None:
+    def abort(self, **unsupported: object) -> AbortResult:
         """Abort the conversation's live work and wait for its cleanup
-        (async ``abort``, DE43c4)."""
-        self._call(lambda: self._product.abort(**unsupported))
+        (async ``abort``, DE43c4); the queued inputs it withdrew."""
+        return self._call(lambda: self._product.abort(**unsupported))
 
-    def request_abort(self) -> concurrent.futures.Future[None] | None:
+    def request_abort(self) -> concurrent.futures.Future[AbortResult] | None:
         """Schedule ``abort`` without waiting for its cleanup (the ordinary
         ``cancel``, DE44c) and return its future: callable from any thread
         but the loop's; after close nothing is scheduled (``None``). A

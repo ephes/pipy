@@ -111,6 +111,7 @@ if TYPE_CHECKING:
     from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
 
     from .generation_agent import AgentSource
+    from .inbox import AbortResult
     from .inspection_values import TaskInspection
     from .orphan_control import OrphanResult
     from .registry import RegistrySnapshot
@@ -986,8 +987,9 @@ class TaskScheduler(TaskGraphViewing):
 
     async def aabort_conversation(
         self, conversation_id: int, *, background: bool = False
-    ) -> None:
-        """Mark the admitted conversation scope, then wait for its work to drain."""
+    ) -> AbortResult:
+        """Mark the admitted conversation scope, then wait for its work to
+        drain; returns the queued inputs the mark's commit withdrew."""
         from .ordinary_abort import mark_conversation
 
         self._session._refuse_reentry("aabort_conversation")
@@ -1008,12 +1010,13 @@ class TaskScheduler(TaskGraphViewing):
             marking = asyncio.run_coroutine_threadsafe(
                 mark_conversation(self, scope, background), self._loop
             )
-        reached = await asyncio.wrap_future(marking)
+        reached, result = await asyncio.wrap_future(marking)
         if background:
             for id in reached:
                 await self.await_task(id)
         # Even an empty mark can be followed by new foreground admission.
         await self._wait_idle(scope, wake_if_busy=True)
+        return result
 
     async def apause(self) -> None:
         """Disable dispatch and await real reservation/invocation retirement.

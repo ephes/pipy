@@ -7,6 +7,7 @@ data. :func:`get_or_throw` raises the error of an :class:`Err`.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Generic, Literal, TypeAlias, TypeVar
 
 T = TypeVar("T")
@@ -121,6 +122,15 @@ class FileError(Exception):
         return f"FileError({self.code!r}, {self.message!r}, {self.path!r})"
 
 
+@dataclass(frozen=True, slots=True)
+class ShellExited:
+    """The exit code of a command's own process, and how long after its
+    start it exited."""
+
+    exit_code: int
+    after_ms: float
+
+
 class ExecutionError(Exception):
     """A command that could not run or did not finish."""
 
@@ -131,6 +141,10 @@ class ExecutionError(Exception):
         # Spill file of a command that timed out or was aborted after its
         # output crossed the spill thresholds.
         self.spill_path: str | None = None
+        # On a timeout, set when the command's own process had exited before
+        # the deadline: the call only waited for output of processes it left
+        # running (Pi 1.12).
+        self.exited: ShellExited | None = None
 
     def __repr__(self) -> str:
         return f"ExecutionError({self.code!r}, {self.message!r})"
@@ -144,5 +158,6 @@ __all__ = [
     "FileErrorCode",
     "Ok",
     "Result",
+    "ShellExited",
     "get_or_throw",
 ]

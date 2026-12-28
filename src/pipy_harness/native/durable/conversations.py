@@ -72,6 +72,7 @@ from .storage import Cursor, EntryQuery, Page
 from .tx import ROOT_CONVERSATION_ID
 
 if TYPE_CHECKING:
+    from .inbox import AbortResult
     from .scheduler import TaskScheduler
 
 __all__ = [
@@ -608,11 +609,12 @@ class Conversation:
         """:meth:`compact` from a task."""
         return await host.acompact(self._scheduler, self.id, instructions)
 
-    async def aabort(self, *, background: bool = False) -> None:
+    async def aabort(self, *, background: bool = False) -> AbortResult:
         """Pi ``Conversation.abort``: withdraw queued inputs, mark the
         ordinary scope's live work (background work too when
-        ``background``) and wait until it drained."""
-        await host.aabort(self._scheduler, self.id, background)
+        ``background``) and wait until it drained. Returns the inputs it
+        withdrew; one submitted with ``onAbort: "keep"`` stays queued."""
+        return await host.aabort(self._scheduler, self.id, background)
 
     async def await_idle(self) -> None:
         """Pi ``Conversation.waitForIdle``: no live foreground task in the

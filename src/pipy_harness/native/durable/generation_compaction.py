@@ -51,6 +51,7 @@ from typing import Any, cast
 from pipy_harness.native.agent.messages import AgentTranscriptMessage
 from pipy_harness.native.catalog import NativeModelSpec
 
+from .agent_settings import Settings
 from .canonical_codec import decode_canonical
 from .compaction import (
     CompactionPolicy,
@@ -90,10 +91,35 @@ def _registered(
     return binding.source, settings
 
 
+async def runtime_policy(
+    runtime: TaskRuntime, spec: NativeModelSpec, settings: Settings
+) -> CompactionPolicy:
+    """The policy for ``spec`` in the task's conversation: ``settings`` under
+    what the conversation's ``pi.agent`` stores now (Pi
+    ``compactionPolicy(settings, model, agent.compaction)``). Read without
+    creating the document, also for a scheduler without an agent source."""
+    from .agent import AGENT_DOC
+
+    found: list[Any] = []
+
+    async def read(tx: TaskTx, _current: object) -> None:
+        stored = await tx.peek_doc(AGENT_DOC)
+        found.append(None if stored is None else stored.thaw())
+
+    await runtime.commit(read)
+    agent = found[-1]
+    return compaction_policy(
+        settings,
+        spec.provider_name,
+        spec.model_id,
+        None if agent is None else agent.get("compaction"),
+    )
+
+
 # ─── Blocking threshold (DE29f1) ──────────────────────────────────────────
 
 
-def blocking_inputs(
+async def blocking_inputs(
     runtime: TaskRuntime, spec: NativeModelSpec
 ) -> tuple[Task[Any, Any, Any], CompactionPolicy] | None:
     """The compaction definition and the policy the blocking threshold
@@ -103,7 +129,7 @@ def blocking_inputs(
     if registered is None:
         return None
     definition, settings = registered
-    policy = compaction_policy(settings(runtime), spec.provider_name, spec.model_id)
+    policy = await runtime_policy(runtime, spec, settings(runtime))
     if not policy.enabled or policy.window(spec.context_window) <= 0:
         return None
     return definition, policy
@@ -289,7 +315,7 @@ async def background_threshold(
     if registered is None:
         return None
     definition, settings = registered
-    policy = compaction_policy(settings(runtime), spec.provider_name, spec.model_id)
+    policy = await runtime_policy(runtime, spec, settings(runtime))
     window = policy.window(spec.context_window)
     if not policy.enabled or window <= 0 or policy.background_tokens <= 0:
         return None

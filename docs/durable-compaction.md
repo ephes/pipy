@@ -34,6 +34,15 @@ gives the policy. A `modelOverrides` entry keyed `provider/modelId`
 overrides it field by field; a field given as `None` keeps the
 harness-wide value.
 
+A conversation can have its own settings: the `compaction` field of its
+`pi.agent` (`AgentChange(compaction={...})`, Pi 1.12), which owned children
+and forks inherit. Each field comes from the first of these that sets it:
+the conversation's `modelOverrides` entry, the host's, the conversation's
+own fields, the host's general value. One exception: the conversation's
+`enabled: false` also beats the host's `modelOverrides` entry. Thresholds,
+overflow compaction, range selection and the product's
+`configuration().auto_compaction` all use it.
+
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `true` | Threshold and overflow compaction. Manual compaction ignores it. |
@@ -268,7 +277,7 @@ records its usage and sleeps durably until `now + min(baseDelayMs *
 
 ```text
 compactions: [{taskId, trigger, blocking, attempt: 1,
-               retry: {at: <until>, error: "<provider error>"}}]
+               retry: {from: <scheduled>, at: <until>, error: "<provider error>"}}]
 ```
 
 After the sleep (also across reopen) the `retry` phase advances `attempt`,
@@ -469,7 +478,7 @@ same value.
   admission, the generation's preparation commit for a background one, its
   waiting commit for a blocking one) to the commit that ends it. A late
   joiner starts with a summarizing compaction and with its retry backoff
-  (`retry: {at, error}`), also on a reopened store.
+  (`retry: {from, at, error}`), also on a reopened store.
 - The value that drops a placed compaction's status appends its
   `pi.compaction` summary entry in the same call; a watched window takes it
   in place, after the entries already shown, with its `head` on a kept

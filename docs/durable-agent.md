@@ -36,7 +36,7 @@ An `Extension` has a `name`, `tools`, `sections`, `wraps` (`WrapTool`,
 | --- | --- |
 | Two tools of one extension with one name | "Extension x has two tools named read" |
 | Two sections of one extension with one key | "… has two sections with key a" |
-| A section key not matching `[a-z][a-z0-9_-]*` | `TypeError` |
+| An empty section key, or a tagged section's key not matching `[a-z][a-z0-9_-]*` (an untagged one is free text) | `TypeError` |
 | The section key `instructions` | reserved for the agent's instructions |
 | A task named `pi.generation`, `pi.tool` or `pi.compaction`, or a name another extension's task holds | "Task … of extension … is already installed" |
 
@@ -68,6 +68,7 @@ agent at their fork entry (`asOf`). Its fields use Pi's names:
 | `tools` | Enabled tools: a list selects exactly, `{remove}` drops names; absent enables all. |
 | `modelTools` | Offered to the model: a list selects exactly; `{remove, add}` drops names and loads deferred tools. |
 | `instructions`, `cwd`, `maxTurns` | Instructions render as the last section; `maxTurns` is an integer 1 or more. |
+| `compaction` | This conversation's [compaction settings](durable-compaction.md#policy) over the host's (Pi 1.12): `enabled`, `reserveTokens`, `keepRecentTokens`, `backgroundTokens` and `modelOverrides`. Token counts are integers 0 or more; a change replaces the stored settings as a whole. |
 
 `configure(tx, conversation_id, AgentChange(...))` applies one change in a
 `Session.commit` (`aconfigure` in a `Session.acommit`): a value replaces the

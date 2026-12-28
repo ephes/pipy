@@ -33,6 +33,7 @@ from .durable_product_store import (
     tool_tree,
     unseeded,
 )
+from .native.durable.agent import AGENT_DOC
 from .native.durable.agent_settings import SettingsSource, current_settings
 from .native.durable.canonical_codec import decode_canonical, encode_canonical
 from .native.durable.catalog_rebinding import catalog_differs
@@ -40,7 +41,7 @@ from .native.durable.compaction import compaction_policy
 from .native.durable.definition_publication import rebind_builtins, replace_agent
 from .native.durable.generation_transport import owned_call
 from .native.durable.inbox import DEFAULT_QUEUE_MODES, queue_modes
-from .native.durable.inspection_read import tasks
+from .native.durable.inspection_read import peek_document, tasks
 from .native.durable.product_compaction import product_settings
 from .native.durable.product_settings import SETTINGS, overlay
 from .native.durable.product_settings import change as settings_change
@@ -604,11 +605,14 @@ class ProductConfiguration:
         settings over the host's (DE43c5)."""
         # One committed revision: the header's selection and the stored
         # settings read together; the defaults are that selection's profile.
-        value, stored, profile = await self._product._read(
+        storage = self._session._owner.storage
+        cid = self._product._conversation_id
+        value, stored, profile, agent = await self._product._read(
             lambda: (
                 self._store.header(),
-                stored_settings(self._session._owner.storage),
+                stored_settings(storage),
                 self.profile,
+                peek_document(storage, AGENT_DOC, cid),
             )
         )
         provider, model = value["selection"][0], value["selection"][1]
@@ -620,6 +624,7 @@ class ProductConfiguration:
             current_settings(overlay(self.host_settings, lambda: stored))(),
             provider,
             model,
+            None if agent is None else agent["value"].get("compaction"),
         )
         return DurableConfiguration(
             provider=provider,

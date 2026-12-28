@@ -82,6 +82,7 @@ from pipy_harness.native.durable.event_projection import (
     CommittedEventProjection,
     ProjectedEvent,
 )
+from pipy_harness.native.durable.inbox import AbortResult
 from pipy_harness.native.durable.product_values import (
     DurableProductError,
     DurableProviderProfile,
@@ -400,7 +401,7 @@ class DurableBackedProductSession(ProductSession):
         self._phase = "idle"
         self._cancelled = False
         self._guard: _Guarded | None = None
-        self._abort_pending: concurrent.futures.Future[None] | None = None
+        self._abort_pending: concurrent.futures.Future[AbortResult] | None = None
         self._projection: CommittedEventProjection | None = None
         self._observer = observer
         if catalog is not None and catalog.hooks is not None:

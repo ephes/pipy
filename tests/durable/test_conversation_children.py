@@ -330,7 +330,7 @@ def test_a_task_aborts_a_child_it_never_waited_for(rig):
         second = await handle.submit(
             {"type": "input", "content": "two", "whenBusy": "followUp"}
         )
-        await handle.abort()
+        seen["result"] = await handle.abort()
         seen["records"] = (await first.status(), await second.status())
         seen["child"] = child
         await runtime.commit(lambda _tx, _row: DONE)
@@ -341,6 +341,14 @@ def test_a_task_aborts_a_child_it_never_waited_for(rig):
     first, second = seen["records"]
     assert (first["status"], first["reason"]) == ("unanswered", "aborted")
     assert (second["status"], second["reason"]) == ("unanswered", "aborted")
+    assert seen["result"].withdrawn == (
+        {
+            "conversationId": seen["child"],
+            "id": second["id"],
+            "mode": "followUp",
+            "content": "two",
+        },
+    )
     assert wire.calls == []
     child = seen["child"]
     (generation,) = generations(rig.session, rig.storage, child)

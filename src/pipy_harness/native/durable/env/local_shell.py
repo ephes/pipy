@@ -46,6 +46,7 @@ from pipy_harness.native.durable.env.results import (
     ExecutionError,
     FileError,
     Ok,
+    ShellExited,
 )
 from pipy_harness.native.durable.env.types import (
     Cancel,
@@ -313,6 +314,11 @@ class _Run:
         self.deadline = deadline
         self.cancel = cancel
         self.timed_out = False
+        self.started = time.monotonic()
+        # Seconds after the start at which the command's own process was seen
+        # to have exited, and the same as the deadline saw it.
+        self.exited_after: float | None = None
+        self.exited_before_deadline: float | None = None
         self.killed = False
         self.callback_error: ExecutionError | None = None
         self.decoders: dict[OutputStream, StreamDecoder] = {
@@ -352,6 +358,7 @@ class _Run:
             and time.monotonic() >= self.deadline
         ):
             self.timed_out = True
+            self.exited_before_deadline = self.exited_after
             self.kill()
 
     def pump(self) -> None:
@@ -374,6 +381,7 @@ class _Run:
                 self.check_stop()
                 if idle_since is None and _exited(self.proc, self.groups):
                     idle_since = time.monotonic()
+                    self.exited_after = idle_since - self.started
                 if idle_since is not None and (settled or not streams):
                     return
                 if not streams:
@@ -474,13 +482,17 @@ def _outcome(
         interrupted = ExecutionError("timeout", f"timeout:{_js_number(timeout or 0)}")
     elif state.cancel is not None and state.cancel.is_set():
         interrupted = ExecutionError("aborted", "aborted")
+    # A signal exit has no code: 128 + the signal's number, as a shell does.
+    exit_code = returncode if returncode >= 0 else 128 - returncode
     if interrupted is not None:
         interrupted.spill_path = spill_path
+        if state.timed_out and state.exited_before_deadline is not None:
+            interrupted.exited = ShellExited(
+                exit_code, state.exited_before_deadline * 1000
+            )
         return Err(interrupted)
     if state.spill is not None and state.spill.error is not None:
         return Err(state.spill.error)
-    # A signal exit has no code: 128 + the signal's number, as a shell does.
-    exit_code = returncode if returncode >= 0 else 128 - returncode
     return Ok(ShellExecResult(exit_code, spill_path))
 
 

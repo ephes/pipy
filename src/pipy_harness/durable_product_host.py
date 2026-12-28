@@ -124,6 +124,7 @@ class DurableHostTransaction:
         request_id: str | None = None,
         when_idle: str | None = None,
         when_busy: str | None = None,
+        on_abort: str | None = None,
         **unsupported: object,
     ) -> DurableAdmission:
         """Admit one input in this commit (Pi ``submit(tx, draft)``).
@@ -141,6 +142,7 @@ class DurableHostTransaction:
                 request_id=request_id,
                 when_idle=when_idle,
                 when_busy=when_busy,
+                on_abort=on_abort,
             )
         )
 

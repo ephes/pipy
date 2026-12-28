@@ -52,19 +52,19 @@ features. **State** is `open`, `landed`, `present` (pipy already behaved so) or
 | --- | --- | --- | --- |
 | B10 | More provider errors are retried, and some are not (pi-ai) | A copy of the 1.5 patterns | landed |
 | B11 | Only changed prompt sections and tools are sent; another order sends nothing (1.9) | A changed order removes and sends everything again: thousands of tokens and a cache miss | landed |
-| B12 | `abort()` returns the queued inputs it withdrew; `onAbort: "keep"` keeps an input queued (1.6, 1.11) | Returns nothing; no `keep` | open |
-| B13 | Compaction settings per conversation (1.5.1) | Only per harness and model | open |
-| B14 | Programs get up to 1 MiB of shell output, start and end; `caller` tells who called (1.12) | The model's last 2,000 lines or 50 KB | open |
-| B15 | A shell timeout says that the shell had already exited (1.12) | Plain timeout message | open |
+| B12 | `abort()` returns the queued inputs it withdrew; `onAbort: "keep"` keeps an input queued (1.6, 1.11) | Returns nothing; no `keep` | landed |
+| B13 | Compaction settings per conversation (1.5.1) | Only per harness and model | landed |
+| B14 | Programs get up to 1 MiB of shell output, start and end; `caller` tells who called (1.12) | The model's last 2,000 lines or 50 KB | landed |
+| B15 | A shell timeout says that the shell had already exited (1.12) | Plain timeout message | landed |
 | B16 | `read` names the image file; the "no image support" note is a detail, not text (1.6, 1.11) | Old texts; the note stays after a model switch | landed |
 | B17 | Tool search follows local `$ref`; a namespace's own words do not match all its tools (1.5.1, 1.9) | MCP tools with `$defs` are not found by their parameters; every tool matches | landed for durable sessions. The ordinary loop follows Pi's coding agent |
 | B18 | Code mode warns when a schema-less tool's text was cut (1.8) | Silent | landed |
 | B19 | A direct call of a script-only tool says how to reach it (1.11) | "Tool X is not available" | landed |
 | B20 | A script whose deadline passed while it did not run lists the calls it made (1.11) | Empty list | landed |
-| B21 | A tool result's duration runs from the call's first run (1.6) | The last attempt's time | open |
+| B21 | A tool result's duration runs from the call's first run (1.6) | The last attempt's time | open; goes with B31, since only a parked call runs several times without being cut off |
 | B22 | Transcript gaps: one gap per run, no lost `earlier` marker (1.11) | Three wrong cases; display only, no product module uses the class | landed |
-| B23 | Retry status carries `from`; untagged section keys are free text; image tokens are summed (1.9, 1.9.1) | Old shapes | open |
-| B24 | Tagged unions for parks, wraps, hook results, commit results (1.6.1) | Python has its own types or untagged dictionaries | hook results: open. The others are left out: pipy's types already tell them apart |
+| B23 | Retry status carries `from`; untagged section keys are free text; image tokens are summed (1.9, 1.9.1) | Old shapes | landed for `from` (compaction retries; pipy stores no generation retry status) and the keys. Image tokens left out: no pipy provider reports them |
+| B24 | Tagged unions for parks, wraps, hook results, commit results (1.6.1) | Python has its own types or untagged dictionaries | left out: pipy's types and the one key of each hook result already tell them apart |
 
 ### New features
 

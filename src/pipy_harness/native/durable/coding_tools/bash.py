@@ -1,8 +1,9 @@
 """Durable ``bash`` and ``powershell`` on the call's environment (DE33e).
 
-Ported from Pi durable 1.5.0 ``src/tools/bash.ts`` (pin ``f9a26365``):
-``createBashTool``, ``createPowerShellTool``, ``validateTimeout``,
-``prepareExecution`` and ``runCommand``.
+Ported from Pi durable ``src/tools/bash.ts`` (1.5.0, then 1.12.0: bridge rows
+B14 and B15): ``createBashTool``, ``createPowerShellTool``,
+``validateTimeout``, ``prepareExecution``, ``runCommand``, ``programOutput``
+and ``timeoutMessage``.
 
 * The command runs through ``env.exec`` of the call's environment
   (``require_env``): ``bash`` as a string through the environment's shell,
@@ -19,7 +20,10 @@ Ported from Pi durable 1.5.0 ``src/tools/bash.ts`` (pin ``f9a26365``):
   info diagnostic.
 * The result has no output of its own: it is the retained output. A
   nonzero exit is an error result with an ``exit_code`` diagnostic; the
-  structured output repeats the retained output with the exit code.
+  structured output has the output with the exit code. A program that made
+  the call (a code mode script) gets up to 1 MiB of it from the spill file,
+  the start and the end of a longer one; a model's call has the retained
+  output there, since nothing reads it.
 * Where Pi's tool throws (an invalid timeout, no environment, a timeout,
   an abort the call did not ask for, any other execution error) the tool
   returns what Pi's Harness makes of the throw: an error result that keeps
@@ -41,6 +45,7 @@ from typing import Any
 
 from pipy_harness.native.tools.base import (
     RETAINED_OUTPUT,
+    RetainedOutputSnapshot,
     ToolContext,
     ToolDefinition,
     ToolExecutionResult,
@@ -50,14 +55,17 @@ from pipy_harness.native.tools.truncate import DEFAULT_MAX_BYTES, DEFAULT_MAX_LI
 
 from ..call_env import require_env
 from ..compaction import _js_number
+from ..env.decode import StreamDecoder
 from ..env.launch import guarded_launches
-from ..env.results import Err, ExecutionError, Ok
+from ..env.results import Err, ExecutionError, Ok, ShellExited
 from ..env.types import (
+    Cancel,
     ExecutionEnv,
     ShellExecResult,
     ShellOutputInfo,
     ShellSpillOptions,
 )
+from ..tool_output_window import sanitize_output
 
 MAX_TIMEOUT_SECONDS = 2_147_483_647 / 1000
 
@@ -95,12 +103,15 @@ SHELL_STRUCTURED_OUTPUT_SCHEMA: dict[str, Any] = {
         "output": {
             "type": "string",
             "description": (
-                "Combined stdout and stderr: the retained tail, as the model sees it"
+                "Combined stdout and stderr, whole up to 1 MiB (or the tool's own "
+                "byte limit, when higher). Longer output keeps its start and end "
+                "around an omission marker; when the full output's file cannot be "
+                "read, only its end."
             ),
         },
         "truncated": {
             "type": "boolean",
-            "description": "Whether earlier output was dropped",
+            "description": ("Whether `output` omits part of the command's output"),
         },
         "fullOutputPath": {
             "type": "string",
@@ -112,7 +123,7 @@ SHELL_STRUCTURED_OUTPUT_SCHEMA: dict[str, Any] = {
 }
 
 _LIMITS = (
-    f"Output is truncated to last {DEFAULT_MAX_LINES} lines or "
+    f"The output you see is truncated to last {DEFAULT_MAX_LINES} lines or "
     f"{DEFAULT_MAX_BYTES // 1024}KB (whichever is hit first). If truncated, full "
     "output is saved to a temp file. Optionally provide a timeout in seconds."
 )
@@ -280,18 +291,19 @@ class ShellTool:
                     break
         if result is None:
             raise _Thrown("No command to run")
-        return _answer(result, timeout, request, context)
+        return _answer(result, timeout, env, request, context)
 
 
 def _answer(
     result: Ok[ShellExecResult] | Err[ExecutionError],
     timeout: float | None,
+    env: ExecutionEnv,
     request: ToolRequest,
     context: ToolContext,
 ) -> ToolExecutionResult:
     """The tool's result: the spill diagnostic, an error result for a
     nonzero exit, a throw for a failure such as a timeout; the structured
-    output repeats the retained output with the exit code."""
+    output has the output for programs with the exit code."""
 
     spill_path = (
         result.value.spill_path if isinstance(result, Ok) else result.error.spill_path
@@ -306,15 +318,15 @@ def _answer(
         if error.code == "aborted" and cancel is not None and cancel.is_set():
             raise error
         if error.code == "timeout":
-            raise _Thrown(f"Command timed out after {_js_number(timeout or 0)} seconds")
+            raise _Thrown(_timeout_message(timeout, error.exited))
         if error.code == "aborted":
             raise _Thrown("Command aborted")
         raise _Thrown(error.message)
     exit_code = result.value.exit_code
-    retained = context.retained_output()
+    output = _program_output(env, spill_path, context)
     structured: dict[str, object] = {
-        "output": retained.text,
-        "truncated": retained.truncated,
+        "output": output.text,
+        "truncated": output.truncated,
     }
     if spill_path is not None:
         structured["fullOutputPath"] = spill_path
@@ -331,6 +343,107 @@ def _answer(
         is_error=exit_code != 0,
         provider_correlation_id=request.provider_correlation_id,
         structured_content=structured,
+    )
+
+
+# The most bytes of the spill file a program gets; more when the model's
+# limit is higher, so it never gets less.
+PROGRAM_OUTPUT_BYTES = 1024 * 1024
+
+
+def _program_output(
+    env: ExecutionEnv, spill_path: str | None, context: ToolContext
+) -> RetainedOutputSnapshot:
+    """Pi ``programOutput``: the retained tail, or, when that dropped
+    something and another tool made the call, what the spill file holds.
+    Without a window the host's output is transformed, or the file cannot be
+    read: then the tail stands, since the command ran and its result must
+    not be lost to that."""
+
+    retained = context.retained_output()
+    window = getattr(context, "output_window", None)
+    if (
+        not retained.truncated
+        or spill_path is None
+        or window is None
+        or getattr(context, "caller", "model") == "model"
+    ):
+        return retained
+    limit = max(PROGRAM_OUTPUT_BYTES, window.max_bytes)
+    spilled = _read_spill(env, spill_path, limit, context.cancel_event)
+    cancel = context.cancel_event
+    if cancel is not None and cancel.is_set():
+        # A cancel fails the read too; it ends the call, which must not reach
+        # ``afterTool`` as a success.
+        raise ExecutionError("aborted", "aborted")
+    return retained if spilled is None else spilled
+
+
+def _read_spill(
+    env: ExecutionEnv, path: str, max_bytes: int, cancel: Cancel | None
+) -> RetainedOutputSnapshot | None:
+    """Pi ``readSpill``: the spilled output, sanitized like the retained one,
+    whole within ``max_bytes``, else its first and last halves of that around
+    a marker; ``None`` when the file cannot be read, or not all that is asked
+    of it."""
+
+    opened = env.open_binary_reader(path, cancel=cancel)
+    if isinstance(opened, Err):
+        return None
+    reader = opened.value
+
+    def read(offset: int, length: int) -> bytes | None:
+        found = reader.read(offset, length, cancel=cancel)
+        whole = isinstance(found, Ok) and len(found.value) == length
+        return found.value if isinstance(found, Ok) and whole else None
+
+    try:
+        info = reader.info(cancel=cancel)
+        if isinstance(info, Err):
+            return None
+        size = info.value.size
+        if size <= max_bytes:
+            whole = read(0, size)
+            if whole is None:
+                return None
+            decoder = StreamDecoder()
+            text = decoder.decode(whole) + decoder.decode()
+            return RetainedOutputSnapshot(sanitize_output(text), False)
+        half = max_bytes // 2
+        head = read(0, half)
+        tail = None if head is None else read(size - half, half)
+        if head is None or tail is None:
+            return None
+        # A character cut by the tail's start: at most three continuation
+        # bytes. The head's decoder holds back the one its end cuts, which
+        # the count leaves out.
+        start = 0
+        while start < 3 and start < len(tail) and tail[start] & 0xC0 == 0x80:
+            start += 1
+        first = sanitize_output(StreamDecoder().decode(head))
+        last = sanitize_output(tail[start:].decode("utf-8", "replace"))
+        omitted = size - 2 * half + start
+        return RetainedOutputSnapshot(
+            f"{first}\n\n[... {omitted} bytes omitted ...]\n\n{last}", True
+        )
+    finally:
+        reader.close()
+
+
+def _timeout_message(timeout: float | None, exited: ShellExited | None) -> str:
+    """Pi ``timeoutMessage``: when the shell had exited before the deadline
+    it gives the exit code, so a command that finished and failed is not
+    taken for a slow one."""
+
+    timed_out = f"Command timed out after {_js_number(timeout or 0)} seconds"
+    if exited is None:
+        return timed_out
+    # JavaScript ``Math.round``: halves go up.
+    after = _js_number(math.floor(exited.after_ms / 100 + 0.5) / 10)
+    return (
+        f"{timed_out}. The shell exited with code {exited.exit_code} after {after} "
+        "seconds, but background processes it started kept writing output until "
+        "the timeout."
     )
 
 

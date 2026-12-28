@@ -180,6 +180,9 @@ class DurableToolContext(ToolContext):
     # The call's environment (Pi ``ToolExecutionApi.env``, DE32b2), built
     # when it executes; ``None`` without the Session's builder.
     env: ExecutionEnv | None = field(default=None, kw_only=True, repr=False)
+    # Who called (Pi ``api.caller``): the model, or another tool, whose
+    # program reads the structured output.
+    caller: Literal["model", "tools"] = field(default="model", kw_only=True)
     # The task's signal: the worker claims it to enter the port (DE36a2).
     _signal: TaskSignal | None = field(default=None, kw_only=True, repr=False)
 
@@ -511,6 +514,7 @@ async def _transport(
     nested: Any = None,
     agent: Any = None,
     limits: Tree | None = None,
+    caller: Literal["model", "tools"] = "model",
 ) -> tuple[ToolExecutionOutcome, OwnedJson]:
     cancelled = threading.Event()
 
@@ -573,6 +577,7 @@ async def _transport(
                 nested_tools=nested,
                 api=api,
                 env=cast("ExecutionEnv | None", env),
+                caller=caller,
                 _signal=context.signal,
             )
             outcome, failure, seconds = await _invoked(
@@ -1180,6 +1185,7 @@ class _Tool:
                     nested,
                     None if hooks is None else hooks.agent,
                     registration.limits,
+                    caller="tools" if is_nested(record) else "model",
                 )
             finally:
                 # Calls a thread of the tool still has under way end first.

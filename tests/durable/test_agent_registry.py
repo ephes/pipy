@@ -148,6 +148,7 @@ def test_installs_replaces_in_place_and_uninstalls_by_name():
             "two sections",
         ),
         (Extension("x", sections=(section("Bad Key", ""),)), "must match"),
+        (Extension("x", sections=(section("", "", tag=False),)), "without a key"),
         (Extension("x", sections=(section("instructions", ""),)), "reserved"),
         (Extension("x", tasks=(task("pi.generation"),)), "already installed"),
         (Extension("x", tasks=(task("pi.compaction"),)), "already installed"),
@@ -354,6 +355,15 @@ def test_a_wrapper_that_raises_or_renames_drops_its_target_and_is_reported():
     ]
 
 
+def test_an_untagged_section_s_key_is_free_text():
+    """Pi 1.9: only a tagged section's key names a tag in the prompt."""
+    registry: Registry[Tool] = Registry()
+    free = section("Project notes (v2)", "Notes.", tag=False)
+    registry.install(Extension("x", sections=(free,)))
+    (extension,) = registry.snapshot().installed()
+    assert [s.key for s in extension.sections] == ["Project notes (v2)"]
+
+
 def test_sections_order_by_extension_and_instructions_render_last_unwrapped():
     def exclaim(inner: PromptSection) -> PromptSection:
         async def render(prompt) -> str | None:
@@ -515,6 +525,11 @@ def test_configure_replaces_clears_and_keeps_fields(store):
         instructions="Be terse.",
         cwd="/w",
         max_turns=3,
+        compaction={
+            "keepRecentTokens": 0,
+            "enabled": None,
+            "modelOverrides": {"p/m": {"reserveTokens": 10, "enabled": False}},
+        },
     )
     session.commit(lambda tx: configure(tx, cid, change))
     session.commit(
@@ -531,6 +546,11 @@ def test_configure_replaces_clears_and_keeps_fields(store):
         "instructions": "Be terse.",
         "cwd": "/w",
         "maxTurns": 3,
+        # Pi 1.12: stored without the unset fields.
+        "compaction": {
+            "keepRecentTokens": 0,
+            "modelOverrides": {"p/m": {"enabled": False, "reserveTokens": 10}},
+        },
     }
 
 
@@ -544,6 +564,13 @@ def test_configure_replaces_clears_and_keeps_fields(store):
         AgentChange(extensions="coding"),
         AgentChange(model=("p", "m")),  # type: ignore[arg-type]
         AgentChange(cwd=7),  # type: ignore[arg-type]
+        AgentChange(compaction={"reserveTokens": -1}),
+        AgentChange(compaction={"keepRecentTokens": True}),
+        AgentChange(compaction={"modelOverrides": {"p/m": {"backgroundTokens": 1.5}}}),
+        AgentChange(compaction={"modelOverrides": {"p/m": {"modelOverrides": {}}}}),
+        AgentChange(compaction={"enabled": 1}),
+        AgentChange(compaction={"contextWindow": 5}),
+        AgentChange(compaction=["enabled"]),  # type: ignore[arg-type]
     ],
 )
 def test_a_refused_change_writes_nothing(store, change):

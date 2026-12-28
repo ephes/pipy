@@ -43,6 +43,7 @@ if TYPE_CHECKING:
 
     from .agent import AgentChange
     from .conversation_drain import Route
+    from .inbox import AbortResult
     from .ordinary_ownership import _AsyncOwnedLive
     from .records import ConversationRecord, EntryRecord
     from .scheduler import TaskScheduler, TaskTx, _Invocation
@@ -96,13 +97,13 @@ async def _mark(
     tx: AsyncTx,
     cid: int,
     background: bool,
-) -> tuple[tuple[int, ...], Route]:
+) -> tuple[tuple[int, ...], Route, AbortResult]:
     """Pi ``abortConversation``'s commit, inside the invocation's gate; the
-    reached tasks and who runs their cleanup."""
+    reached tasks, who runs their cleanup and the withdrawn inputs."""
     from .conversation_drain import route, usable
     from .generation_tasks import generation_migrates
-    from .inbox import withdraw_queued_inputs
-    from .ordinary_abort import _mark_row
+    from .inbox import AbortResult
+    from .ordinary_abort import _mark_row, withdraw_inputs
     from .ordinary_ownership import _capture_async
     from .product_values import DurableProductError
     from .records import TaskRecord
@@ -143,14 +144,15 @@ async def _mark(
         raise DurableProductError("not_supported")
     # The mark's commit withdraws the queued inputs of every conversation in
     # scope; queued writes stay.
-    for scope in ownership.conversations_in_scope(cid, background=background):
-        await withdraw_queued_inputs(tx, scope)
-    return reached, runner
+    withdrawn = await withdraw_inputs(
+        tx, ownership.conversations_in_scope(cid, background=background)
+    )
+    return reached, runner, AbortResult(withdrawn)
 
 
 async def abort_conversation(
     scheduler: TaskScheduler, invocation: _Invocation, cid: int, background: object
-) -> None:
+) -> AbortResult:
     """A handle's ``abort`` (Pi ``ConversationHandle.abort``)."""
     from .background_lane import beside
     from .conversation_drain import awaiting, wait_for_idle
@@ -160,11 +162,15 @@ async def abort_conversation(
     crossing = background
     scheduler._check(invocation)
 
-    async def change(tx: AsyncTx, _current: Tree) -> tuple[tuple[int, ...], Route]:
+    async def change(
+        tx: AsyncTx, _current: Tree
+    ) -> tuple[tuple[int, ...], Route, AbortResult]:
         return await _mark(scheduler, invocation, tx, cid, crossing)
 
-    marked: tuple[tuple[int, ...], Route] = await scheduler._gated(invocation, change)
-    reached, runner = marked
+    marked: tuple[tuple[int, ...], Route, AbortResult] = await scheduler._gated(
+        invocation, change
+    )
+    reached, runner, result = marked
     if crossing and reached:
 
         def ended() -> bool | None:
@@ -190,6 +196,7 @@ async def abort_conversation(
         else:
             await awaiting(scheduler, invocation, cid, until_ended, background=True)
     await wait_for_idle(scheduler, invocation, cid)
+    return result
 
 
 async def withdraw(tx: AsyncTx, sid: int, cid: int | None = None) -> Withdrawn:

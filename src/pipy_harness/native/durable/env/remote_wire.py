@@ -37,7 +37,11 @@ from dataclasses import astuple, dataclass
 from typing import Any
 
 from pipy_harness.native.durable.env.line_scan import LineScan
-from pipy_harness.native.durable.env.results import ExecutionError, FileError
+from pipy_harness.native.durable.env.results import (
+    ExecutionError,
+    FileError,
+    ShellExited,
+)
 from pipy_harness.native.durable.env.types import (
     DirPage,
     FailedChange,
@@ -144,6 +148,9 @@ def encode_error(error: FileError | ExecutionError) -> dict[str, Any]:
         "code": error.code,
         "message": error.message,
         "spill_path": error.spill_path,
+        "exited": None
+        if error.exited is None
+        else [error.exited.exit_code, error.exited.after_ms],
     }
 
 
@@ -152,6 +159,8 @@ def decode_error(data: dict[str, Any]) -> FileError | ExecutionError:
         return FileError(data["code"], data["message"], data.get("path"))
     error = ExecutionError(data["code"], data["message"])
     error.spill_path = data.get("spill_path")
+    exited = data.get("exited")
+    error.exited = None if exited is None else ShellExited(exited[0], exited[1])
     return error
 
 

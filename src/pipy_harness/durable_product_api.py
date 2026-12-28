@@ -74,6 +74,7 @@ from .native.durable.generation_tasks import GENERATION_NAME
 from .native.durable.generation_transport import host_thread, owned_call
 from .native.durable.inbox import (
     INBOX,
+    AbortResult,
     input_entry,
     queue_modes,
 )
@@ -312,12 +313,11 @@ def _provider_text(value: object) -> str | None:
     return value
 
 
-def _input_policy(when_idle: object, when_busy: object) -> None:
-    if when_idle not in (None, "reject") or when_busy not in (
-        None,
-        "steer",
-        "followUp",
-        "reject",
+def _input_policy(when_idle: object, when_busy: object, on_abort: object) -> None:
+    if (
+        when_idle not in (None, "reject")
+        or when_busy not in (None, "steer", "followUp", "reject")
+        or on_abort not in (None, "withdraw", "keep")
     ):
         raise DurableProductError("invalid_request")
 
@@ -507,6 +507,7 @@ class DurableProductSession:
         request_id: str | None = None,
         when_idle: str | None = None,
         when_busy: str | None = None,
+        on_abort: str | None = None,
         provider_text: str | None = None,
         held_mark: int | None = None,
         **unsupported: object,
@@ -516,6 +517,9 @@ class DurableProductSession:
         ``when_idle="reject"`` refuses an idle conversation with ``idle``
         before any write. Busy input queues as a follow-up by default.
         ``when_busy`` accepts ``followUp``, ``steer``, or ``reject``.
+        ``on_abort="keep"`` leaves the input queued when an abort withdraws
+        the others, as a failed run leaves its queue: the next input places
+        it. ``withdraw()`` takes it back either way.
         ``provider_text`` (DE44t, the ordinary routes' ``@path`` excerpts)
         is what every request of the run the input is placed in sends
         instead of its text; it is stored privately with the submission and
@@ -529,7 +533,7 @@ class DurableProductSession:
         refuse_options(unsupported)
         self._check("durable_submit")
         self._mutation_gate()
-        _input_policy(when_idle, when_busy)
+        _input_policy(when_idle, when_busy, on_abort)
         held = self._held_inputs()
         started = None
         if held is not None:
@@ -542,6 +546,7 @@ class DurableProductSession:
                 _user_message(content),
                 when_idle=when_idle,
                 when_busy=when_busy,
+                on_abort=on_abort,
                 provider_text=provider_text,
                 started=started,
             )
@@ -832,6 +837,7 @@ class DurableProductSession:
                 draft.key,
                 draft.when_idle,
                 when_busy=draft.when_busy,
+                on_abort=draft.on_abort,
                 busy_only=busy_only,
                 explicit=explicit,
                 provider_text=draft.provider_text,
@@ -900,6 +906,7 @@ class DurableProductSession:
         request_id: str | None = None,
         when_idle: str | None = None,
         when_busy: str | None = None,
+        on_abort: str | None = None,
     ) -> DurableAdmission:
         """Admit inside the caller's ``acommit()`` (Pi ``submit(tx, draft)``).
 
@@ -915,13 +922,14 @@ class DurableProductSession:
             self._mutation_gate()
             if kind not in ("input", "continue"):
                 raise DurableProductError("invalid_request")
-            _input_policy(when_idle, when_busy)
+            _input_policy(when_idle, when_busy, on_abort)
             key = request_key(request_id)
             if kind == "continue":
                 if (
                     content is not None
                     or when_idle is not None
                     or when_busy is not None
+                    or on_abort is not None
                 ):
                     raise DurableProductError("invalid_request")
                 message = None
@@ -936,6 +944,7 @@ class DurableProductSession:
                 key,
                 when_idle,
                 when_busy=when_busy,
+                on_abort=on_abort,
                 in_commit=True,
             )
 
@@ -950,6 +959,7 @@ class DurableProductSession:
         when_idle: str | None,
         *,
         when_busy: str | None = None,
+        on_abort: str | None = None,
         in_commit: bool = False,
         busy_only: bool = False,
         explicit: bool = False,
@@ -997,7 +1007,14 @@ class DurableProductSession:
                 await admit_product_queue(
                     tx,
                     cid,
-                    InputDraft(kind, key, message, entry, when_busy=when_busy),
+                    InputDraft(
+                        kind,
+                        key,
+                        message,
+                        entry,
+                        when_busy=when_busy,
+                        on_abort=on_abort,
+                    ),
                 ),
                 message,
                 provider_text,
@@ -1022,7 +1039,7 @@ class DurableProductSession:
             queued = await admit_product_queue(
                 tx,
                 cid,
-                InputDraft(kind, key, message, entry, system=system),
+                InputDraft(kind, key, message, entry, on_abort=on_abort, system=system),
                 idle_modes=queue_modes(self._config.queue_modes),
             )
             _started(started, queued)
@@ -2491,7 +2508,7 @@ class DurableProductSession:
     async def inject(self, *args: object, **kwargs: object) -> None:
         raise UnsupportedDurableCapability
 
-    async def abort(self, **unsupported: object) -> None:
+    async def abort(self, **unsupported: object) -> AbortResult:
         """Abort the conversation's live work (Pi ``Conversation.abort``).
 
         One commit marks every live foreground task of the conversation (the
@@ -2510,34 +2527,41 @@ class DurableProductSession:
         invalid retry evidence or a changed task version), unless a
         ``resume()`` or compaction drive past its own preflight executes;
         ``closed``;
-        ``incompatible`` for options.
+        ``incompatible`` for options. Returns the inputs it withdrew
+        (``AbortResult.withdrawn``), so a host can hand them back; an input
+        submitted with ``on_abort="keep"`` stays queued and is not among
+        them.
         """
         refuse_options(unsupported)
-        await self._abort_reached()
+        _reached, result = await self._abort_reached()
+        return result
 
-    async def _abort_reached(self) -> tuple[int, ...]:
-        """``abort()`` returning the marked task IDs (private for the RPC
+    async def _abort_reached(self) -> tuple[tuple[int, ...], AbortResult]:
+        """``abort()`` returning the marked task IDs too (private for the RPC
         ``abort``)."""
         self._check("durable_abort")
         self._mutation_gate()
         return await asyncio.shield(self._spawn(self._abort))
 
-    async def _abort(self) -> tuple[int, ...]:
+    async def _abort(self) -> tuple[tuple[int, ...], AbortResult]:
         cid = self._conversation_id
         definitions = {identity(d.name): d for d in self._config.definitions()}
 
-        async def mark(tx: AsyncTx) -> tuple[int, ...]:
+        async def mark(tx: AsyncTx) -> tuple[tuple[int, ...], AbortResult]:
             return await mark_scope(
                 tx, cid, False, definitions, check=self._abort_check
             )
 
         try:
-            reached: tuple[int, ...] = await self._session.acommit(mark)
+            marked: tuple[tuple[int, ...], AbortResult] = await self._session.acommit(
+                mark
+            )
         except UnsupportedTaskExecution:
             # A task whose definition version differs (as a resume refuses).
             raise DurableProductError("incompatible") from None
         except Exception as error:  # noqa: BLE001 - payload-free refusals
             raise product_error(error) from None
+        reached, result = marked
         # A resume or a compaction drive executing now retires the marked
         # work; a compaction call parked until the next resume drives none.
         while reached and self._executing():
@@ -2550,7 +2574,7 @@ class DurableProductSession:
             if not work:
                 break
             await asyncio.wait(work, return_when=asyncio.FIRST_COMPLETED)
-        return reached
+        return reached, result
 
     async def _abort_pending(self, reached: tuple[int, ...]) -> bool:
         """Whether marked work is still live (private for the RPC ``abort``)."""

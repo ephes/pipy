@@ -277,7 +277,7 @@ def manager(tmp_path: Path, **compaction: Any) -> SettingsManager:
 
 def policy(settings: SettingsManager | None) -> Any:
     source: Any = ordinary_startup.harness_settings(settings)
-    return compaction_policy(resolve_settings(source()), "openai", "gpt-test")
+    return compaction_policy(resolve_settings(source()), "openai", "gpt-test", None)
 
 
 def test_the_settings_are_the_session_s_policy(tmp_path: Path) -> None:
@@ -316,7 +316,7 @@ def test_a_model_has_its_own_context_window_ceiling() -> None:
         compaction={"contextWindow": 9000, "modelOverrides": models}
     )
     for model, ceiling in (("gpt-test", 500), ("gpt-other", 9000)):
-        found = compaction_policy(resolve_settings(settings), "openai", model)
+        found = compaction_policy(resolve_settings(settings), "openai", model, None)
         assert found.window(128_000) == ceiling
 
 

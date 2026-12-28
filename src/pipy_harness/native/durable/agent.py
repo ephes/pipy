@@ -1,9 +1,9 @@
-"""Per-conversation agent configuration (DE21b, Pi 1.5.0 ``harness/agent.ts``).
+"""Per-conversation agent configuration (DE21b, Pi ``harness/agent.ts``).
 
 A conversation's agent is stored in its ``pi.agent`` document: the model and
 thinking level, the selected extensions, the enabled tools (``tools``), the
-tools offered to the model (``modelTools``), instructions, ``cwd`` and
-``maxTurns``. The document is rewindable, so a fork starts from the agent at
+tools offered to the model (``modelTools``), instructions, ``cwd``,
+``maxTurns`` and ``compaction`` settings (Pi 1.12). The document is rewindable, so a fork starts from the agent at
 its fork entry. :func:`resolve_agent` combines the stored state with a
 registry snapshot and the resolved host settings:
 
@@ -99,6 +99,11 @@ class AgentChange:
     instructions: str | None = UNSET
     cwd: str | None = UNSET
     max_turns: int | None = UNSET
+    # Pi ``CompactionSettings`` by its field names: ``enabled``,
+    # ``reserveTokens``, ``keepRecentTokens``, ``backgroundTokens`` and
+    # ``modelOverrides`` (those by ``provider/modelId``). Replaces the stored
+    # settings as a whole; a field given as ``None`` is unset.
+    compaction: Mapping[str, object] | None = UNSET
 
 
 def _name(item: object) -> str:
@@ -154,6 +159,54 @@ def _model(model: object) -> object:
     return {"provider": model.provider, "modelId": model.model_id}
 
 
+_COMPACTION_TOKENS = ("reserveTokens", "keepRecentTokens", "backgroundTokens")
+
+
+def _compaction_fields(policy: object, path: str) -> dict[str, object]:
+    """Pi ``compactionFields``: the set fields, or a refusal."""
+    if not isinstance(policy, Mapping):
+        raise TypeError(f"{path} must be a mapping of compaction settings")
+    unknown = set(policy) - {"enabled", *_COMPACTION_TOKENS}
+    if unknown:
+        raise ValueError(f"{path} has unknown fields: {sorted(map(str, unknown))}")
+    fields: dict[str, object] = {}
+    enabled = policy.get("enabled")
+    if enabled is not None:
+        if type(enabled) is not bool:
+            raise TypeError(f"{path}.enabled must be a bool")
+        fields["enabled"] = enabled
+    for key in _COMPACTION_TOKENS:
+        value = policy.get(key)
+        if value is None:
+            continue
+        if type(value) is not int or not 0 <= value <= 2**53 - 1:
+            raise ValueError(
+                f"compaction.{key} must be an integer 0 or more, got {value!r}"
+            )
+        fields[key] = value
+    return fields
+
+
+def _compaction(settings: object) -> object:
+    """Pi ``compactionSettings``: a stored copy without unset fields."""
+    if settings is UNSET or settings is None:
+        return settings
+    if not isinstance(settings, Mapping):
+        raise TypeError("compaction must be a mapping of compaction settings")
+    policy = {key: value for key, value in settings.items() if key != "modelOverrides"}
+    fields = _compaction_fields(policy, "compaction")
+    overrides = settings.get("modelOverrides")
+    if overrides is None:
+        return fields
+    if not isinstance(overrides, Mapping) or any(type(k) is not str for k in overrides):
+        raise TypeError("compaction.modelOverrides must be a mapping by model name")
+    fields["modelOverrides"] = {
+        key: _compaction_fields(override, f"compaction.modelOverrides[{key!r}]")
+        for key, override in overrides.items()
+    }
+    return fields
+
+
 def _scalars(change: AgentChange) -> None:
     level = change.thinking_level
     if level is not UNSET and level is not None:
@@ -191,6 +244,7 @@ def validated_change(change: AgentChange) -> dict[str, object]:
         "instructions": change.instructions,
         "cwd": change.cwd,
         "maxTurns": change.max_turns,
+        "compaction": _compaction(change.compaction),
     }
 
 
@@ -283,6 +337,8 @@ class Agent(Generic[ToolT]):
     instructions: str | None = None
     cwd: str | None = None
     max_turns: int | None = None
+    # This conversation's compaction settings over the harness's.
+    compaction: Mapping[str, Any] | None = None
 
 
 def _is(left: str, right: str) -> bool:
@@ -506,4 +562,5 @@ def resolve_agent(
         instructions=instructions,
         cwd=stored.get("cwd"),
         max_turns=stored.get("maxTurns"),
+        compaction=stored.get("compaction"),
     )

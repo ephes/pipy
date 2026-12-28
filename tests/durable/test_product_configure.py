@@ -29,6 +29,7 @@ from test_run_ownership import NONCE, fail_a_answer_b
 from test_submission_settlement import Failing
 from test_sync_product_session import texts
 
+from pipy_harness.native.durable.agent import AgentChange, aconfigure
 from pipy_harness.native.durable.generation_backoff import GenerationRetry
 from pipy_harness.native.durable.inspection_read import peek_document, tasks
 from pipy_harness.native.durable.product_settings import SETTINGS
@@ -273,6 +274,12 @@ def test_auto_compaction_on_starts_the_threshold_compaction(tmp_path, monkeypatc
             await product.submit(text("u5", LARGE))
             await product.resume()
             assert len(await compactions(product)) == 1
+            # The conversation's own setting (Pi 1.12) beats the session's.
+            change = AgentChange(compaction={"enabled": False})
+            await product._session.acommit(
+                lambda tx: aconfigure(tx, product._conversation_id, change)
+            )
+            assert (await product.configuration()).auto_compaction is False
 
     asyncio.run(asyncio.wait_for(run(), 60))
 

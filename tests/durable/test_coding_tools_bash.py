@@ -25,6 +25,7 @@ from pipy_harness.native.durable.coding_tools.bash import (
     BASH_SCHEMA,
     MAX_TIMEOUT_SECONDS,
     POWERSHELL_ARGS,
+    PROGRAM_OUTPUT_BYTES,
     SHELL_STRUCTURED_OUTPUT_SCHEMA,
     UTF8_OUTPUT,
     BashExecution,
@@ -33,13 +34,19 @@ from pipy_harness.native.durable.coding_tools.bash import (
 )
 from pipy_harness.native.durable.env import launch
 from pipy_harness.native.durable.env.local import LocalExecutionEnv
-from pipy_harness.native.durable.env.results import Err, ExecutionError, Ok
+from pipy_harness.native.durable.env.results import (
+    Err,
+    ExecutionError,
+    Ok,
+    ShellExited,
+)
 from pipy_harness.native.durable.env.types import (
     ShellExecResult,
     ShellOutputInfo,
     ShellOutputSkip,
     ShellOutputWindow,
 )
+from pipy_harness.native.durable.tool_output_window import sanitize_output
 from pipy_harness.native.durable.tool_progress_values import ProgressRefused, Tail
 from pipy_harness.native.tools.base import (
     RETAINED_OUTPUT,
@@ -297,6 +304,145 @@ def test_a_timeout_message_prints_the_seconds_as_javascript_does(
     ]
 
 
+@pytest.mark.parametrize(
+    ("after_ms", "shown"), [(240, "0.2"), (250, "0.3"), (1000, "1"), (20, "0")]
+)
+def test_a_timeout_after_the_shell_exited_gives_its_exit_code(
+    tmp_path, after_ms, shown
+):
+    """Pi 1.12 (#11613): a command that failed at once and left a process
+    holding its output is not taken for a slow one."""
+
+    def answer(command, options):
+        error = ExecutionError("timeout", "timeout:1")
+        error.exited = ShellExited(3, after_ms)
+        return Err(error)
+
+    result, api = run(
+        create_bash_tool(), {"command": "x", "timeout": 1}, Recording(tmp_path, answer)
+    )
+    assert result.is_error
+    assert harness(api) == [
+        (
+            "error",
+            "tool_error",
+            f"Command timed out after 1 seconds. The shell exited with code 3 "
+            f"after {shown} seconds, but background processes it started kept "
+            "writing output until the timeout.",
+        )
+    ]
+
+
+def test_a_real_timeout_after_the_shell_exited_gives_its_exit_code(tmp_path):
+    _result, api = run(
+        create_bash_tool(),
+        {"command": "(while :; do echo x; done) & exit 3", "timeout": 1},
+        local(tmp_path),
+    )
+    (_severity, _code, message) = harness(api)[-1]
+    assert re.match(
+        r"Command timed out after 1 seconds\. The shell exited with code 3 after "
+        r"[01](\.\d)? seconds, but",
+        message,
+    )
+
+
+# -- what a program gets of a long output (Pi 1.12) ----------------------------
+
+
+class ProgramApi(Api):
+    """A call made by another tool, whose window dropped output."""
+
+    def __init__(self, env, *, caller="tools", **options):
+        options.setdefault("window", ShellOutputWindow(100, 10, 100, 1024))
+        super().__init__(env, **options)
+        self.caller = caller
+
+    def retained_output(self):
+        return RetainedOutputSnapshot("the tail", True)
+
+
+def spilled(tmp_path, content, **options):
+    """The structured output of a call whose spill file holds ``content``."""
+
+    spill = tmp_path / "spill.log"
+    if content is not None:
+        spill.write_bytes(content)
+    env = Recording(
+        tmp_path, lambda command, options: Ok(ShellExecResult(0, str(spill)))
+    )
+    tool = create_bash_tool()
+    api = ProgramApi(env, **options)
+    result = tool.invoke(request(tool, {"command": "x"}), cast(Any, api))
+    structured = cast(dict[str, Any], result.structured_content)
+    assert structured["exitCode"] == 0
+    assert structured["fullOutputPath"] == str(spill)
+    return structured["output"], structured["truncated"]
+
+
+def test_a_program_gets_the_whole_output_from_the_spill_file(tmp_path):
+    text = "line \x1b[31mred\x1b[0m é\r\n" * 5000
+    output, truncated = spilled(tmp_path, b"\xef\xbb\xbf" + text.encode())
+    assert not truncated
+    assert output == sanitize_output(text)
+    assert "\x1b" not in output and output.startswith("line red é")
+    exact = b"x" * PROGRAM_OUTPUT_BYTES
+    assert spilled(tmp_path, exact) == (exact.decode(), False)
+
+
+@pytest.mark.parametrize("shift", range(4))
+def test_a_longer_output_keeps_its_start_and_end_at_whole_characters(tmp_path, shift):
+    body = "😀" * (PROGRAM_OUTPUT_BYTES // 2)
+    data = b"a" * shift + body.encode() + b"end"
+    output, truncated = spilled(tmp_path, data)
+    assert truncated
+    match = re.fullmatch(
+        r"(a*😀+)\n\n\[\.\.\. (\d+) bytes omitted \.\.\.\]\n\n(😀+end)", output
+    )
+    assert match is not None
+    half = PROGRAM_OUTPUT_BYTES // 2
+    head, tail = match.group(1).encode(), match.group(3).encode()
+    assert half - 3 <= len(head) <= half and half - 3 <= len(tail) <= half
+    # What the head's end cut is held back but not counted, as in Pi.
+    assert int(match.group(2)) == len(data) - half - len(tail)
+
+
+def test_a_program_never_gets_less_than_the_models_limit(tmp_path):
+    data = b"x" * (PROGRAM_OUTPUT_BYTES + 1)
+    window = ShellOutputWindow(PROGRAM_OUTPUT_BYTES * 2, 10, 100, 1024)
+    assert spilled(tmp_path, data, window=window) == (data.decode(), False)
+
+
+def test_the_tail_stands_for_the_model_without_a_window_and_without_the_file(
+    tmp_path,
+):
+    tail = ("the tail", True)
+    assert spilled(tmp_path, b"whole", caller="model") == tail
+    assert spilled(tmp_path, b"whole", window=None) == tail
+    (tmp_path / "spill.log").unlink()
+    assert spilled(tmp_path, None) == tail
+
+
+def test_a_cancel_while_the_spill_file_is_read_ends_the_call(tmp_path):
+    cancel = threading.Event()
+
+    class Cancelling(Recording):
+        def open_binary_reader(self, path, **options):
+            cancel.set()
+            return super().open_binary_reader(path, **options)
+
+    spill = tmp_path / "spill.log"
+    spill.write_text("whole")
+    env = Cancelling(
+        tmp_path, lambda command, options: Ok(ShellExecResult(0, str(spill)))
+    )
+    tool = create_bash_tool()
+    with pytest.raises(ExecutionError, match="aborted"):
+        tool.invoke(
+            request(tool, {"command": "x"}), cast(Any, ProgramApi(env, cancel=cancel))
+        )
+
+
 def test_bash_reports_the_spill_of_a_command_that_times_out(tmp_path):
     def answer(command, options):
         env = cast(Recording, holder["env"])
@@ -409,9 +555,9 @@ def test_bash_declares_pi_schemas():
     assert definition.name == "bash"
     assert definition.description == (
         "Execute a bash command in the current working directory. Returns "
-        "combined stdout and stderr. Output is truncated to last 2000 lines or "
-        "50KB (whichever is hit first). If truncated, full output is saved to a "
-        "temp file. Optionally provide a timeout in seconds."
+        "combined stdout and stderr. The output you see is truncated to last 2000 "
+        "lines or 50KB (whichever is hit first). If truncated, full output is "
+        "saved to a temp file. Optionally provide a timeout in seconds."
     )
     assert definition.input_schema == BASH_SCHEMA
     assert definition.schema_mode == "foreign"

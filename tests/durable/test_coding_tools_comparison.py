@@ -30,8 +30,8 @@ What the projection maps, each a declared difference of an earlier slice:
   their bytes (decision 2): for cases with a processor whose image is not
   the file's own, only the MIME type and the dimensions are compared.
 
-``SINCE_THE_PIN`` and ``_image_is_named`` declare, with their exact
-observation, the cases where pipy follows a later Pi than the pinned 1.5.0 (docs/specs/
+``SINCE_THE_PIN``, ``_image_is_named`` and ``SHELL_SINCE_THE_PIN`` declare,
+with their exact observation, the cases where pipy follows a later Pi than the pinned 1.5.0 (docs/specs/
 2026-12-28-durable-release-1.12-bridge.md). They leave when the pin moves.
 """
 
@@ -611,6 +611,35 @@ def declaration(tool) -> dict[str, Any]:
     }
 
 
+# Pi 1.12's shell tools say more of their output (bridge row B14): what the
+# pinned declaration says, and what Pi says since.
+SHELL_SINCE_THE_PIN = {
+    "Output is truncated to last ": "The output you see is truncated to last ",
+    "Combined stdout and stderr: the retained tail, as the model sees it": (
+        "Combined stdout and stderr, whole up to 1 MiB (or the tool's own byte "
+        "limit, when higher). Longer output keeps its start and end around an "
+        "omission marker; when the full output's file cannot be read, only its end."
+    ),
+    "Whether earlier output was dropped": (
+        "Whether `output` omits part of the command's output"
+    ),
+}
+
+
+def shell_since_the_pin(pinned):
+    """A pinned shell declaration as Pi 1.12 makes it."""
+    assert pinned["name"] in ("bash", "powershell")
+    text = json.dumps(pinned, ensure_ascii=False)
+    for old, new in SHELL_SINCE_THE_PIN.items():
+        assert text.count(old) == 1
+        text = text.replace(old, new)
+    return json.loads(text)
+
+
+def declared_tools(pinned):
+    return [shell_since_the_pin(t) if t["name"] == "bash" else t for t in pinned]
+
+
 def same(actual, expected):
     """Byte for byte, key order included: the model receives this JSON."""
     return json.dumps(actual, ensure_ascii=False) == json.dumps(
@@ -625,10 +654,15 @@ def test_the_extension_declares_pis_tools():
     extension = create_coding_tools()
     pi = EXPECTED["extension"]
     assert extension.name == CODING_TOOLS == pi["name"]
-    assert same([declaration(t) for t in extension.tools], pi["tools"])
+    assert same([declaration(t) for t in extension.tools], declared_tools(pi["tools"]))
     images = create_coding_tools(cast(Any, object()))
-    assert same([declaration(t) for t in images.tools], pi["withImages"])
-    assert same(declaration(coding_tool(create_powershell_tool())), pi["powershell"])
+    assert same(
+        [declaration(t) for t in images.tools], declared_tools(pi["withImages"])
+    )
+    assert same(
+        declaration(coding_tool(create_powershell_tool())),
+        shell_since_the_pin(pi["powershell"]),
+    )
 
 
 def test_the_cases_are_the_captured_cases():

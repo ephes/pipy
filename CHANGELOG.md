@@ -54,6 +54,17 @@ what is ported and what is missing.
   says how to call it from a script.
 - A script whose deadline passed while pipy was not running now lists the calls
   it had made.
+- A script that runs `bash` gets the command's whole output, up to 1 MiB. It
+  got only the last 2,000 lines or 50 KB, as the model does.
+- When a shell command timed out only because a background process still held
+  its output, the message now gives the exit code of the shell itself.
+- Aborting a durable conversation returns the queued inputs it withdrew, so a
+  host can hand them back. An input submitted with `on_abort="keep"`
+  (`onAbort: "keep"` in a draft) stays queued.
+- A conversation can have its own compaction settings
+  (`AgentChange(compaction=...)`), also per model.
+- The status of a waiting compaction retry says since when it waits
+  (`from`), and the key of an untagged prompt section may be any text.
 - `ConversationTranscript` shows one gap for one run of missing entries and
   keeps the `earlier` marker.
 

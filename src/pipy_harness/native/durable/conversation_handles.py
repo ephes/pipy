@@ -28,6 +28,7 @@ from .storage import TaskQuery
 from .telemetry import Admission
 
 if TYPE_CHECKING:
+    from .inbox import AbortResult
     from .scheduler import TaskRuntime, TaskScheduler, _Invocation
     from .session_core import AsyncTx
 
@@ -342,16 +343,17 @@ class ConversationHandle:
 
         await wait_for_idle(self._scheduler, self._invocation, self._id)
 
-    async def abort(self, *, background: bool = False) -> None:
+    async def abort(self, *, background: bool = False) -> AbortResult:
         """Pi ``ConversationHandle.abort``: mark the conversation's live work
         (background work too when ``background``), withdraw its queued
         inputs, then wait on the invocation's owned drain for the reached
         background tasks and the foreground idle (DE31c2). A conversation
         outside the task's owned subtree refuses ``not_supported`` unless its
-        scope has no live work."""
+        scope has no live work. Returns the inputs it withdrew; one submitted
+        with ``onAbort: "keep"`` stays queued."""
         from .conversation_children import abort_conversation
 
-        await abort_conversation(
+        return await abort_conversation(
             self._scheduler, self._invocation, self._id, background
         )
 

@@ -616,6 +616,18 @@ def test_reports_the_spill_of_a_command_that_times_out(env: LocalExecutionEnv) -
     assert get_or_throw(env.read_text_file(spill_of(result))) == "12345678901234567890"
 
 
+def test_a_timeout_tells_whether_the_shell_had_exited_before_it(
+    env: LocalExecutionEnv,
+) -> None:
+    """Pi 1.12 ``ExecutionError.exited``: only for a shell that exited while
+    processes it left running still wrote output."""
+
+    left = error(env.exec("(while :; do echo x; done) & exit 7", timeout=1)).exited
+    assert left is not None
+    assert left.exit_code == 7 and 0 <= left.after_ms <= 1000
+    assert error(env.exec("sleep 5", timeout=0.3)).exited is None
+
+
 def test_reports_the_spill_of_a_command_that_is_aborted(
     env: LocalExecutionEnv,
 ) -> None:

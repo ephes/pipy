@@ -11,12 +11,13 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import inspect
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 from .codec import OwnedJson
 from .definition_generation import DefinitionGeneration
 from .generation_tasks import generation_migrates, migrated_generation
+from .inbox import AbortResult, withdraw_aborted_inputs
 from .ordinary_ownership import _AsyncOwnedLive, _capture_async, ended_owner
 from .records import TaskRecord
 from .restart_policy import RestartPolicy
@@ -280,20 +281,23 @@ async def _mark(
 
 async def mark_conversation(
     scheduler: TaskScheduler, scope: int, background: bool
-) -> tuple[int, ...]:
-    """Pi ``abortConversation``'s commit on the scheduler's Session."""
+) -> tuple[tuple[int, ...], AbortResult]:
+    """Pi ``abortConversation``'s commit on the scheduler's Session: the tasks
+    it reached and the inputs it withdrew."""
 
-    async def change(tx: AsyncTx) -> tuple[int, ...]:
+    async def change(tx: AsyncTx) -> tuple[tuple[int, ...], AbortResult]:
         scheduler._sync_registry()
         with scheduler._guard:
             generation = scheduler._definition_generation
-        reached = await mark_scope(tx, scope, background, generation.definitions)
+        reached, result = await mark_scope(
+            tx, scope, background, generation.definitions
+        )
         _healthy(scheduler)
         if reached:
             # The next reservation queues behind this mark. Cancellation of the
             # caller during storage settlement cannot strand a paused scheduler.
             scheduler.resume()
-        return reached
+        return reached, result
 
     return await scheduler._session.acommit(change)
 
@@ -304,7 +308,7 @@ async def mark_scope(
     background: bool,
     definitions: Mapping[Any, Task[Any, Any, Any]],
     check: Callable[[tuple[int, ...]], None] | None = None,
-) -> tuple[int, ...]:
+) -> tuple[tuple[int, ...], AbortResult]:
     """Mark the live work a conversation abort of ``scope`` reaches and
     withdraw the queued inputs of every conversation in it, validated
     against ``definitions`` (by task identity) before the first write.
@@ -340,10 +344,10 @@ async def mark_scope(
         _mark_row(tx, row)
     # Pi abortConversation: the mark's commit withdraws the queued inputs of
     # every conversation in scope; queued writes stay.
-    await withdraw_inputs(
+    withdrawn = await withdraw_inputs(
         tx, ownership.conversations_in_scope(scope, background=background)
     )
-    return reached
+    return reached, AbortResult(withdrawn)
 
 
 def _mark_row(tx: AsyncTx, row: Tree, *, restart: bool = False) -> None:
@@ -379,11 +383,17 @@ async def withdraw_below_cancelled(
     await withdraw_inputs(tx, ownership.conversations_below_cancelled())
 
 
-async def withdraw_inputs(tx: AsyncTx, conversations: list[int]) -> None:
-    from .inbox import withdraw_queued_inputs
-
-    for cid in conversations:
-        await withdraw_queued_inputs(tx, cid)
+async def withdraw_inputs(
+    tx: AsyncTx, conversations: Iterable[int]
+) -> tuple[dict[str, Any], ...]:
+    """The queued inputs an abort withdraws from ``conversations``."""
+    return tuple(
+        [
+            item
+            for cid in conversations
+            for item in await withdraw_aborted_inputs(tx, cid)
+        ]
+    )
 
 
 def reconcile(tx: AsyncTx, rows: list[Tree], ownership: _AsyncOwnedLive) -> None:

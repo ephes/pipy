@@ -182,8 +182,14 @@ def validate_extension(extension: Extension[Any]) -> None:
     sections: set[str] = set()
     for section in extension.sections:
         key = section.key
-        if type(key) is not str or SECTION_KEY.match(key) is None:
-            raise TypeError(f"Section key {key!r} must match {SECTION_KEY.pattern}")
+        if type(key) is not str or key == "":
+            raise TypeError(f"Extension {extension.name} has a section without a key")
+        # The key of a tagged section is its text's tag; an untagged
+        # section's key only names it (Pi 1.9).
+        if section.tag is not False and SECTION_KEY.match(key) is None:
+            raise TypeError(
+                f"Tagged section key {key!r} must match {SECTION_KEY.pattern}"
+            )
         if key == INSTRUCTIONS_KEY:
             raise ValueError(
                 f"Section key {key} is reserved for the agent's instructions"

@@ -50,6 +50,7 @@ from test_compaction_threshold import compactions, history
 from test_inbox_boundaries import reopened_twice, state
 from test_initial_submission_identity import stores  # noqa: F401
 
+from pipy_harness.native.durable.agent import AgentChange, aconfigure
 from pipy_harness.native.durable.agent_settings import HarnessSettings
 from pipy_harness.native.durable.compaction import SUMMARY_PREFIX, SUMMARY_SUFFIX
 from pipy_harness.native.durable.compaction_task import define_compaction
@@ -70,6 +71,7 @@ BLOCKING = {
     "keepRecentTokens": 150,
     "backgroundTokens": 0,
 }
+RESERVE = {"reserveTokens": 127_500}
 # About 686 estimated tokens: above the blocking threshold on its own, so
 # the kept part (from the large input on) stays above it after the summary.
 LARGE = 600
@@ -374,6 +376,45 @@ def test_applies_the_model_override_to_the_blocking_threshold(
             tasks = await compactions(product)
             assert len(tasks) == (1 if key == "openai/gpt-test" else 0)
             assert all("owner" in task for task in tasks)
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+@pytest.mark.parametrize(
+    ("conversation", "count"),
+    [
+        (None, 1),
+        ({"enabled": False}, 0),
+        (
+            {
+                "enabled": False,
+                "modelOverrides": {"openai/gpt-test": {"enabled": True}},
+            },
+            1,
+        ),
+        ({"reserveTokens": 0}, 1),
+        ({"modelOverrides": {"openai/gpt-test": {"reserveTokens": 0}}}, 0),
+    ],
+)
+def test_the_conversation_s_settings_decide_the_blocking_threshold(
+    product: Product, conversation: dict[str, Any] | None, count: int
+) -> None:
+    """Pi 1.12 "lets the conversation's enabled: false beat the harness's
+    model override, and its own model override beat that"."""
+
+    async def exercise() -> None:
+        use(
+            product,
+            reserveTokens=0,
+            modelOverrides={"openai/gpt-test": {"enabled": True, **RESERVE}},
+        )
+        async with await history(product, Wire()) as p:
+            change = AgentChange(compaction=conversation)
+            await p._session.acommit(
+                lambda tx: aconfigure(tx, p._conversation_id, change)
+            )
+            await large_turn(product)
+            assert len(await compactions(product)) == count
 
     asyncio.run(asyncio.wait_for(exercise(), 60))
 

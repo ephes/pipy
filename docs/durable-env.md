@@ -274,7 +274,9 @@ result = env.exec(
 - **Timeout and cancellation.** `timeout` is in seconds, finite, positive
   and at most 2147483.647 (else `timeout`, "Invalid timeout…", before
   anything is spawned). Past it the command is killed and the call is
-  `timeout` (message `timeout:<seconds>`); a set `cancel` kills it and the
+  `timeout` (message `timeout:<seconds>`), with `exited` (exit code and
+  milliseconds) when its own process had exited before (Pi 1.12); a set
+  `cancel` kills it and the
   call is `aborted` (set before the call: nothing is spawned).
 - **Process groups.** Each command runs in its own process group, and a
   timeout, an abort or a failing callback kills that group only: other

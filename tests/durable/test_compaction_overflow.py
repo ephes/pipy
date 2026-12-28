@@ -51,6 +51,7 @@ from test_compaction_threshold import compactions
 from test_inbox_boundaries import reopened_twice, state
 from test_initial_submission_identity import stores  # noqa: F401
 
+from pipy_harness.native.durable.agent import AgentChange, aconfigure
 from pipy_harness.native.durable.agent_settings import HarnessSettings
 from pipy_harness.native.durable.compaction import SUMMARY_PREFIX, SUMMARY_SUFFIX
 from pipy_harness.native.durable.compaction_task import define_compaction
@@ -457,6 +458,27 @@ def test_applies_the_request_models_override_on_a_context_overflow(
             assert len(product.summarizer.calls) == (
                 1 if key == "openai/gpt-test" else 0
             )
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+def test_skips_overflow_compaction_when_the_conversation_turns_it_off(
+    product: Product,
+) -> None:
+    """Pi 1.12 (#11771)."""
+
+    async def exercise() -> None:
+        use(product, enabled=True)
+        wire = Scripted()
+        async with await history(product, wire) as p:
+            change = AgentChange(compaction={"enabled": False})
+            await p._session.acommit(
+                lambda tx: aconfigure(tx, p._conversation_id, change)
+            )
+            wire.arm(overflow())
+            sid = await turn(product)
+            assert (await state(p))["submissions"][sid]["status"] == "unanswered"
+            assert product.summarizer.calls == []
 
     asyncio.run(asyncio.wait_for(exercise(), 60))
 

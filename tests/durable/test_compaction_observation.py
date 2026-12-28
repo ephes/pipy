@@ -149,7 +149,10 @@ def test_lists_a_compaction_from_start_to_end_with_its_retry_backoff(rig: Rig) -
     status = {"taskId": task_id, "trigger": "manual", "blocking": False}
     reason = live(rig.session, cid)["compactions"][0]["retry"]["error"]
     assert "503" in reason
-    backoff = {**status, "attempt": 1, "retry": {"at": until, "error": reason}}
+    started = timers.now
+    assert started < until
+    retrying = {"from": started, "at": until, "error": reason}
+    backoff = {**status, "attempt": 1, "retry": retrying}
     seen, doc = late_live(rig, cid)
     assert seen == doc == {"compactions": [backoff]}
     assert live(rig.session, cid) == seen

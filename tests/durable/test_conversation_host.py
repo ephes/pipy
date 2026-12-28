@@ -374,6 +374,96 @@ def test_abort_ends_an_ownerless_conversations_run(host):
         asyncio.run(conversation.aabort(background=1))
 
 
+def test_abort_returns_what_it_withdrew_and_leaves_kept_inputs_queued(host):
+    """Pi 1.12 "withdraws queued inputs with entries, one by one and by
+    conversation abort" and "keeps onAbort: keep inputs queued through a
+    conversation abort; the next input places them"."""
+    conversation = ownerless(host)
+    wire = Wire()
+    wire.release.clear()
+    host.run([definition(host.tmp, wire, retry=NO_RETRY)])
+    entry = {"kind": "chat.mention", "data": {"author": "ann"}}
+
+    def queue(text, **fields):
+        return conversation.asubmit({"type": "input", "content": text, **fields})
+
+    async def main():
+        first = await queue("one")
+        assert await asyncio.to_thread(wire.entered.wait, WAIT)
+        steer = await queue("s", entry=entry, whenBusy="steer")
+        kept = await queue("k", entry=entry, onAbort="keep")
+        later = await queue("f", onAbort="withdraw")
+        aborting = asyncio.ensure_future(conversation.aabort())
+        deadline = asyncio.get_running_loop().time() + WAIT
+        while (await later.astatus())["status"] == "queued":
+            assert asyncio.get_running_loop().time() < deadline
+            await asyncio.sleep(0.01)
+        wire.release.set()
+        result = await asyncio.wait_for(aborting, WAIT)
+        assert result.withdrawn == (
+            {
+                "conversationId": conversation.id,
+                "id": steer.id,
+                "mode": "steer",
+                "content": "s",
+                "entry": entry,
+            },
+            {
+                "conversationId": conversation.id,
+                "id": later.id,
+                "mode": "followUp",
+                "content": "f",
+            },
+        )
+        for ended in (first, steer, later):
+            assert (await ended.astatus())["reason"] == "aborted"
+        # Kept as a failed run keeps its queue: no run started for it.
+        assert (await kept.astatus())["status"] == "queued"
+        live = await asyncio.to_thread(
+            live_tasks, host.session, host.storage, conversation.id
+        )
+        assert live == [] and len(wire.calls) == 1
+        # A second abort has nothing to withdraw.
+        assert (await conversation.aabort()).withdrawn == ()
+        _failure, items = await asyncio.to_thread(child_state, host, conversation.id)
+        assert items == [
+            {
+                "id": kept.id,
+                "mode": "followUp",
+                "content": "k",
+                "entry": entry,
+                "onAbort": "keep",
+            }
+        ]
+        # The next input queues behind it and places it first.
+        after = await queue("n")
+        settled = [
+            await asyncio.wait_for(s.await_settled(), WAIT) for s in (kept, after)
+        ]
+        assert [row["status"] for row in settled] == ["done", "done"]
+        # The explicit withdrawal still withdraws a kept input.
+        wire.release.clear()
+        wire.entered.clear()
+        running = await queue("b")
+        assert await asyncio.to_thread(wire.entered.wait, WAIT)
+        explicit = await queue("e", onAbort="keep")
+        assert await explicit.aabort() == "aborted"
+        wire.release.set()
+        assert (await asyncio.wait_for(running.await_settled(), WAIT))["status"] == (
+            "done"
+        )
+        with pytest.raises(DurableProductError, match="invalid_request"):
+            await queue("x", onAbort="drop")
+
+    try:
+        asyncio.run(main())
+    finally:
+        wire.release.set()
+    entries, _rows = history(host.session, host.storage, conversation.id)
+    texts = [text_of(e) for e in entries if e["kind"] != "pi.assistant"]
+    assert texts == ["one", "k", "n", "b"]
+
+
 def _waiting_parent(host, wire, seen):
     """An ordinary task in the root conversation that creates a child,
     submits to it and waits; it records the settled record and completes."""

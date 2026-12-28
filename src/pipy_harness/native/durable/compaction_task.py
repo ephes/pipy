@@ -58,7 +58,6 @@ from .compaction import (
     COMPACTION_REASONS,
     SUMMARIZATION_SYSTEM_PROMPT,
     CompactionReason,
-    compaction_policy,
     select_cut,
     summarized_messages,
     summary_entry,
@@ -502,7 +501,9 @@ class _Compaction:
             await self._no_model(runtime, None)
             return
         settings = self.settings(runtime)
-        policy = compaction_policy(settings, spec.provider_name, spec.model_id)
+        from .generation_compaction import runtime_policy
+
+        policy = await runtime_policy(runtime, spec, settings)
         view = await runtime.context(runtime.conversation_id)
         cut = select_cut(view, policy.keep_recent_tokens)
         if cut is None:
@@ -669,8 +670,9 @@ class _Compaction:
         usage = None if assistant.usage is None else usage_tree(assistant.usage)
         key = f"{assistant.provider}/{assistant.model}"
         retry = self.settings(runtime).retry
+        now = runtime.now()
         until = (
-            _retry_at(runtime.now(), retry, request["attempt"])
+            _retry_at(now, retry, request["attempt"])
             if summary is None
             and _retryable(outcome, assistant, request["attempt"], retry)
             else None
@@ -687,10 +689,14 @@ class _Compaction:
                 return await self._placed(tx, runtime, entry, current)
             live = await tx.doc(LIVE)
             if until is not None:
-                # Pi: the status shows the backoff; the task sleeps durably.
+                # Pi: the status shows the backoff, scheduled ``from`` and due
+                # ``at``, so a client can show its progress; the task sleeps
+                # durably. A backoff stored before pipy followed Pi 1.9 has
+                # no ``from``.
                 status = _status(live, runtime.task_id)
                 if status is not None:
                     status["retry"] = {
+                        "from": now,
                         "at": until,
                         "error": assistant.error_message or "",
                     }

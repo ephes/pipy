@@ -1066,7 +1066,7 @@ class _Generation:
             return True, None
         compacted = frame.to_tree().get("compacted")
         if compacted is None:
-            return False, _blocking(runtime, self.spec)
+            return False, await _blocking(runtime, self.spec)
         from .generation_compaction import compaction_failure
         from .generation_overflow import overflow_failure
 
@@ -1828,7 +1828,7 @@ async def _background_compaction(
     return await background_threshold(runtime, spec, cutoff)
 
 
-def _blocking(runtime: TaskRuntime, spec: NativeModelSpec) -> Any:
+async def _blocking(runtime: TaskRuntime, spec: NativeModelSpec) -> Any:
     """The blocking threshold's inputs (DE29f1), read when ``prepare``
     starts; ``None`` without a registered ``pi.compaction`` definition."""
     from .task_values import identity
@@ -1840,7 +1840,7 @@ def _blocking(runtime: TaskRuntime, spec: NativeModelSpec) -> Any:
         return None
     from .generation_compaction import blocking_inputs
 
-    return blocking_inputs(runtime, spec)
+    return await blocking_inputs(runtime, spec)
 
 
 async def _wait_blocking(

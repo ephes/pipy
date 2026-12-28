@@ -169,25 +169,54 @@ def withdraw(
     raise DurableProductError("incompatible")
 
 
-async def withdraw_queued_inputs(
-    tx: AsyncTx, cid: int, reason: str = "aborted"
-) -> None:
-    """Pi withdrawQueuedInputs: settle every queued input and remove its item.
+@dataclass(frozen=True, slots=True)
+class AbortResult:
+    """What a conversation abort did besides marking tasks (Pi
+    ``ConversationAbortResult``): the queued inputs its commit withdrew, each
+    settled ``unanswered`` (``aborted``), so a host can hand them back.
 
-    Each settles ``unanswered`` with ``reason``; queued writes stay for a later
-    boundary. An abort and afterFailedRun ``withdraw`` use it.
+    Each is a Pi ``WithdrawnInput``: the inbox item (``id``, ``mode``,
+    ``content`` and, when given, ``entry``) with its ``conversationId``; the
+    conversation's own and those of the others the abort reached, each
+    conversation's in ID order.
     """
+
+    withdrawn: tuple[dict[str, Any], ...] = ()
+
+
+async def withdraw_aborted_inputs(tx: AsyncTx, cid: int) -> list[dict[str, Any]]:
+    """Pi withdrawAbortedInputs, for an abort and an abort cascade: as
+    :func:`withdraw_queued_inputs` with ``aborted``, except the inputs
+    submitted with ``onAbort: "keep"``, which stay queued as a failed run
+    leaves its queue. Returns what it withdrew, in ID order."""
+    return await _withdraw_inputs(tx, cid, "aborted", kept=True)
+
+
+async def withdraw_queued_inputs(tx: AsyncTx, cid: int, reason: str) -> None:
+    """Pi withdrawQueuedInputs, for afterFailedRun ``withdraw``: settle every
+    queued input ``unanswered`` with ``reason`` and remove its item; queued
+    writes stay for a later boundary."""
+    await _withdraw_inputs(tx, cid, reason, kept=False)
+
+
+async def _withdraw_inputs(
+    tx: AsyncTx, cid: int, reason: str, *, kept: bool
+) -> list[dict[str, Any]]:
     from .submissions import doc_stored
 
     if not doc_stored(tx, INBOX, cid):
-        return
+        return []
     items = (await tx.doc(INBOX, conversation_id=cid))["items"]
-    for index in range(len(items) - 1, -1, -1):
-        item = items[index]
-        if item["mode"] == "write":
+    stored = cast(list[dict[str, Any]], items.snapshot().thaw())
+    withdrawn: list[dict[str, Any]] = []
+    for index in range(len(stored) - 1, -1, -1):
+        item = stored[index]
+        if item["mode"] == "write" or (kept and item.get("onAbort") == "keep"):
             continue
         tx.settle_submission(item["id"], {"status": "unanswered", "reason": reason})
+        withdrawn.append({"conversationId": cid, **item})
         del items[index]
+    return withdrawn[::-1]
 
 
 def supported_write(entry: dict[str, Any]) -> bool:

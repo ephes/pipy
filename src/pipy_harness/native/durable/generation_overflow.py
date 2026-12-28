@@ -71,8 +71,8 @@ async def overflow_compaction(
     (Pi reads it when it classifies), for the request's model."""
     if not overflows(outcome) or "compacted" in frame.to_tree():
         return None
-    from .compaction import compaction_policy, select_cut
-    from .generation_compaction import _registered, paused
+    from .compaction import select_cut
+    from .generation_compaction import _registered, paused, runtime_policy
     from .scheduler_reports import compaction_paused
 
     spec = driver.spec
@@ -80,7 +80,7 @@ async def overflow_compaction(
     if registered is None:
         return None
     definition, settings = registered
-    policy = compaction_policy(settings(runtime), spec.provider_name, spec.model_id)
+    policy = await runtime_policy(runtime, spec, settings(runtime))
     if not policy.enabled:
         return None
     cutoff = frame.identity["cutoff"]

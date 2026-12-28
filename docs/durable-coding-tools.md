@@ -292,9 +292,16 @@ wraps a port with `executable_tool(ToolRegistration(...))` itself.
   Past 50 KB or 2000 lines the complete output is spilled to a file the
   `full_output` diagnostic names. A nonzero exit makes an error result
   with the `exit_code` diagnostic. The structured output, which a calling
-  tool gets, is `{"output", "truncated", "fullOutputPath"?, "exitCode"}`
-  (the retained output again).
-- **Failures.** A timeout (`Command timed out after <n> seconds`), an
+  tool gets, is `{"output", "truncated", "fullOutputPath"?, "exitCode"}`.
+  For a call another tool made (`context.caller == "tools"`, such as a
+  code mode script's) `output` is the whole output up to 1 MiB, read back
+  from the spill file (Pi 1.12); a longer one keeps its first and last
+  512 KiB around `[... N bytes omitted ...]`. For a model's call, whose
+  structured output nobody reads, and when the file cannot be read, it is
+  the retained output again.
+- **Failures.** A timeout (`Command timed out after <n> seconds`; when the
+  shell had already exited and only a background process still held its
+  output, the message adds the shell's exit code and when it exited), an
   abort the call did not ask for (`Command aborted`), a call without an
   environment, a program that cannot start and any other environment
   error are error results with the retained output and a `tool_error`

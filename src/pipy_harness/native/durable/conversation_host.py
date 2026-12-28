@@ -41,6 +41,7 @@ from .storage import ConversationQuery, Cursor, Page
 
 if TYPE_CHECKING:
     from .agent import Agent
+    from .inbox import AbortResult
     from .scheduler import TaskScheduler
     from .session_core import AsyncTx, Session
 
@@ -347,12 +348,14 @@ async def acompact(
     return await asyncio.to_thread(compact, scheduler, cid, instructions)
 
 
-async def aabort(scheduler: TaskScheduler | None, cid: int, background: object) -> None:
+async def aabort(
+    scheduler: TaskScheduler | None, cid: int, background: object
+) -> AbortResult:
     """Pi ``Conversation.abort`` (the scheduler's ``aabort_conversation``)."""
     attached = running(scheduler)
     if type(background) is not bool:
         raise TypeError("background must be a bool")
-    await attached.aabort_conversation(cid, background=background)
+    return await attached.aabort_conversation(cid, background=background)
 
 
 async def await_idle(scheduler: TaskScheduler | None, cid: int) -> None:

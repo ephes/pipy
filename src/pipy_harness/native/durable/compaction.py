@@ -117,29 +117,43 @@ class CompactionPolicy:
         return model_window if ceiling is None else min(model_window, ceiling)
 
 
+def _override(settings: Mapping[str, Any], key: str) -> Mapping[str, Any]:
+    overrides = settings.get("modelOverrides")
+    found = overrides.get(key) if isinstance(overrides, Mapping) else None
+    return found if isinstance(found, Mapping) else {}
+
+
 def compaction_policy(
-    settings: Settings, provider: str, model_id: str
+    settings: Settings,
+    provider: str,
+    model_id: str,
+    conversation: Mapping[str, Any] | None,
 ) -> CompactionPolicy:
-    """Pi ``compactionPolicy``: the model's ``modelOverrides`` entry over the
-    harness-wide policy, field by field (a field given as ``None`` keeps the
-    harness-wide value). The override is keyed ``provider/modelId``."""
+    """Pi 1.12 ``compactionPolicy``, field by field (``None`` is unset): the
+    conversation's ``modelOverrides`` entry, the harness's, the
+    conversation's own fields (``pi.agent``'s ``compaction``), then the
+    harness-wide policy. The conversation's own ``enabled: false`` also beats
+    the harness's model override: turning compaction off for a conversation
+    does not depend on the model. Overrides are keyed ``provider/modelId``;
+    the context window ceiling, pipy's own, is the harness's."""
 
     policy = settings.compaction
-    overrides = policy.get("modelOverrides")
-    override = (
-        overrides.get(f"{provider}/{model_id}")
-        if isinstance(overrides, Mapping)
-        else None
-    )
-    if not isinstance(override, Mapping):
-        override = {}
+    own = conversation or {}
+    key = f"{provider}/{model_id}"
+    override, own_override = _override(policy, key), _override(own, key)
+    layers = (own_override, override, own, policy)
 
     def field(name: str) -> Any:
-        value = override.get(name)
-        return policy[name] if value is None else value
+        return next(
+            (layer[name] for layer in layers if layer.get(name) is not None),
+            policy[name],
+        )
 
+    enabled = own_override.get("enabled")
+    if enabled is None:
+        enabled = own.get("enabled") is not False and field("enabled")
     return CompactionPolicy(
-        enabled=field("enabled"),
+        enabled=enabled,
         reserve_tokens=field("reserveTokens"),
         keep_recent_tokens=field("keepRecentTokens"),
         background_tokens=field("backgroundTokens"),

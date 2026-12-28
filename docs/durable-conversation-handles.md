@@ -39,7 +39,8 @@ async def phase(task, runtime, context):
   rules: an idle conversation appends at once, a busy one queues, a head
   behind a newer reset is `stale`.
 - `input` drafts (`content` text, optional `entry` `{kind, data}` whose
-  kind does not start with `pi.`, `whenBusy`, `whenIdle`, `requestId`) and
+  kind does not start with `pi.`, `whenBusy`, `whenIdle`, `onAbort`,
+  `requestId`) and
   `continue` drafts (`requestId` only) follow Pi's `admitSubmission`
   (DE31b). Content parts other than text are `not_supported`.
 - Busy means a live generation of the conversation, or, for the product
@@ -47,6 +48,10 @@ async def phase(task, runtime, context):
   busy conversation queues input in `pi.inbox` as a steer
   (`whenBusy: "steer"`) or a follow-up (the default) for the run's next
   boundary; `whenBusy: "reject"` input and every continue refuse `busy`.
+  `onAbort: "keep"` (Pi 1.11) leaves a queued input queued when an abort or
+  an abort cascade withdraws the others, as a failed run leaves its queue;
+  the next input places it. It is meant for input its sender cannot take
+  back. `submission.abort()` and `afterFailedRun: "withdraw"` withdraw it.
 - An idle conversation refuses `whenIdle: "reject"` input (`idle`).
   Otherwise the product conversation admits through DE18d's shared
   `_admission` with its in-commit rules (a handle runs inside the
@@ -184,7 +189,11 @@ async def phase(task, runtime, context):
   background tasks to end, then for the conversation's foreground idle. A
   child run on the drain is signalled at once; its inputs settle
   `unanswered` (`aborted`) and `runFailure` names the abort. The child
-  stays usable: a later input starts a new run.
+  stays usable: a later input starts a new run. It returns an
+  `AbortResult` (Pi 1.6): `withdrawn` holds the queued inputs the mark's
+  commit withdrew, each as its inbox item (`id`, `mode`, `content`,
+  `entry`?) with its `conversationId`, so a host can hand them back. The
+  host's `aabort` and the product's `abort()` return the same.
 - Only a conversation in the task's owned subtree has work the drain can
   run: elsewhere (the task's own conversation included) an abort whose
   scope has live work refuses `not_supported` and marks nothing; an idle

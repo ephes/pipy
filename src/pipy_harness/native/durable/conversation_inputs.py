@@ -46,7 +46,7 @@ if TYPE_CHECKING:
     from .session_core import AsyncTx
 
 _INPUT_FIELDS = frozenset(
-    {"type", "content", "entry", "whenBusy", "whenIdle", "requestId"}
+    {"type", "content", "entry", "whenBusy", "whenIdle", "onAbort", "requestId"}
 )
 _CONTINUE_FIELDS = frozenset({"type", "requestId"})
 
@@ -64,6 +64,7 @@ class ProductAdmission(Protocol):
         key: str | None,
         when_idle: str | None,
         *,
+        on_abort: str | None = None,
         in_commit: bool = False,
     ) -> Any: ...
 
@@ -92,6 +93,8 @@ class InputDraft:
     entry: dict[str, Any] | None = None
     when_busy: str | None = None
     when_idle: str | None = None
+    # ``keep``: an abort leaves the input queued (Pi 1.11); else ``withdraw``.
+    on_abort: str | None = None
     # DE44t: the ordinary routes' ``@path`` provider text of the input.
     provider_text: str | None = None
     # DE44zc: the system prompt the ordinary routes' ``before_agent_start``
@@ -127,6 +130,9 @@ def input_draft(draft: dict[str, Any]) -> InputDraft:
         "reject",
     ):
         raise DurableProductError("invalid_request")
+    on_abort = draft.get("onAbort")
+    if on_abort not in (None, "withdraw", "keep"):
+        raise DurableProductError("invalid_request")
     entry = None
     if "entry" in draft:
         entry = draft["entry"]
@@ -151,6 +157,7 @@ def input_draft(draft: dict[str, Any]) -> InputDraft:
         entry,
         cast("str | None", when_busy),
         cast("str | None", when_idle),
+        cast("str | None", on_abort),
     )
 
 
@@ -255,7 +262,13 @@ async def admit_input(
             # DE18d places ``pi.user`` only.
             raise DurableProductError("not_supported")
         admitted = await product._admission(
-            tx, draft.kind, draft.message, draft.key, None, in_commit=True
+            tx,
+            draft.kind,
+            draft.message,
+            draft.key,
+            None,
+            on_abort=draft.on_abort,
+            in_commit=True,
         )
         return Admission(
             admitted.submission_id,
@@ -264,9 +277,26 @@ async def admit_input(
     return await _start(tx, cid, draft)
 
 
+def _item(sid: int, mode: str, draft: InputDraft) -> dict[str, Any]:
+    """The queued input's ``pi.inbox`` item (Pi ``QueuedInput``)."""
+    from .inbox import user_input
+
+    assert draft.message is not None
+    item: dict[str, Any] = {
+        "id": sid,
+        "mode": mode,
+        "content": user_input(draft.message),
+    }
+    if draft.entry is not None:
+        item["entry"] = draft.entry
+    if draft.on_abort == "keep":
+        item["onAbort"] = "keep"
+    return item
+
+
 async def _queue_item(tx: AsyncTx, cid: int, draft: InputDraft) -> dict[str, Any]:
     """A busy input waits in ``pi.inbox`` for the run's next boundary."""
-    from .inbox import INBOX, user_input
+    from .inbox import INBOX
 
     assert draft.message is not None
     row = await tx.create_submission(
@@ -277,13 +307,7 @@ async def _queue_item(tx: AsyncTx, cid: int, draft: InputDraft) -> dict[str, Any
             "requestId": OMITTED if draft.key is None else draft.key,
         }
     )
-    item: dict[str, Any] = {
-        "id": row.id,
-        "mode": "steer" if draft.when_busy == "steer" else "followUp",
-        "content": user_input(draft.message),
-    }
-    if draft.entry is not None:
-        item["entry"] = draft.entry
+    item = _item(row.id, "steer" if draft.when_busy == "steer" else "followUp", draft)
     (await tx.doc(INBOX, conversation_id=cid))["items"].append(item)
     return item
 
@@ -472,13 +496,7 @@ async def _start(tx: AsyncTx, cid: int, draft: InputDraft) -> Admission:
                 "requestId": OMITTED if draft.key is None else draft.key,
             }
         )
-        item: dict[str, Any] = {
-            "id": row.id,
-            "mode": "followUp",
-            "content": draft.message.content.value,
-        }
-        if draft.entry is not None:
-            item["entry"] = draft.entry
+        item = _item(row.id, "followUp", draft)
         boundary.items.append(item)
         boundary.queued.append(item)
         placed = await apply_boundary(tx, boundary, "final")
