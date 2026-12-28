@@ -265,6 +265,9 @@ class DurableNestedCalls:
     # The tools the answered request's ``before_provider_request`` hooks
     # withheld: not callable, as the ordinary loop's eligibility (DE44ze).
     withheld: frozenset[str] = frozenset()
+    # The caller slept before this run: a position may mean another call
+    # (Pi ``defaultKey``).
+    explicit: bool = False
     _sequence: int = 0
     _ended: bool = False
     _lock: threading.Lock = field(default_factory=threading.Lock)
@@ -333,6 +336,10 @@ class DurableNestedCalls:
                 if self._ended:
                     raise RuntimeError(f"Tool call {self.call_id} has settled")
                 if key is None:
+                    if self.explicit:
+                        raise NestedCallRefused(
+                            f"Tool call {self.call_id} needs explicit keys after a wake"
+                        )
                     self._sequence += 1
                     chosen = str(self._sequence)
                 else:
@@ -785,6 +792,7 @@ def bound(
     *,
     abandon: bool,
     withheld: frozenset[str] = frozenset(),
+    explicit: bool = False,
 ) -> DurableNestedCalls:
     return DurableNestedCalls(
         runtime,
@@ -793,4 +801,5 @@ def bound(
         tuple(info for info in callable if info.name not in withheld),
         abandon,
         withheld,
+        explicit,
     )

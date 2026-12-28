@@ -88,6 +88,11 @@ what is ported and what is missing.
   `tools.mcp.github.get_me` call `mcp__github__get_me`.
 - A durable script that is running during this upgrade ends with an error,
   because the script environment changed. What its tool calls did stays done.
+- A durable tool can sleep until an answer or a time comes, for example until
+  a build has finished: it returns `ToolPark(signals=..., until=...,
+  checkpoint=...)` and runs again when it wakes. No thread waits meanwhile, and
+  the sleep survives a restart. Its optional `cancel` cleans up when the call
+  is aborted.
 - `ConversationTranscript` shows one gap for one run of missing entries and
   keeps the `earlier` marker.
 

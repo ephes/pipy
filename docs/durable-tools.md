@@ -620,6 +620,73 @@ ends it in its own commit (restart limit, policy drift, settlement) does
 not wait for it; a caller whose wait was cancelled still waits for that
 call before it settles instead of aborting it.
 
+## Tools that sleep (Pi 1.6)
+
+A tool that waits for something outside, such as a build, an approval or a
+rate limit, need not hold a thread. It returns a `ToolPark` instead of a
+result:
+
+```python
+from pipy_harness.native.durable.tool_parks import ToolPark
+
+class Build:
+    def invoke(self, request, context):
+        api = context.api
+        if api.wake is None:
+            job = start_build(request.arguments)
+            return ToolPark(
+                signals=[BUILD_DONE.key("done")],
+                until=api.now() + 3_600_000,
+                checkpoint={"job": job},
+            )
+        answer = api.read_signal(BUILD_DONE, "done")
+        ...
+
+    def cancel(self, arguments, context):
+        stop_build(context.api.checkpoint["job"])
+```
+
+The call then sleeps, also across a restart, and its slot shows `sleeping`.
+When a signal arrives or the time comes, the tool runs again with the same
+arguments. `context.api` tells it more:
+
+- `wake` is `None` on the first run. Later it says why the tool runs again:
+  `{"reason": "signal", "signal": ..., "key": ...}`, `{"reason": "expired"}`
+  when the time of a sleep on signals came first, or `{"reason": "time"}`.
+- `checkpoint` is what the tool parked with, any JSON value.
+- `read_signal`, `memo` and `now` are those of the
+  [task runtime](durable-task-runtime.md#signals-and-waits-for-any-task-pi-16).
+
+A tool may sleep any number of times; every signal key serves one wait. The
+`beforeTool` and `afterTool` hooks see one call. Details and diagnostics the
+tool reported stay; streamed output starts empty in each run. The call's run
+time counts from its first run, sleep included.
+
+After a wake a nested call needs an explicit `key`, because its position no
+longer says which call it is. A tool cannot sleep while a call it started, or
+a conversation it created, still works.
+
+A park that cannot wake or breaks a rule (nothing to wait for, a used key, a
+checkpoint that is not JSON) ends the call with the error `invalid_park`.
+
+**When the tool changed meanwhile.** A new revision takes over and reads the old
+checkpoint. If the tool is gone, or its declaration or implementation name
+differs, the call ends with `tool_unavailable` when it wakes.
+
+**Cleaning up.** The optional `cancel(arguments, context)` of the port runs when
+a sleeping call is aborted. It also runs when a woken run was cut off and the
+tool is not replay-safe. `context.api.checkpoint` is the last park's. It may
+run more than once, and an error it raises is only reported. It does not run
+for a nested call that its caller leaves behind when it ends, or when the
+tool is no longer registered.
+
+Different from Pi: a park only sleeps. Pi's tools can also wait for tasks they
+created; pipy's tools own no tasks but their nested calls, which they wait for
+directly. Pi's check that a wrapper returns only its base's parks does not
+exist here.
+
+Tests: `tests/durable/test_tool_parks.py` (Memory and SQLite, reopened stores).
+
 ## Structured output and bounded text (DE24d)
 
 After the `afterTool` hooks an executed durable call's `structured_content`

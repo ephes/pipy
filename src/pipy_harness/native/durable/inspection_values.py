@@ -27,6 +27,7 @@ PHASES = {
     "drain",
     "call",
     "execute",
+    "parked",
     "blocked",
     "unknown",
 }

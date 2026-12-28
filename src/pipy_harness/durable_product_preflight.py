@@ -140,6 +140,9 @@ def _recovery_preflight(
     catalog.next_snapshot(store.header(), root["conversationId"], snapshot)
     for row in children:
         frame = row["state"]["checkpoint"]
+        if frame["phase"] == "parked":
+            # Its wake resolves the tool, or ends the call without it.
+            continue
         # At the restart limit a call ends without running again, so it
         # needs no current capability (R15-2b); a pre-intent call too.
         # On the ordinary binding a pre-intent call resolves against

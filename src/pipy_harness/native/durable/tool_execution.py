@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import threading
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from time import monotonic
 from types import MappingProxyType
@@ -81,6 +82,17 @@ from .tool_output_window import (
     pi_limits,
     slot_truncation,
     window_for,
+)
+from .tool_parks import (
+    ToolPark,
+    ToolParked,
+    cancel_parked,
+    check_parked,
+    kept_progress,
+    lose_park,
+    park_call,
+    resume_parked,
+    whole_span,
 )
 from .tool_progress import ProgressEnded, RetainedToolProgress
 from .tool_progress_values import (
@@ -314,6 +326,16 @@ class _PinnedPort:
             result = self.invoke_function(request, context)
             if context._bash_guard is not None:
                 context._bash_guard.completed()
+            api = getattr(context, "api", None)
+            if type(result) is ToolPark and api is not None:
+                # The phase stores the park in place of this empty result.
+                api._parked = result
+                return ToolExecutionResult(
+                    request.tool_request_id,
+                    "",
+                    False,
+                    request.provider_correlation_id,
+                )
             return result
         except ToolArgumentError:
             # The shared executor preserves this intentional argument refusal.
@@ -361,6 +383,8 @@ class _Registration:
     # A request may declare it with its round's description (DE44zj).
     presentable: bool = False
     subject: Subject | None = None
+    # ``cancel(arguments, context)`` of a tool that parks (``tool_parks``).
+    cancel: Callable[[Mapping[str, Any], DurableToolContext], object] | None = None
 
 
 def _capture(name: str, raw: ToolRegistration) -> _Registration:
@@ -404,7 +428,8 @@ def _capture(name: str, raw: ToolRegistration) -> _Registration:
         refuse()
     own = raw.port.port if type(raw.port) is _RegistryPort else raw.port
     subject = raw.subject or getattr(own, "subject", None)
-    if subject is not None and not callable(subject):
+    cancel = getattr(own, "cancel", None)
+    if any(code is not None and not callable(code) for code in (subject, cancel)):
         refuse()
     return _Registration(
         _PinnedPort(definition, raw.port.invoke, prepare, _own_mode(raw.port)),
@@ -417,6 +442,7 @@ def _capture(name: str, raw: ToolRegistration) -> _Registration:
         _own_declaration(raw.port),
         type(raw.port) is _RegistryPort and raw.port.presentable is True,
         subject,
+        cancel,
     )
 
 
@@ -571,7 +597,9 @@ async def _transport(
         reporter.report_details,
         cancelled,
         agent,
+        previous,
     )
+    started = runtime._scheduler._now()
     failure: FailureCategory | None = None
     seconds: float | None = None
     outcome: ToolExecutionOutcome | None = None
@@ -609,7 +637,9 @@ async def _transport(
         finally:
             await _join_reporter(reporter, flusher, watcher)
     retained, domain_failure = reporter.result()
+    parked = api._parked
     if context.signal.cancelled:
+        lose_park(runtime, parked)
         raise ProgressEnded()
     category = domain_failure or failure
     if category is not None:
@@ -619,6 +649,7 @@ async def _transport(
             seconds if outcome is None else outcome.execution_seconds,
         )
     assert outcome is not None
+    check_parked(parked, retained, started)
     if outcome.result.details is NO_TOOL_DETAILS:
         details = detail_value(cast(Tree, retained.thaw())["details"])
         outcome = replace(outcome, result=replace(outcome.result, details=details))
@@ -893,13 +924,17 @@ class _Tool:
         previous: Tree,
         record: Tree,
         key: str,
-        hooks: HookRunner,
+        hooks: HookRunner | None,
         call: Any,
         outcome: ToolExecutionOutcome,
         code: str,
         arguments: Callable[[], object],
+        final: Tree | None = None,
+        reported: Sequence[Tree] = (),
     ) -> None:
-        """Store an error result decided in the call phase, after afterTool.
+        """Store an error result the Harness decided, after afterTool: in the
+        call phase, or, with the intent ``final``, for a call that parked
+        and what it ``reported``.
 
         ``outcome`` carries the Harness's message as its text. The stored
         result has no output and the message as one coded ``error``
@@ -921,13 +956,40 @@ class _Tool:
             lambda value, erred: native_tool_output(
                 value,
                 datetime.now(timezone.utc),
-                diagnostics=[diagnostic] if erred else None,
+                diagnostics=[*reported, *([diagnostic] if erred else [])] or None,
                 rejection=cause if erred else None,
             ),
             message=diagnostic["message"],
         )
         await self.receive(
-            runtime, previous, None, record["input"], key, outcome, output=output
+            runtime, previous, final, record["input"], key, outcome, output=output
+        )
+
+    async def refuse_intended(
+        self,
+        runtime: TaskRuntime,
+        previous: Tree,
+        record: Tree,
+        hooks: HookRunner | None,
+        call: Any,
+        code: str,
+        text: str,
+        reported: Sequence[Tree] = (),
+    ) -> None:
+        """End a call whose intent is stored with the Harness's error."""
+        final = previous["intent"]
+        await self._reject(
+            runtime,
+            previous,
+            record,
+            final["key"],
+            hooks,
+            call,
+            ToolExecutionOutcome(ToolExecutor({}).error_result(call, text)),
+            code,
+            stored_arguments(final["arguments"]),
+            final,
+            reported,
         )
 
     async def execute(
@@ -1040,7 +1102,7 @@ class _Tool:
                     decision.restarts,
                     cut_off,
                 )
-                if salvage and hooks.has("afterTool"):
+                if salvage and (hooks.has("afterTool") or "wake" in previous):
                     # Built after the hooks, in a second commit.
                     ending.append(result)
                     return None
@@ -1081,6 +1143,8 @@ class _Tool:
     ) -> None:
         """Store an interrupted result, or run the call again, after recovery."""
         for call, retained, restarts, cut_off in ending:
+            # A woken run may have restarted outside work nothing collects.
+            await cancel_parked(self, runtime, hooks.agent, record, call)
             await self._interrupted(
                 runtime,
                 previous,
@@ -1152,6 +1216,40 @@ class _Tool:
         fresh: bool = False,
         hooks: HookRunner | None = None,
     ) -> None:
+        """Run the tool and store its result, or let its call sleep."""
+        try:
+            await self._run(
+                record,
+                runtime,
+                context,
+                previous,
+                call,
+                registration,
+                fresh=fresh,
+                hooks=hooks,
+            )
+        except ToolParked as parked:
+            invalid = await park_call(runtime, previous, parked)
+            if invalid is None:
+                return
+            text = f"Tool {call.tool_name} returned an invalid park: {invalid}"
+            reported = cast(Tree, parked.retained.thaw())["diagnostics"]
+            await self.refuse_intended(
+                runtime, previous, record, hooks, call, "invalid_park", text, reported
+            )
+
+    async def _run(
+        self,
+        record: Tree,
+        runtime: TaskRuntime,
+        context: TaskContext,
+        previous: Tree,
+        call: Any,
+        registration: _Registration,
+        *,
+        fresh: bool,
+        hooks: HookRunner | None,
+    ) -> None:
         final = previous["intent"]
         admitted: list[OwnedJson] = []
         withheld: list[frozenset[str]] = []
@@ -1180,6 +1278,7 @@ class _Tool:
                     attempts=None if count is None else count + 1,
                     restarts=current.get("restarts"),
                 )
+                captured = kept_progress(captured, old, previous)
                 document.update(cast(Tree, captured.thaw()))
             admitted.append(captured)
 
@@ -1192,6 +1291,7 @@ class _Tool:
             callable_infos(self, None if hooks is None else hooks.agent),
             abandon=final["definition"]["replay"] != "safe",
             withheld=withheld[-1],
+            explicit="wake" in previous,
         )
         try:
             executor = CommittedExecutor(
@@ -1221,6 +1321,7 @@ class _Tool:
             reported = cast(Tree, retained.thaw())["diagnostics"]
             try:
                 match_result(outcome.result, call)
+                outcome = whole_span(outcome, previous, runtime.now())
                 outcome = without_unstorable(outcome)
                 output = native_tool_output(
                     outcome, datetime.now(timezone.utc), diagnostics=reported
@@ -1266,6 +1367,7 @@ class _Tool:
                 replace(result, details=detail_value(tree["details"])),
                 execution_seconds=error.seconds,
             )
+            outcome = whole_span(outcome, previous, runtime.now())
             # Under Pi's limits the window says what it dropped (DE33f),
             # while the hooks keep it.
             limits = registration.limits
@@ -1770,6 +1872,7 @@ def nested_calls(
     *,
     abandon: bool,
     withheld: frozenset[str] = frozenset(),
+    explicit: bool = False,
 ) -> Any:
     """The running call's ``ToolContext.nested_tools`` (DE24b) listing
     ``callable`` (DE24e1) without the request's ``withheld`` tools (DE44ze);
@@ -1781,6 +1884,7 @@ def nested_calls(
         callable,
         abandon=abandon,
         withheld=withheld,
+        explicit=explicit,
     )
 
 
@@ -1813,6 +1917,7 @@ def _tool_definition(driver: _Tool) -> Task[Any, Any, Any]:
         {
             "call": _safe(driver.call),
             "execute": _safe(driver.execute),
+            "parked": _safe(partial(resume_parked, driver)),
             "settle": _safe(driver.settle),
         },
         driver.abort,

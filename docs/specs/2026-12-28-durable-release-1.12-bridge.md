@@ -61,7 +61,7 @@ features. **State** is `open`, `landed`, `present` (pipy already behaved so) or
 | B18 | Code mode warns when a schema-less tool's text was cut (1.8) | Silent | landed |
 | B19 | A direct call of a script-only tool says how to reach it (1.11) | "Tool X is not available" | landed |
 | B20 | A script whose deadline passed while it did not run lists the calls it made (1.11) | Empty list | landed |
-| B21 | A tool result's duration runs from the call's first run (1.6) | The last attempt's time | open; goes with B31, since only a parked call runs several times without being cut off |
+| B21 | A tool result's duration runs from the call's first run (1.6) | The last attempt's time | landed for calls that slept. A replay-safe call that a crash cut off still counts its last attempt only |
 | B22 | Transcript gaps: one gap per run, no lost `earlier` marker (1.11) | Three wrong cases; display only, no product module uses the class | landed |
 | B23 | Retry status carries `from`; untagged section keys are free text; image tokens are summed (1.9, 1.9.1) | Old shapes | landed for `from` (compaction retries; pipy stores no generation retry status) and the keys. Image tokens left out: no pipy provider reports them |
 | B24 | Tagged unions for parks, wraps, hook results, commit results (1.6.1) | Python has its own types or untagged dictionaries | left out: pipy's types and the one key of each hook result already tell them apart |
@@ -71,11 +71,11 @@ features. **State** is `open`, `landed`, `present` (pipy already behaved so) or
 | ID | Pi 1.12 | State and reason |
 | --- | --- | --- |
 | B30 | Signals, sleeps on signals, wait policy `any`, `notify` (1.6) | landed; [how it works](../durable-task-runtime.md#signals-and-waits-for-any-task-pi-16). The built-in generation and compaction tasks record no `wake` |
-| B31 | Tools that park; nested calls without waiting (1.6) | open |
+| B31 | Tools that park; nested calls without waiting (1.6) | landed for sleeps on signals and times; [how it works](../durable-tools.md#tools-that-sleep-pi-16). Open: parks that wait for tasks, and nested calls without waiting. pipy's tools own no tasks but their nested calls |
 | B32 | Gates: a `beforeTool` hook holds a call for an answer (1.6) | landed; [how it works](../durable-hooks.md#holding-a-call-for-an-answer-pi-16) |
 | B33 | Tasks started by `afterTools` and `onYield` hooks (1.6) | open |
 | B34 | `onRunEnd` hook (1.11) | landed; [what differs](../durable-hooks.md#seeing-every-run-end-onrunend) |
-| B35 | Code mode: `api()`, short section and description, any spelling of a tool name, namespaces from extensions (1.6, 1.9) | landed, without namespaces that an extension declares: pipy groups tools by name prefix. The changed guest ends scripts that are in flight during the upgrade, once |
+| B35 | Code mode: `api()`, short section and description, any spelling of a tool name, namespaces from extensions (1.6, 1.9) | landed; [how it works](../durable-tools.md#code-mode-api-pi-19). Left out: namespaces that an extension declares; pipy groups tools by name prefix. The changed guest ends scripts that are in flight during the upgrade, once |
 | B36 | A tool's `subject` in nested results and code mode rows (1.11) | landed; [what differs](../durable-tools.md#ended-nested-calls-aborts-and-the-per-call-signal-de25d) |
 | B37 | Code mode parks (1.11) and pending namespaces (1.10) | open, after B31. pipy's MCP tools never arrive mid-session today |
 | B38 | Images fitted before they are stored (1.6) | open, optional |

@@ -1,0 +1,369 @@
+"""B31: a tool sleeps until an answer or a time comes (Pi 1.6).
+
+Pi 1.12.0 (145f6b3a) ``harness-tool-parks.test.ts``: ``execute`` returns a
+park, the call holds nothing meanwhile, and each wake runs the tool again with
+its arguments, the reason and what it parked with.
+"""
+
+import asyncio
+import threading
+from dataclasses import replace
+from typing import Any, cast
+
+import pytest
+from generation_support import definition, seed
+from report_routes import report_routes_reset, route  # noqa: F401 - autouse
+from test_tool_boundaries import isolated
+from test_tool_gates import APPROVAL, DAY, YES, Chat, waited
+from test_tool_hooks import harness, tool_hooks
+from test_tool_nested import PLANS, nested_definitions, refused, tool_results
+from tool_support import CountedWire, database
+
+from pipy_harness.native.agent.request import snapshot_provider_request
+from pipy_harness.native.durable import tool_execution
+from pipy_harness.native.durable.generation_agent import AgentSource, DurableTool
+from pipy_harness.native.durable.memory import MemoryStorage
+from pipy_harness.native.durable.registry import Extension, Registry
+from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.sqlite import open_sqlite_storage
+from pipy_harness.native.durable.tool_execution import (
+    ToolRegistration,
+    define_tool_task,
+)
+from pipy_harness.native.durable.tool_parks import ToolPark, whole_span
+from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
+
+GO = APPROVAL.key("go")
+
+
+class Sleeper:
+    """A tool whose body is ``run(context)``: a park or the result's text."""
+
+    def __init__(self, run, name="keyed", schema=None):
+        self.run, self.runs, self.cancels = run, [], []
+        self.definition = ToolDefinition(
+            name,
+            name,
+            schema or {"type": "object", "properties": {"x": {"type": "integer"}}},
+        )
+
+    def invoke(self, request, context):
+        api = context.api
+        self.runs.append((dict(request.arguments), api.wake, api.checkpoint))
+        found = self.run(context)
+        if not isinstance(found, str):
+            return found
+        return ToolExecutionResult(
+            request.tool_request_id,
+            found,
+            provider_correlation_id=request.provider_correlation_id,
+        )
+
+    def cancel(self, arguments, context):
+        self.cancels.append((dict(arguments), context.api.wake, context.api.checkpoint))
+
+
+def definitions(root, port, *extensions, replay="unsafe", revision="1", offered=None):
+    database(root)
+    declared = DurableTool((offered or port).definition)
+    registry = Registry()
+    registry.install(Extension("coding", tools=(declared,)))
+    for extension in extensions:
+        registry.install(extension)
+    source = AgentSource(registry)
+    tool = define_tool_task(
+        {port.definition.name: ToolRegistration(port, "test.job", revision, replay)},
+        workspace_root=root,
+    )
+    generation = definition(root, CountedWire(root, ("keyed",)), agent=source)
+    snapshot = snapshot_provider_request(
+        replace(
+            seed(root).request,
+            system_prompt="",
+            available_tools=((offered or port).definition,),
+        )
+    )
+    return generation, tool, snapshot
+
+
+def waiting(context):
+    """Waits for the answer once, then returns what it woke with."""
+    api = context.api
+    if api.wake is None:
+        context.report_details({"job": 7})
+        return ToolPark(signals=[GO], until=api.now() + DAY, checkpoint={"job": 7})
+    state = api.read_signal(APPROVAL, "go")
+    return f"{api.wake['reason']} {state.kind} {api.checkpoint}"
+
+
+@pytest.fixture(name="chat", params=["memory", "sqlite"])
+def chat_fixture(tmp_path, monkeypatch, request):
+    isolated(monkeypatch, tmp_path)
+    chat = Chat(
+        tmp_path,
+        MemoryStorage()
+        if request.param == "memory"
+        else open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="create"),
+    )
+    yield chat
+    chat.session.close(timeout=10)
+
+
+@pytest.fixture(name="stored")
+def stored_fixture(tmp_path, monkeypatch):
+    """A SQLite chat, and ``reopen`` with other definitions."""
+    isolated(monkeypatch, tmp_path)
+    path = str(tmp_path / "session.sqlite")
+    chat = Chat(tmp_path, open_sqlite_storage(path, mode="create"))
+
+    def reopen(found):
+        chat.session.close(timeout=10)
+        chat.session = Session(open_sqlite_storage(path, mode="open"), on_report=route)
+        return chat.start(definitions=found)
+
+    chat.reopen = reopen
+    yield chat
+    chat.session.close(timeout=10)
+
+
+def parked(chat, port, *extensions, **options):
+    return chat.start(definitions=definitions(chat.root, port, *extensions, **options))
+
+
+def test_a_tool_sleeps_and_runs_again_with_the_answer(chat):
+    seen = []
+    hooks = tool_hooks(
+        "count",
+        beforeTool=lambda call, *_: seen.append(("before", call.id)),
+        afterTool=lambda call, *_: seen.append(("after", call.id)),
+    )
+    port = Sleeper(waiting)
+    row = parked(chat, port, hooks).gated()
+    assert row["state"]["checkpoint"]["phase"] == "parked"
+    assert row["state"]["signals"] == [GO]
+    assert len(port.runs) == 1
+    assert chat.signal(row["id"], YES) == "delivered"
+    assert chat.done() == "completed"
+    assert chat.text() == "signal value {'job': 7}"
+    ((first, *_), (second, wake, saved)) = port.runs
+    assert first == second and saved == {"job": 7}
+    assert wake["reason"] == "signal"
+    # The hooks see one call, whatever it took.
+    assert [kind for kind, _ in seen] == ["before", "after"]
+    assert port.cancels == []
+
+
+def test_the_deadline_wakes_the_tool_and_the_whole_time_counts(chat, monkeypatch):
+    spans = []
+
+    def spanning(*args):
+        spans.append(whole_span(*args).execution_seconds)
+        return whole_span(*args)
+
+    monkeypatch.setattr(tool_execution, "whole_span", spanning)
+    port = Sleeper(waiting)
+    row = parked(chat, port).gated()
+    chat.offset = DAY
+    chat.scheduler.resume()
+    assert chat.done() == "completed"
+    assert chat.text() == "expired expired {'job': 7}"
+    assert chat.signal(row["id"], YES) == "closed"
+    assert spans[-1] >= DAY / 1000
+
+
+def test_a_tool_may_sleep_many_times_and_keeps_its_details(chat):
+    def polling(context):
+        api = context.api
+        turn = 0 if api.checkpoint is None else api.checkpoint
+        if turn == 0:
+            context.report_details({"job": 7})
+        if turn < 3:
+            return ToolPark(until=api.now(), checkpoint=turn + 1)
+        return f"ready after {turn}"
+
+    port = Sleeper(polling)
+    parked(chat, port)
+    assert chat.done() == "completed"
+    assert chat.text() == "ready after 3"
+    assert [saved for *_, saved in port.runs] == [None, 1, 2, 3]
+
+
+@pytest.mark.parametrize(
+    ("park", "why"),
+    [
+        (ToolPark(), "until"),
+        (ToolPark(until=float("nan")), "deadline"),
+        (ToolPark(until=1, checkpoint=object()), ""),
+        (ToolPark(signals=cast(Any, "go")), "list of signal keys"),
+        (ToolPark(signals=[{"signal": "x"}]), ""),
+    ],
+)
+def test_a_park_that_cannot_wake_or_is_malformed_ends_the_call(chat, park, why):
+    port = Sleeper(lambda _context: park)
+    parked(chat, port)
+    assert chat.done() == "completed"
+    assert len(port.runs) == 1
+    text = chat.text()
+    assert "error (invalid_park)" in text and why in text
+
+
+def test_a_used_key_cannot_hold_the_tool_again(chat):
+    port = Sleeper(lambda _context: ToolPark(signals=[GO]))
+    row = parked(chat, port).gated()
+    chat.signal(row["id"], YES)
+    assert chat.done() == "completed"
+    assert len(port.runs) == 2 and "invalid_park" in chat.text()
+
+
+def test_a_parked_call_survives_a_restart(stored):
+    port = Sleeper(waiting)
+    row = parked(stored, port).gated()
+    # A new revision of the tool may take over; it reads the old checkpoint.
+    later = Sleeper(waiting)
+    stored.reopen(definitions(stored.root, later, revision="2")).gated()
+    assert later.runs == []
+    stored.signal(row["id"], YES)
+    assert stored.done() == "completed"
+    assert stored.text() == "signal value {'job': 7}"
+    assert len(port.runs) == len(later.runs) == 1
+
+
+@pytest.mark.parametrize("change", ["gone", "declaration"])
+def test_a_tool_that_is_gone_or_changed_ends_its_parked_call(stored, change):
+    port = Sleeper(waiting)
+    row = parked(stored, port).gated()
+    if change == "gone":
+        other = Sleeper(waiting, name="other")
+    else:
+        schema = {"type": "object", "properties": {"y": {"type": "integer"}}}
+        other = Sleeper(waiting, schema=schema)
+    stored.reopen(definitions(stored.root, other)).gated()
+    stored.signal(row["id"], YES)
+    assert stored.done() == "completed"
+    assert other.runs == []
+    assert stored.text() == harness("tool_unavailable", "Tool keyed is not available")
+
+
+@pytest.mark.parametrize("replay", ["safe", "unsafe"])
+def test_a_woken_run_cut_off_runs_again_only_when_it_is_safe(stored, replay):
+    entered, release = threading.Event(), threading.Event()
+
+    def stuck(context):
+        if context.api.wake is None:
+            return waiting(context)
+        entered.set()
+        release.wait(10)
+        raise RuntimeError("cut off")
+
+    port = Sleeper(stuck)
+    row = parked(stored, port, replay=replay).gated()
+    stored.signal(row["id"], YES)
+    assert entered.wait(10)
+    closing = threading.Thread(target=lambda: stored.session.close(timeout=10))
+    closing.start()
+    waited(lambda: stored.session._owner._line_sealed)
+    release.set()
+    closing.join()
+    later = Sleeper(waiting)
+    stored.reopen(definitions(stored.root, later, replay=replay))
+    assert stored.done() == "completed"
+    if replay == "safe":
+        assert stored.text() == "signal value {'job': 7}"
+        assert later.cancels == []
+    else:
+        assert "interrupted" in stored.text() and later.runs == []
+        assert [saved for *_, saved in later.cancels] == [{"job": 7}]
+
+
+def test_an_abort_lets_the_tool_clean_up(chat):
+    port = Sleeper(waiting)
+    row = parked(chat, port).gated()
+    asyncio.run(chat.scheduler.aabort_conversation(chat.conversation))
+    assert chat.done() == "aborted"
+    ((arguments, wake, saved),) = port.cancels
+    assert arguments == port.runs[0][0]
+    assert wake is None and saved == {"job": 7}
+    assert chat.signal(row["id"], YES) == "closed"
+
+
+def test_an_abort_while_the_tool_parks_lets_it_clean_up(chat):
+    entered, release = threading.Event(), threading.Event()
+
+    def late(context):
+        entered.set()
+        assert release.wait(10)
+        return ToolPark(until=context.api.now() + DAY, checkpoint={"job": 8})
+
+    port = Sleeper(late)
+    parked(chat, port)
+    assert entered.wait(10)
+
+    async def abort():
+        aborting = asyncio.create_task(
+            chat.scheduler.aabort_conversation(chat.conversation)
+        )
+        await asyncio.to_thread(
+            waited,
+            lambda: next(r for r in chat.rows() if r["kind"] == "pi.tool")[
+                "abortRequested"
+            ],
+        )
+        release.set()
+        await aborting
+
+    asyncio.run(abort())
+    assert chat.done() == "aborted"
+    assert [saved for *_, saved in port.cancels] == [{"job": 8}]
+
+
+def test_a_cancel_that_raises_is_reported_and_the_call_still_ends(chat):
+    port = Sleeper(waiting)
+
+    def broken(_arguments, _context):
+        raise RuntimeError("no such job")
+
+    port.cancel = broken
+    reports = []
+    chat.session.close(timeout=10)
+    chat.session = Session(
+        MemoryStorage(), on_report=lambda error, *_: reports.append(str(error))
+    )
+    parked(chat, port).gated()
+    asyncio.run(chat.scheduler.aabort_conversation(chat.conversation))
+    assert chat.done() == "aborted"
+    assert any("no such job" in each for each in reports)
+
+
+def test_a_nested_call_sleeps_while_its_caller_waits(chat, monkeypatch):
+    port = Sleeper(waiting, name="sleeper")
+    monkeypatch.setitem(PLANS, "sleep", lambda n: [n.execute("sleeper", {"x": 2})])
+    found = nested_definitions(chat.root, "sleep", extra=((port, "unsafe"),))
+    row = chat.start(definitions=found).gated(nested=True)
+    chat.signal(row["id"], YES)
+    assert chat.done() == "completed"
+    (result,) = tool_results(chat.session, chat.conversation)
+    assert "signal value {'job': 7}" in result.content.value
+
+
+def test_nested_calls_need_keys_after_a_wake(chat):
+    asked = []
+
+    def calls(context):
+        if context.api.wake is None:
+            return ToolPark(until=context.api.now())
+        asked.append(refused(lambda: context.nested_tools.execute("keyed", {"x": 1})))
+        return "done"
+
+    parked(chat, Sleeper(calls))
+    assert chat.done() == "completed"
+    assert "needs explicit keys after a wake" in asked[0]
+
+
+def test_an_abort_cleans_up_a_nested_call_that_sleeps(chat, monkeypatch):
+    port = Sleeper(waiting, name="sleeper")
+    monkeypatch.setitem(PLANS, "sleep", lambda n: [n.execute("sleeper", {"x": 2})])
+    found = nested_definitions(chat.root, "sleep", extra=((port, "unsafe"),))
+    chat.start(definitions=found).gated(nested=True)
+    asyncio.run(chat.scheduler.aabort_conversation(chat.conversation))
+    assert chat.done() == "aborted"
+    assert [saved for *_, saved in port.cancels] == [{"job": 7}]

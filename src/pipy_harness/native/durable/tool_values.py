@@ -200,12 +200,20 @@ def checkpoint(value: object) -> Tree:
         ):
             refuse()
         phase = result.get("phase")
-        if phase in ("execute", "blocked"):
-            unresolved = phase == "blocked" and result.get("intent") is None
+        if phase in ("execute", "parked"):
+            # ``wake`` only on ``execute``: a run after a park (Pi 1.6).
+            wake = {"wake"} if phase == "execute" else set()
             shape(
                 result,
-                {"phase", "version", "intent"}
-                | ({"reason"} if phase == "blocked" else set())
+                {"phase", "version", "intent"},
+                {"saved", "startedAt"} | wake,
+            )
+            intent(result["intent"])
+        elif phase == "blocked":
+            unresolved = result.get("intent") is None
+            shape(
+                result,
+                {"phase", "version", "intent", "reason"}
                 | ({"call"} if unresolved else set()),
             )
             if unresolved:
@@ -214,7 +222,7 @@ def checkpoint(value: object) -> Tree:
                     refuse()
             else:
                 intent(result["intent"])
-            if phase == "blocked" and result["reason"] not in (
+            if result["reason"] not in (
                 "uncertain",
                 "incompatible",
                 "invalid_result",

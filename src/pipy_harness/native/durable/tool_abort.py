@@ -31,6 +31,7 @@ from .tool_execution import (
 )
 from .tool_hooks import after_tool, raw_arguments, stored_arguments
 from .tool_output_window import harness_result_diagnostics
+from .tool_parks import cancel_parked
 from .tool_progress_values import detail_value, progress
 from .tool_resolution import resolve
 from .tool_values import (
@@ -113,6 +114,8 @@ async def abort_tool_task(
             agent = await phase_agent(source, runtime)
         except Exception:  # noqa: BLE001 - the result is settled regardless
             agent, resolved = None, False
+    # Its outside work may go on while no code of the tool runs (Pi 1.6).
+    await cancel_parked(driver, runtime, agent, record, ending.call)
     settled = await after_tool(
         runner,
         ending.call,
@@ -311,6 +314,9 @@ async def _abort_ending(tx: TaskTx, current: Tree) -> _AbortEnding | None:
         code, message = "tool_unavailable", f"Tool {name} is not available"
     elif current.get("abortReason") != "restart":
         code, message = "aborted", f"Tool {name} was aborted"
+    elif frame["phase"] == "parked":
+        code = "abandoned"
+        message = f"Tool {name} was parked: its caller ended with a restart"
     elif uncertain:
         code = "interrupted"
         message = f"Tool {name} was interrupted by a restart and may have partially run"

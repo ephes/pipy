@@ -16,6 +16,9 @@ like the task's own commits (D1).
   progress commit stored them (``report_details``).
 * ``conversation(id)`` returns a blocking view of the invocation-bound
   ``ConversationHandle`` (DE31a–c2), or ``None``.
+* ``wake`` and ``checkpoint`` say, after the tool slept (``ToolPark``), why it
+  runs again and what it parked with; ``read_signal``, ``memo`` and ``now``
+  are the task's own.
 * ``agent()`` returns the calling conversation's agent as the tool task's
   phase resolved it (Pi ``api.agent``, DE34b), for example the deferred
   tools ``tool_search`` searches.
@@ -31,15 +34,21 @@ import asyncio
 import concurrent.futures
 import inspect
 import threading
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Mapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, TypeVar, final
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Any, TypeVar, cast, final
+
+from .codec import OwnedJson
+from .records import OMITTED
 
 if TYPE_CHECKING:
     from ..telemetry import TelemetryContext
     from .agent import Agent
     from .conversation_handles import BoundSubmission, ConversationHandle
     from .scheduler import TaskRuntime, TaskTx
+    from .signals import SignalState, SignalToken
+    from .tool_parks import ToolPark
 
 T = TypeVar("T")
 
@@ -63,6 +72,11 @@ class DurableToolApi:
     signal: threading.Event | None = None
     # The phase's resolved agent; ``None`` without an agent source.
     _agent: Agent[Any] | None = field(default=None, repr=False)
+    # Pi ``api.wake`` and ``api.checkpoint``: ``None`` on a fresh call.
+    wake: dict[str, Any] | None = None
+    checkpoint: Any = None
+    # The park the tool returned (``tool_parks``), set by its port.
+    _parked: ToolPark | None = field(default=None, repr=False)
     _ended: bool = False
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _pending: list[concurrent.futures.Future[Any]] = field(default_factory=list)
@@ -146,6 +160,27 @@ class DurableToolApi:
             return result[0]
 
         return self._run(work)
+
+    def read_signal(self, token: SignalToken, key: str) -> SignalState | None:
+        """Pi ``api.readSignal``: a key's value, ``expired``, or ``None``."""
+        return self._run(lambda: self.runtime.read_signal(token, key))
+
+    def memo(self, name: str, candidate: object = OMITTED) -> Any:
+        """Pi ``api.memo``: the value first stored under ``name`` in this
+        call; ``candidate`` is stored when there is none, and ``None`` is
+        returned without either."""
+        runtime = self.runtime
+
+        async def work() -> object:
+            found = await runtime.memo(name, candidate)
+            return None if found is OMITTED else found
+
+        return self._run(work)
+
+    def now(self) -> float:
+        """Pi ``api.now``: the host's clock in milliseconds."""
+        self._live()
+        return self.runtime._scheduler._now()
 
     def details(self, value: object) -> None:
         """Pi ``api.details``: replace the running details; returns once a
@@ -248,7 +283,18 @@ def tool_api(
     details: Callable[[object], None],
     signal: threading.Event | None,
     agent: Agent[Any] | None = None,
+    frame: Mapping[str, Any] = MappingProxyType({}),
 ) -> DurableToolApi:
+    """``frame``: the ``execute`` checkpoint a run after a wake starts from."""
     return DurableToolApi(
-        runtime, runtime._scheduler._loop, call_id, details, signal, agent
+        runtime,
+        runtime._scheduler._loop,
+        call_id,
+        details,
+        signal,
+        agent,
+        cast("dict[str, Any]", OwnedJson(frame["wake"]).thaw())
+        if "wake" in frame
+        else None,
+        OwnedJson(frame.get("saved")).thaw(),
     )
