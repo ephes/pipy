@@ -433,6 +433,8 @@ def run_case(
     the Pi driver observes it."""
     provider = Provider()
     globals_: list[Any] = []
+    committed: list[bool] = []
+    settled: list[dict[str, Any]] = []
     if name == "four-at-once":
         provider.held = provider.at_four = True
     if name == "waiter-after-end":
@@ -446,10 +448,14 @@ def run_case(
             def first(file: str, data: Any) -> Any:
                 if not opened:
                     # Pi's SlowTempFiles: the gate opens while the output
-                    # spills, then the spill waits 100 ms.
+                    # spills, then the spill waits 100 ms, in which the four
+                    # calls end. A busy machine needs longer for them, so the
+                    # spill waits for their ends.
                     opened.append(True)
                     provider.open()
-                    time.sleep(0.1)
+                    deadline = time.monotonic() + 60
+                    while len(settled) < 4 and time.monotonic() < deadline:
+                        time.sleep(0.01)
                 return write(file, data)
 
             return first
@@ -466,8 +472,6 @@ def run_case(
     # A local execution environment (after the host: it binds its own), so
     # a spilled output and a shown image are saved.
     local_env(session, root, monkeypatch)
-    committed: list[bool] = []
-    settled: list[dict[str, Any]] = []
     _watch(session, committed, settled)
     cid = host.create()
     host.submit(cid)

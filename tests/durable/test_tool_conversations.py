@@ -14,6 +14,7 @@ replay-safe rerun finds the same child and gets the same submission back.
 
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import signal
@@ -23,12 +24,14 @@ import sys
 import threading
 from contextlib import closing
 from dataclasses import replace
+from typing import cast
 
 import pytest
 from generation_support import Wire, admit, definition, seed
 from test_conversation_handles import history
 from test_conversation_inputs import text_of
 from test_tool_boundaries import isolated
+from test_tool_gates import waited
 
 from pipy_harness.native.agent.request import snapshot_provider_request
 from pipy_harness.native.durable.agent import AgentChange, ModelRef, configure
@@ -37,15 +40,19 @@ from pipy_harness.native.durable.conversations import Conversations
 from pipy_harness.native.durable.generation_backoff import GenerationRetry
 from pipy_harness.native.durable.generation_tasks import GENERATION_NAME, TOOL_NAME
 from pipy_harness.native.durable.memory import MemoryStorage
+from pipy_harness.native.durable.released_work import BESIDE
 from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.signals import SUBMISSION_SETTLED
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.storage import ConversationQuery, TaskQuery
+from pipy_harness.native.durable.tasks import Task, define_task
 from pipy_harness.native.durable.tool_execution import (
     PROGRESS_DOC,
     ToolRegistration,
     define_tool_task,
 )
+from pipy_harness.native.durable.tool_parks import ToolPark
 from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
 
 MODEL = AgentChange(model=ModelRef("openai", "gpt-test"))
@@ -147,6 +154,99 @@ def throwing(api):
     raise RuntimeError("tool broke")
 
 
+def notified(api):
+    """Example 43 (Pi 1.6): sleep until the child's submission settles."""
+    state = api.read_signal(SUBMISSION_SETTLED, "answered")
+    if state is not None:
+        return answer_text(api, state.value["answer"]), None
+    notify = {"taskId": api.task_id, "key": "answered"}
+    child = created_child(api)
+    api.conversation(child).submit({**child_input(api), "notify": notify})
+    return ToolPark(signals=[SUBMISSION_SETTLED.key("answered")])
+
+
+def impatient(api):
+    """Sleep a moment while the child runs, then wait for it."""
+    submission = api.conversation(created_child(api)).submit(child_input(api))
+    if api.wake is None:
+        return ToolPark(until=api.now() + 100)
+    SEEN["woken"] = submission.status()["status"]
+    cast(threading.Event, SEEN["release"]).set()
+    return answer_text(api, submission.wait()["answer"]), None
+
+
+def deep(api):
+    """The child's own call of this tool waits awake for a nested call that
+    parks on more calls than run beside each other."""
+    if SEEN["attempts"] == 1:
+        return foreground(api)
+    return api.start_tool("middle", {}, key="mid").result().content, None
+
+
+def reported(api):
+    """``notified``, with a background task in the child's conversation that
+    waits for that conversation to become idle."""
+    if api.wake is None:
+        child = created_child(api)
+
+        async def report(tx):
+            created = tx._tx.create_task(
+                REPORTER,
+                None,
+                ownership={"kind": "conversation"},
+                conversation_id=child,
+                background=True,
+            )
+            while inspect.isawaitable(created):
+                created = await created
+
+        api.commit(report)
+    return notified(api)
+
+
+async def report_when_idle(_row, runtime, _context):
+    await (await runtime.conversation(runtime.conversation_id)).wait_for_idle()
+    SEEN["reported"] = True
+    await runtime.commit(
+        lambda _tx, _row: {
+            "status": "terminal",
+            "outcome": {"status": "completed", "result": None},
+        }
+    )
+
+
+REPORTER: Task[None, dict[str, str], None] = define_task(
+    "test.reporter",
+    1,
+    initial=lambda _input: {"phase": "report"},
+    phases={"report": report_when_idle},
+    abort=report_when_idle,
+)
+
+
+class Below:
+    """``middle`` parks on its ``leaf`` calls, which answer at once."""
+
+    count = BESIDE + 2
+
+    def __init__(self, name):
+        self.definition = ToolDefinition(name, name, {"type": "object"})
+
+    def invoke(self, request, context):
+        api, text = context.api, "x"
+        if request.tool_name == "middle":
+            keys = range(self.count)
+            calls = [api.start_tool("leaf", {}, key=f"k{n}") for n in keys]
+            if api.wake is None:
+                return ToolPark(on=[call.task_id for call in calls])
+            text = "".join(call.result().content for call in calls)
+        return ToolExecutionResult(
+            request.tool_request_id,
+            text,
+            provider_correlation_id=request.provider_correlation_id,
+        )
+
+
 def nesting(api):
     """A nested call tries to create a conversation; its caller reports."""
     result = SEEN["nested_tools"].execute("spawner", {"x": 1})
@@ -178,7 +278,11 @@ PLANS = {
     "foreground": foreground,
     "detached": detached,
     "throwing": throwing,
+    "notified": notified,
+    "impatient": impatient,
     "nesting": nesting,
+    "deep": deep,
+    "reported": reported,
 }
 
 
@@ -199,7 +303,10 @@ class Subagent:
         SEEN["api"] = api
         SEEN["attempts"] = cast_int(SEEN.get("attempts")) + 1
         SEEN["nested_tools"] = context.nested_tools
-        text, details = PLANS[self.plan](api)
+        found = PLANS[self.plan](api)
+        if type(found) is ToolPark:
+            return found
+        text, details = found
         return ToolExecutionResult(
             request.tool_request_id,
             text,
@@ -219,6 +326,8 @@ def definitions(root, wire, plan, *, replay="safe", retry=NO_RETRY):
                 Subagent(plan), "fixture.subagent", "1", replay
             ),
             "spawner": ToolRegistration(Spawner(), "fixture.spawner", "1"),
+            "middle": ToolRegistration(Below("middle"), "fixture.below", "1", "safe"),
+            "leaf": ToolRegistration(Below("leaf"), "fixture.below", "1", "safe"),
         },
         workspace_root=root,
     )
@@ -374,6 +483,68 @@ def test_a_tool_runs_its_owned_child_and_returns_its_answer(rig, backend):
     session = reopened(rig, backend)
     assert owned(session, tool["id"]) == [child]
     assert history(session, rig["storage"], child) == (entries, rows)
+
+
+def test_a_sleeping_tool_wakes_when_its_child_settles(rig, backend):
+    """Pi 1.12 example 43: the call is asleep while the child's request runs
+    and wakes with the child's answer."""
+    wire = SubWire()
+    wire.child_release.clear()
+    defs = start(rig, "notified", wire)
+    session = rig["session"]
+    scheduler = TaskScheduler(session, defs)
+    scheduler.open()
+    scheduler.resume()
+    assert wire.child_entered.wait(10)
+    waited(lambda: tool_row(session)["state"]["status"] == "sleeping")
+    wire.child_release.set()
+    waited(lambda: not scheduler.wake()["active"])
+    (result,) = results(session, rig["conversation"])
+    assert result.content.value == "done" and SEEN["attempts"] == 2
+    assert final_text(session, rig["conversation"]) == "done"
+    assert wire.order == ["parent", "child", "parent"]
+
+
+def test_a_deadline_wakes_a_tool_while_its_child_runs(rig):
+    wire = SubWire()
+    wire.child_release.clear()
+    defs = start(rig, "impatient", wire)
+    SEEN["release"] = wire.child_release
+    drain(rig["session"], defs)
+    (result,) = results(rig["session"], rig["conversation"])
+    assert result.content.value == "done"
+    assert SEEN["woken"] == "placed" and SEEN["attempts"] == 2
+
+
+def test_calls_below_a_parked_call_run_while_a_subagents_tool_waits(rig):
+    """The run that awaits the subagent executes the tool that waits, so only
+    the main drain can start what is below the parked call; more calls than
+    the bound need a second start."""
+
+    class Delegating(SubWire):
+        def post_json(self, url, **kwargs):
+            body = kwargs["body"]
+            answered = any(m["role"] == "tool" for m in body["messages"])
+            if is_child(body) and not answered:
+                self.tool_calls = ("subagent",)
+                return Wire.post_json(self, url, **kwargs)
+            return super().post_json(url, **kwargs)
+
+    drain(rig["session"], start(rig, "deep", Delegating()))
+    (result,) = results(rig["session"], rig["conversation"])
+    assert result.content.value == "done" and SEEN["attempts"] == 2
+    call = min(tasks(rig["session"], kind=TOOL_NAME), key=lambda row: row["id"])
+    (child,) = owned(rig["session"], call["id"])
+    (inner,) = results(rig["session"], child)
+    assert inner.content.value == "x" * Below.count
+
+
+def test_a_background_task_below_a_sleeping_tool_holds_no_conversation(rig):
+    """It waits for the child's run, which must go on beside it."""
+    defs = start(rig, "reported", SubWire())
+    drain(rig["session"], [*defs, REPORTER])
+    (result,) = results(rig["session"], rig["conversation"])
+    assert result.content.value == "done" and SEEN["reported"] is True
 
 
 def test_the_result_holds_until_the_child_run_ends(rig):

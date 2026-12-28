@@ -692,7 +692,13 @@ can settle without invocation from intact execute authority or a valid receipt,
 or ends at the restart limit without running again (R15-2b).
 Pre-intent children, persisted old provider requests and a safe invocation still
 needed anywhere in the round refuse before graph writes. That includes an
-unchanged safe tool when an unrelated capability was removed. The limit counts
+unchanged safe tool when an unrelated capability was removed, and a nested call
+that was running below a parked tool call or below one that had just woken. The
+parked or woken call itself is no such invocation: it resolves the tool anew, or
+ends without it. A session whose tool
+created a conversation of its own is refused when it is opened
+(`foreign_live_task`), whether that conversation is still at work or not: tools
+that start subagents belong on the SDK's own scheduler. The limit counts
 the restart that opening the scheduler adds to a cold running child. A count the
 ending could not record, before or after that restart, is no limit ending: such
 a child keeps its existing classification, so a valid receipt still settles

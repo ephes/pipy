@@ -20,7 +20,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
 from ..telemetry import TelemetryContext
-from . import background_lane, phase_telemetry, round_lane, run_slots
+from . import background_lane, phase_telemetry, released_work, round_lane, run_slots
 from . import scheduler_reports as reports
 from .codec import OwnedJson
 from .context_retention import ContextView as View
@@ -175,6 +175,8 @@ class _Invocation:
     nested_requests: set[int] = field(default_factory=set)
     # Of those, the leaf calls that run beside the others (DE38b5).
     beside: set[int] = field(default_factory=set)
+    # Nested calls it started without waiting (``released_work``).
+    started: set[int] = field(default_factory=set)
     owned_wake: asyncio.Event = field(default_factory=asyncio.Event)
     timers: set[Disarm] = field(default_factory=set)  # phase-loop owned
     ended: bool = False
@@ -230,7 +232,10 @@ async def _ordinary_capture(
     # Restart abandonment also needs ownership when only reserved tasks remain,
     # and so does a marked caller's cascade to its nested calls (DE25d).
     if any(
-        _ordinary(row) or row.get("abandonOnRestart") or row["abortRequested"]
+        _ordinary(row)
+        or row.get("abandonOnRestart")
+        or row["abortRequested"]
+        or row["state"].get("policy") == "failFast"
         for row in rows
     ) or (marked_callers(rows) or await tool_owners(tx, rows)):
         return await _capture_async(tx, scanned=scanned)
@@ -250,16 +255,6 @@ def _ordinary_wait(
     if refusal is not None:
         raise UnsupportedTaskExecution(refusal)
     return True
-
-
-def _execution_ready(row: Tree, ownership: _AsyncOwnedLive | None) -> bool:
-    state = row["state"]
-    if state["status"] in ("pending", "sleeping"):
-        return True
-    if state["status"] != "waiting" or not _ordinary(row):
-        return False
-    assert ownership is not None
-    return ownership.waiting_ready(row["id"], any_of=state["policy"] == "any")
 
 
 def _model_tool(record: Tree) -> bool:
@@ -321,9 +316,12 @@ class TaskRuntime(TaskWatching, TaskConversations, SignalReading):
             return result
 
         status: str = await scheduler._gated(invocation, change)
-        if status == "terminal":
-            return
+        if status != "terminal":
+            await self._joined(target)
 
+    async def _joined(self, target: int) -> None:
+        """Wait until a directly owned task under abort is terminal."""
+        scheduler, invocation = self._scheduler, self._invocation
         # A detached caller must lose its wait when the invocation ends. The
         # scheduler retains ownership of any cleanup that has already started.
         terminal = asyncio.create_task(scheduler._wait_terminal(target, invocation))
@@ -470,7 +468,8 @@ class TaskRuntime(TaskWatching, TaskConversations, SignalReading):
             state = None if value is None else cast(Tree, OwnedJson(value).thaw())
             graph = (current, state, tasks, conversations, staged_tasks)
             waiting = not _ordinary(current) and (
-                run_end_wait(*graph, staged_conversations)
+                released_work.parks(current, state)
+                or run_end_wait(*graph, staged_conversations)
                 or tool_wait(*graph, staged_conversations, tx.staged_entries())
             )
             from .tool_graph import overlay, reconcile
@@ -885,6 +884,7 @@ class TaskScheduler(TaskGraphViewing, SignalDelivery):
             # reuses it instead of paging both tables again (DE45g5).
             scanned = await scan_graph(tx)
             rows = [cast(Tree, record.to_tree()) for record in scanned[0]]
+            keeping = {row["id"] for row in rows if released_work.keeps_children(row)}
             ownership = await _ordinary_capture(tx, rows, scanned)
             from .tool_graph import capture_entries
 
@@ -907,6 +907,7 @@ class TaskScheduler(TaskGraphViewing, SignalDelivery):
                     row["id"]
                     for row in rows
                     if row.get("abandonOnRestart")
+                    and row.get("owner") not in keeping
                     and row["state"]["status"] != "terminal"
                 )
             del old
@@ -1567,7 +1568,7 @@ class TaskScheduler(TaskGraphViewing, SignalDelivery):
                 await self._wake.wait()
                 self._wake.clear()
             else:  # a parallel round's calls run beside it (DE25e)
-                await round_lane.execute(self, invocation)
+                await released_work.execute(self, invocation)
 
     async def _execute(self, invocation: _Invocation) -> None:
         failure = None
@@ -1664,7 +1665,7 @@ class TaskScheduler(TaskGraphViewing, SignalDelivery):
             if running:
                 await asyncio.gather(*running, return_exceptions=True)
             self._owned_drains.pop(owner, None)
-            self._wake.set()
+            self._wake_drains()
 
     async def _run_owned(self, owner: _Invocation, child: _Invocation) -> None:
         """One nested call of ``owner`` beside its others, with the drain's
@@ -1676,7 +1677,7 @@ class TaskScheduler(TaskGraphViewing, SignalDelivery):
         except BaseException as error:  # noqa: BLE001 - identical failure boundary to the main drain
             self._session.fail(error)
         finally:
-            owner.owned_wake.set()
+            self._wake_drains()
 
     def _owned_candidates(
         self,
@@ -1793,7 +1794,7 @@ class TaskScheduler(TaskGraphViewing, SignalDelivery):
         if next_sleep is not None:
             deadline.append(next_sleep)
         for row in due:
-            if row["id"] not in occupied and self._main_may_run(row, occupied, lane):
+            if row["id"] not in occupied and self._main_may_run(row, lane):
                 selected = await self._candidate(
                     tx,
                     row,
@@ -1808,16 +1809,15 @@ class TaskScheduler(TaskGraphViewing, SignalDelivery):
                     return selected
         return None
 
-    def _main_may_run(
-        self, row: Tree, occupied: set[int], lane: round_lane.Lane | None
-    ) -> bool:
+    def _main_may_run(self, row: Tree, lane: round_lane.Lane | None) -> bool:
         """A due row the main drain (or a round lane) may reserve: not a
-        nested call of a run in an owned slot (its owned drain runs it), a
+        nested call of a run in an owned slot (its owned drain runs it) or of a
+        parked caller that runs its bound already (``released_work``), a
         call of the lane's round when a lane reserves, and not a call of a
         round that runs its bound already (DE25e)."""
         from .generation_tasks import is_nested
 
-        if is_nested(row) and row.get("owner") in occupied:
+        if is_nested(row) and released_work.runs_below(self, row):
             return False
         if lane is not None and not lane.admits(row):
             return False
@@ -1973,12 +1973,7 @@ class TaskScheduler(TaskGraphViewing, SignalDelivery):
             return await candidate(
                 self, tx, row, ownership, policy, generation, owner=owner
             )
-        if not _ordinary(row) and row["state"]["status"] == "waiting":
-            # Reconciliation has inspected this round on this revision.
-            with self._guard:
-                self._refused_rounds.add(row["id"])
-            return None
-        if not _execution_ready(row, ownership):
+        if not released_work.wakes(self, tx, row, ownership):
             return None
         if ownership is not None and ownership.refuses(row["id"]):
             return None

@@ -245,6 +245,24 @@ def _waited(
                 raise NestedWaitCancelled(f"Nested call {call_id}") from None
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class StartedToolCall:
+    """A nested call started without waiting for it (Pi ``NestedToolCall``).
+    ``task_id`` is what a park's ``on`` names."""
+
+    task_id: int
+    call_id: str
+    _calls: DurableNestedCalls = field(repr=False)
+    _key: str = field(repr=False)
+    _name: str = field(repr=False)
+    _arguments: Tree = field(repr=False)
+
+    def result(self) -> NestedToolResult:
+        """Its stored result, waiting while it still runs. Raises once the
+        tool that asks returned; the call itself runs on."""
+        return self._calls._result(self)
+
+
 @dataclass(eq=False)
 class DurableNestedCalls:
     """``NestedToolCalls`` of one durable tool invocation (Pi ``executeTool``).
@@ -273,8 +291,10 @@ class DurableNestedCalls:
     _lock: threading.Lock = field(default_factory=threading.Lock)
     # Calls under way (Pi ``admissions``): the caller waits for them before
     # it stores its result, so it settles after every call it made (DE24c).
-    _pending: list[concurrent.futures.Future[NestedToolResult]] = field(
-        default_factory=list
+    _pending: list[concurrent.futures.Future[Any]] = field(default_factory=list)
+    # Waits for the result of a started call: the caller's end stops them.
+    _waits: set[concurrent.futures.Future[NestedToolResult]] = field(
+        default_factory=set
     )
 
     def tools(self) -> tuple[ToolInfo, ...]:
@@ -283,6 +303,9 @@ class DurableNestedCalls:
     def end(self) -> None:
         with self._lock:
             self._ended = True
+            waits = list(self._waits)
+        for wait in waits:
+            wait.cancel()
 
     def stop(self, event: threading.Event) -> None:
         """Set ``event``, a call's ``signal``, under the lock ``execute``
@@ -335,15 +358,7 @@ class DurableNestedCalls:
             with self._lock:
                 if self._ended:
                     raise RuntimeError(f"Tool call {self.call_id} has settled")
-                if key is None:
-                    if self.explicit:
-                        raise NestedCallRefused(
-                            f"Tool call {self.call_id} needs explicit keys after a wake"
-                        )
-                    self._sequence += 1
-                    chosen = str(self._sequence)
-                else:
-                    chosen = explicit_key(key)
+                chosen = self._chosen(key)
             owned = _owned_arguments(tool_name, arguments)
             call_id = f"{self.call_id}/{chosen}"
             seam = _execute_seam
@@ -376,6 +391,71 @@ class DurableNestedCalls:
             seam("scheduled", call_id)
         return _waited(future, signal, call_id)
 
+    def _chosen(self, key: str | None) -> str:
+        """A call's key: the given one, else its position; under the lock."""
+        if key is not None:
+            return explicit_key(key)
+        if self.explicit:
+            raise NestedCallRefused(
+                f"Tool call {self.call_id} needs explicit keys after a wake"
+            )
+        self._sequence += 1
+        return str(self._sequence)
+
+    def _live(self) -> None:
+        if self._ended:
+            raise RuntimeError(f"Tool call {self.call_id} has settled")
+
+    def start(
+        self, tool_name: str, arguments: object, /, *, key: str | None = None
+    ) -> StartedToolCall:
+        """Start ``tool_name`` as a nested call, or find the call made under
+        ``key``, and return without waiting for it (Pi ``executeTool`` with
+        ``wait: false``). It runs beside the tool and goes on while the tool is
+        parked; one still live when the tool's call ends is aborted."""
+        with self._lock:
+            self._live()
+            chosen = self._chosen(key)
+        owned = _owned_arguments(tool_name, arguments)
+        with self._lock:
+            self._live()
+            future = asyncio.run_coroutine_threadsafe(
+                self._start(tool_name, owned, chosen), self.loop
+            )
+            self._pending.append(future)
+        return StartedToolCall(
+            future.result(), f"{self.call_id}/{chosen}", self, chosen, tool_name, owned
+        )
+
+    async def _start(self, name: str, arguments: Tree, key: str) -> int:
+        from .released_work import start
+
+        task_id, answer, _ = await self._admitted(name, arguments, key)
+        if answer is None:
+            runtime = self.runtime
+            start(runtime._scheduler, runtime._invocation, task_id)
+        return task_id
+
+    def _result(self, call: StartedToolCall) -> NestedToolResult:
+        async def wait() -> NestedToolResult:
+            answer = await self._settled(call.task_id, call._key, call._name, True)
+            if isinstance(answer, NestedToolResult):
+                return answer
+            arguments = cast(Tree, copy_json(call._arguments))
+            return returned(answer, call.call_id, arguments, None)
+
+        with self._lock:
+            self._live()
+            future = asyncio.run_coroutine_threadsafe(wait(), self.loop)
+            self._waits.add(future)
+        try:
+            return future.result()
+        except concurrent.futures.CancelledError:
+            raise RuntimeError(f"Tool call {self.call_id} has settled") from None
+        finally:
+            with self._lock:
+                self._waits.discard(future)
+
     async def _call(
         self,
         name: str,
@@ -386,6 +466,36 @@ class DurableNestedCalls:
         end: threading.Event | None = None,
         leaf: bool = False,
     ) -> NestedToolResult:
+        call_id = f"{self.call_id}/{key}"
+        task_id, answer, replayed = await self._admitted(
+            name, arguments, key, reattach, admitted, end
+        )
+        if replayed:
+            # Pi ``pi.durable.replay``: answered from its stored result,
+            # named only as a tool this caller may call (decision 10).
+            known = any(info.name == name for info in self.callable)
+            replay(self.runtime, name if known else None)
+        if answer is None:
+            # A stop that landed while the admission committed: the child
+            # is admitted, never started, and its caller's closing commit
+            # ends it, so no request is sent (review round 1).
+            _not_stopped(end, call_id)
+            answer = await self._settled(task_id, key, name, leaf)
+        if isinstance(answer, NestedToolResult):
+            return answer
+        return returned(answer, call_id, cast(Tree, copy_json(arguments)), None)
+
+    async def _admitted(
+        self,
+        name: str,
+        arguments: Tree,
+        key: str,
+        reattach: bool = False,
+        admitted: Callable[[], None] | None = None,
+        end: threading.Event | None = None,
+    ) -> tuple[int, Tree | NestedToolResult | None, bool]:
+        """The call under ``key``, made now unless it was before: its task,
+        its answer if the key has one, and whether that is a stored result."""
         runtime = self.runtime
         call_id = f"{self.call_id}/{key}"
         found: list[tuple[int, Tree | NestedToolResult | None]] = []
@@ -444,20 +554,7 @@ class DurableNestedCalls:
             if admitted is not None:
                 admitted()
         task_id, answer = found[0]
-        if replayed and replayed[0]:
-            # Pi ``pi.durable.replay``: answered from its stored result,
-            # named only as a tool this caller may call (decision 10).
-            known = any(info.name == name for info in self.callable)
-            replay(runtime, name if known else None)
-        if answer is None:
-            # A stop that landed while the admission committed: the child
-            # is admitted, never started, and its caller's closing commit
-            # ends it, so no request is sent (review round 1).
-            _not_stopped(end, call_id)
-            answer = await self._settled(task_id, key, name, leaf)
-        if isinstance(answer, NestedToolResult):
-            return answer
-        return returned(answer, call_id, cast(Tree, copy_json(arguments)), None)
+        return task_id, answer, bool(replayed and replayed[0])
 
     async def _settled(
         self, task_id: int, key: str, name: str, leaf: bool = False
@@ -467,6 +564,7 @@ class DurableNestedCalls:
         runtime = self.runtime
         scheduler, invocation = runtime._scheduler, runtime._invocation
         call_id = f"{self.call_id}/{key}"
+        # Also of an ended call: its request is dropped at the next pass.
         scheduler._start_owned_drain(invocation, task_id, nested=True, beside=leaf)
         row = await _settled_or_held(scheduler, task_id, invocation)
         if row["state"]["status"] != "terminal":

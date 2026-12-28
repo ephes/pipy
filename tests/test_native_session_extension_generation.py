@@ -3320,6 +3320,9 @@ def test_r3b_call_inventory_is_complete_and_installed_across_package() -> None:
         ("release", "headless_durable.py", ("function:_run",)),
         ("release", "tui_durable.py", ("function:_binding",)),
         ("release", "rpc_durable.py", ("function:_catalog",)),
+        # Unrelated to reload: a durable nested call or subagent run below a
+        # sleeping tool leaves the main run slot. Keep the scan exhaustive.
+        ("release", "native/durable/released_work.py", ("function:execute",)),
         ("drain", hooks, sequencer),
         # Unrelated to reload: durable recovery validates its immutable catalog
         # before constructing the next saved request. Keep the scan exhaustive.

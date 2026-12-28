@@ -99,6 +99,11 @@ what is ported and what is missing.
   checkpoint=...)` and runs again when it wakes. No thread waits meanwhile, and
   the sleep survives a restart. Its optional `cancel` cleans up when the call
   is aborted.
+- A durable tool can start other tools without waiting (`api.start_tool(...)`)
+  and sleep until they end: `ToolPark(on=[call.task_id, ...])`, for all, the
+  first, or until one fails. Started calls and subagents go on while the tool
+  sleeps, also across a restart. Before, a tool could not sleep while a call or
+  a subagent of its own still worked.
 - An `onYield` hook can let tasks decide whether a durable run's answer stands,
   and an `afterTools` hook can start tasks after a round of tool calls that may
   end the run: both return `{"tasks": [hook_task(task, input), ...]}`.

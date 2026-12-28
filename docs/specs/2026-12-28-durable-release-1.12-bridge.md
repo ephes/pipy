@@ -73,7 +73,7 @@ features. **State** is `open`, `landed`, `present` (pipy already behaved so) or
 | ID | Pi 1.12 | State and reason |
 | --- | --- | --- |
 | B30 | Signals, sleeps on signals, wait policy `any`, `notify` (1.6) | landed; [how it works](../durable-task-runtime.md#signals-and-waits-for-any-task-pi-16). The built-in generation and compaction tasks record no `wake` |
-| B31 | Tools that park; nested calls without waiting (1.6) | landed for sleeps on signals and times; [how it works](../durable-tools.md#tools-that-sleep-pi-16). Open: parks that wait for tasks, and nested calls without waiting. pipy's tools own no tasks but their nested calls |
+| B31 | Tools that park; nested calls without waiting (1.6) | landed; [how it works](../durable-tools.md#tools-that-sleep-pi-16). A park waits only for the tool's own nested calls: pipy's tools own no other tasks, so `createTask` is left out |
 | B32 | Gates: a `beforeTool` hook holds a call for an answer (1.6) | landed; [how it works](../durable-hooks.md#holding-a-call-for-an-answer-pi-16) |
 | B33 | Tasks started by `afterTools` and `onYield` hooks (1.6) | landed; [what differs](../durable-hooks.md#tasks-that-decide-aftertools-and-onyield) |
 | B34 | `onRunEnd` hook (1.11) | landed; [what differs](../durable-hooks.md#seeing-every-run-end-onrunend) |

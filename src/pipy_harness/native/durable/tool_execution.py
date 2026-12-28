@@ -55,6 +55,7 @@ from .hooks import (
 from .phase_telemetry import resolved_tool
 from .recovery_catalog import HEADER, RecoveryCatalog
 from .registry import Extension, WrapTool
+from .released_work import adopt, end_left_behind, slept_below
 from .reports import ReportFrom
 from .scheduler import TaskContext, TaskRuntime, TaskTx
 from .task_signal import TaskSignal
@@ -606,6 +607,7 @@ async def _transport(
         agent,
         previous,
     )
+    api._nested = nested
     started = runtime._scheduler._now()
     failure: FailureCategory | None = None
     seconds: float | None = None
@@ -1011,6 +1013,7 @@ class _Tool:
         # An interrupted call's result, built after the hooks and stored in
         # a second commit, so they run before the commit that consumes them.
         ending: list[Any] = []
+        left: list[bool] = []
         # Checked when the phase starts, before any replay decision (R15-2b).
         sampled = runtime.restart_ending(record)
         limited = sampled is not None
@@ -1025,14 +1028,7 @@ class _Tool:
         async def recover(tx: TaskTx, current: Tree) -> Tree | None:
             _same(current, previous)
             model = await (tx.nested_tool_call() if nested else tx.model_tool_call())
-            if self.catalog is not None and not nested:
-                actual = (await tx.doc(HEADER)).snapshot().thaw()
-                self.catalog.next_snapshot(
-                    actual, current["conversationId"], model.snapshot
-                )
-                self.catalog.validate_intent(
-                    previous["intent"], model.call.tool_name, woken=woken
-                )
+            await self._current_catalog(tx, current, previous, model)
             saved_doc = await tx.doc(RECEIPT_DOC)
             raw_saved = saved_doc.snapshot().thaw()
             retained = (
@@ -1062,51 +1058,24 @@ class _Tool:
             except (ValueError, TypeError, KeyError, IndexError):
                 # Invalid receipt/progress is a hold, never permission to
                 # synthesize a replacement or to retry an effect.
-                return {
-                    "status": "pending",
-                    "checkpoint": {
-                        "phase": "blocked",
-                        "version": 1,
-                        "intent": previous["intent"],
-                        "reason": "incompatible",
-                    },
-                }
+                return _held(previous)
             # At the restart limit a call that would run again or end
             # interrupted ends with a restart_limit error result instead; a
             # valid receipt still wins unchanged.
             cut_off = limited and decision.disposition in ("replay", "interrupted")
             if decision.disposition == "replay" and not cut_off:
-                changed = self.catalog is not None and not self.catalog.covers
                 # A woken call recorded the revision it runs again as (B31).
-                if changed and not woken:
-                    refuse()
+                if not woken:
+                    self._covered()
                 replay.append(model.call)
                 return None
             final = previous["intent"]
             # A call that ends without running again first ends the nested
             # calls it left; an unsafe caller's are abandoned (DE24c).
-            if (
-                model.has_descendants
-                and (
-                    decision.disposition == "interrupted"
-                    or cut_off
-                    or decision.saved is not None
-                    and cast(Tree, decision.saved.thaw())["nativeToolOutput"].get(
-                        "ending"
-                    )
-                    == "interrupted"
-                )
-                and not await end_nested(tx, current, restart=True)
-            ):
-                return {
-                    "status": "pending",
-                    "checkpoint": {
-                        "phase": "blocked",
-                        "version": 1,
-                        "intent": final,
-                        "reason": "incompatible",
-                    },
-                }
+            if model.has_descendants and (cut_off or _ends_interrupted(decision)):
+                held = await _end_below(tx, current, previous, left)
+                if held is not None or left:
+                    return held
             if decision.disposition == "interrupted" or cut_off:
                 assert decision.retained is not None
                 result = (
@@ -1129,7 +1098,7 @@ class _Tool:
                 "checkpoint": {"phase": "settle", "version": 1, "key": final["key"]},
             }
 
-        await runtime.commit(recover)
+        await _decided(runtime, recover, left)
         await self._recovered(
             runtime,
             context,
@@ -1141,6 +1110,22 @@ class _Tool:
             hooks,
             resolved[0] if resolved else None,
         )
+
+    async def _current_catalog(
+        self, tx: TaskTx, current: Tree, previous: Tree, model: Any
+    ) -> None:
+        """The product catalog admits this model-issued call's recovery."""
+        if self.catalog is None or is_nested(current):
+            return
+        actual = (await tx.doc(HEADER)).snapshot().thaw()
+        self.catalog.next_snapshot(actual, current["conversationId"], model.snapshot)
+        self.catalog.validate_intent(
+            previous["intent"], model.call.tool_name, woken="wake" in previous
+        )
+
+    def _covered(self) -> None:
+        if self.catalog is not None and not self.catalog.covers:
+            refuse()
 
     async def _recovered(
         self,
@@ -1230,6 +1215,8 @@ class _Tool:
         hooks: HookRunner | None = None,
     ) -> None:
         """Run the tool and store its result, or let its call sleep."""
+        if "wake" in previous:
+            await adopt(runtime)
         try:
             await self._run(
                 record,
@@ -1486,6 +1473,7 @@ class _Tool:
         previous = checkpoint(record["state"]["checkpoint"])
 
         nested = is_nested(record)
+        await end_left_behind(runtime)
         subject = await self.subject(record, runtime) if nested else None
 
         async def settled(tx: TaskTx, current: Tree) -> Tree:
@@ -1664,6 +1652,50 @@ class _Tool:
             return {"status": "pending", "checkpoint": blocked}
 
         await runtime.commit(blocked_state)
+
+
+def _held(previous: Tree) -> Tree:
+    """The hold of a call recovery cannot decide on."""
+    return {
+        "status": "pending",
+        "checkpoint": {
+            "phase": "blocked",
+            "version": 1,
+            "intent": previous["intent"],
+            "reason": "incompatible",
+        },
+    }
+
+
+async def _decided(runtime: TaskRuntime, recover: Any, left: list[bool]) -> None:
+    """Commit the recovery, again after the calls in its way cleaned up."""
+    await runtime.commit(recover)
+    while left:
+        left.clear()
+        await end_left_behind(runtime)
+        await runtime.commit(recover)
+
+
+async def _end_below(
+    tx: TaskTx, current: Tree, previous: Tree, left: list[bool]
+) -> Tree | None:
+    """End the nested calls an interrupted call leaves, or say in ``left``
+    that some slept: they clean up first, then recovery decides again. The
+    hold when it owns other work."""
+    if await slept_below(tx._tx, current["id"]):
+        left.append(True)
+        return None
+    return None if await end_nested(tx, current, restart=True) else _held(previous)
+
+
+def _ends_interrupted(decision: Any) -> bool:
+    """Whether recovery ends the call interrupted, now or by its receipt."""
+    if decision.disposition == "interrupted":
+        return True
+    saved = None if decision.saved is None else cast(Tree, decision.saved.thaw())
+    return (
+        saved is not None and saved["nativeToolOutput"].get("ending") == "interrupted"
+    )
 
 
 def _cause(diagnostic: Tree) -> Tree:

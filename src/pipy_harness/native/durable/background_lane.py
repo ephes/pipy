@@ -49,6 +49,7 @@ from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 if TYPE_CHECKING:
+    from . import round_lane
     from .ordinary_ownership import _AsyncOwnedLive
     from .scheduler import TaskScheduler, _Invocation
     from .session_core import AsyncTx
@@ -58,6 +59,9 @@ T = TypeVar("T")
 # Invocations the main drain runs through ``execute``, with the event that
 # detaches them. Only the phase host changes it.
 _DETACH: dict[_Invocation, asyncio.Event] = {}
+# The runs the main drain no longer awaits, kept until they end. Only the
+# phase host changes it.
+_RUNS: set[asyncio.Future[None]] = set()
 # Per scheduler: the parked invocations that have not retired. Changed under
 # the scheduler's guard.
 _PARKED: weakref.WeakKeyDictionary[TaskScheduler, set[_Invocation]] = (
@@ -94,7 +98,16 @@ async def execute(scheduler: TaskScheduler, invocation: _Invocation) -> None:
         run.result()  # the main drain's failure boundary, as before
         return
 
+    _leave(scheduler, invocation, run)
+
+
+def _leave(
+    scheduler: TaskScheduler, invocation: _Invocation, run: asyncio.Future[None]
+) -> None:
+    """The main drain no longer awaits ``run``: it ends on its own."""
+
     def retired(done: asyncio.Future[None]) -> None:
+        _RUNS.discard(done)
         _DETACH.pop(invocation, None)
         with scheduler._guard:
             _PARKED.get(scheduler, set()).discard(invocation)
@@ -102,10 +115,29 @@ async def execute(scheduler: TaskScheduler, invocation: _Invocation) -> None:
         if not done.cancelled():
             # ``_execute`` already failed the Session with it.
             done.exception()
-        # The main drain stays alive while a parked invocation runs.
-        scheduler._wake.set()
+        # The main drain stays alive while a parked invocation runs; a woken
+        # caller's drain may run the task next (``released_work``).
+        scheduler._wake_drains()
 
+    _RUNS.add(run)
     run.add_done_callback(retired)
+
+
+def release(scheduler: TaskScheduler, invocation: _Invocation, *, hold: bool) -> None:
+    """Move a reserved run from the main slot to an owned slot before it
+    starts (``released_work``); with ``hold`` it holds its conversation, as a
+    parked foreground run does."""
+    with scheduler._guard:
+        if scheduler._invocation is not invocation:
+            raise RuntimeError("Released work starts from the main slot")
+        scheduler._invocation = None
+        scheduler._owned_invocations[invocation.task_id] = invocation
+        _PARKED.setdefault(scheduler, set()).add(invocation)
+        if hold:
+            _HOLDS[invocation] = invocation.conversation_id
+    detach = _DETACH[invocation] = asyncio.Event()
+    detach.set()
+    _leave(scheduler, invocation, asyncio.ensure_future(scheduler._execute(invocation)))
 
 
 def parkable(scheduler: TaskScheduler, owner: _Invocation) -> bool:
@@ -226,8 +258,11 @@ def _beside(scheduler: TaskScheduler) -> list[tuple[int, bool]]:
 
 def retained(scheduler: TaskScheduler) -> bool:
     """Whether a paused main drain still reserves: a parked run waits for
-    work only it runs (``_can_dispatch``); under the guard."""
-    return bool(_beside(scheduler))
+    work only it runs (``_can_dispatch``), or a run may wait for a parked
+    nested call's own (``released_work.needed``); under the guard."""
+    from .released_work import needed
+
+    return bool(_beside(scheduler) or needed(scheduler))
 
 
 async def held(
@@ -238,9 +273,12 @@ async def held(
 ) -> set[int]:
     """The tasks the main drain does not reserve: those of the scopes parked
     invocations await, which only their owned drains reserve, and, while
-    paused, every task outside the scopes parked runs wait for beside it."""
+    paused, every task outside the scopes parked runs wait for beside it and
+    outside the released work a run needs. What a scope holds back leaves out
+    the work below a parked call of that conversation (``released_work``)."""
     from .conversation_drain import _AWAITED
     from .ordinary_ownership import _capture_async
+    from .released_work import free, needed, parked_call
     from .round_lane import rounds
 
     with scheduler._guard:
@@ -252,32 +290,38 @@ async def held(
         ]
         # This scheduler's parked foreground runs' conversations, until
         # they retire (DE31k).
-        awaited += [
-            (_HOLDS[owner], False)
+        holds: list[tuple[int, round_lane.Lane | None]] = [
+            (_HOLDS[owner], None)
             for owner in _PARKED.get(scheduler, ())
             if owner in _HOLDS
         ]
         paused = not scheduler._enabled
         served = _beside(scheduler) if paused else []
+        retain = needed(scheduler) if paused else set()
         # A running round keeps its conversation's other work back; only its
         # own calls may start beside it (DE25e).
-        lanes = rounds(scheduler)
-    if not awaited and not paused and not lanes:
+        holds += rounds(scheduler)
+    if not awaited and not paused and not holds:
         return set()
     if ownership is None:
         ownership = await _capture_async(tx)
     scope: set[int] = set()
-    for cid, crossing in awaited:
-        scope.update(ownership.conversation_targets(cid, background=crossing))
     by_id = {row["id"]: row for row in rows}
-    for cid, lane in lanes:
+    calls = {row["id"] for row in rows if parked_call(row)}
+    for cid, crossing in awaited:
+        scope.update(
+            id
+            for id in ownership.conversation_targets(cid, background=crossing)
+            if not free(id, calls, ownership.tasks, ownership.conversations, cid)
+        )
+    for cid, lane in holds:
         scope.update(
             id
             for id in ownership.conversation_targets(cid, background=False)
-            if id not in by_id or not lane.admits(by_id[id])
+            if (lane is None or id not in by_id or not lane.admits(by_id[id]))
+            and not free(id, calls, ownership.tasks, ownership.conversations, cid)
         )
     if paused:
-        retain: set[int] = set()
         for cid, crossing in served:
             retain.update(ownership.conversation_targets(cid, background=crossing))
         scope.update(row["id"] for row in rows if row["id"] not in retain)

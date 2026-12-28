@@ -56,13 +56,13 @@ def _failed_outcome(state: dict[str, Any]) -> bool:
 
 
 def _fail_fast_wait(row: dict[str, Any]) -> bool:
-    from .generation_tasks import GENERATION_NAME, TOOL_NAME
+    from .generation_tasks import GENERATION_NAME
 
     state = row["state"]
     return bool(
         state["status"] == "waiting"
         and state["policy"] == "failFast"
-        and row["kind"] not in (GENERATION_NAME, TOOL_NAME)
+        and row["kind"] != GENERATION_NAME
     )
 
 

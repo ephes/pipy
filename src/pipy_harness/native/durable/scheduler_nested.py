@@ -90,6 +90,7 @@ async def nested_candidate(
     while the tool holds the sequential slot (DE24b), else work in a
     conversation the owner awaits (DE31c)."""
     from .conversation_drain import awaited_candidate
+    from .released_work import full
     from .scheduler import _conversations
     from .scheduler_states import due_rows
     from .tool_graph import nested_child
@@ -97,6 +98,7 @@ async def nested_candidate(
 
     with scheduler._guard:
         requested = owner.nested_requests.copy()
+        started = owner.started.copy()
     if not requested:
         return await awaited_candidate(
             scheduler, tx, owner, rows, occupied, policy, generation, ownership
@@ -118,6 +120,8 @@ async def nested_candidate(
             settled.add(row["id"])
             continue
         if row["id"] in occupied or row["abortRequested"]:
+            continue
+        if row["id"] in started and full(scheduler, owner.task_id, started):
             continue
         if conversations is None:
             conversations = await _conversations(tx)

@@ -652,7 +652,8 @@ arguments. `context.api` tells it more:
 
 - `wake` is `None` on the first run. Later it says why the tool runs again:
   `{"reason": "signal", "signal": ..., "key": ...}`, `{"reason": "expired"}`
-  when the time of a sleep on signals came first, or `{"reason": "time"}`.
+  when the time of a sleep on signals came first, `{"reason": "time"}`, or
+  `{"reason": "tasks", "ended": [...]}` after a wait for other tools (below).
 - `checkpoint` is what the tool parked with, any JSON value.
 - `read_signal`, `memo` and `now` are those of the
   [task runtime](durable-task-runtime.md#signals-and-waits-for-any-task-pi-16).
@@ -665,11 +666,42 @@ replay-safe call that runs again after a crash. There, as in Pi, it includes
 the hooks before the run and a wait for their answer.
 
 After a wake a nested call needs an explicit `key`, because its position no
-longer says which call it is. A tool cannot sleep while a call it started, or
-a conversation it created, still works.
+longer says which call it is.
 
-A park that cannot wake or breaks a rule (nothing to wait for, a used key, a
-checkpoint that is not JSON) ends the call with the error `invalid_park`.
+A park that cannot wake or breaks a rule (a sleep without a time or a signal, a
+used key, a checkpoint that is not JSON, a task that is not a nested call of its
+own) ends the call with the error `invalid_park`. A wait for an empty list of
+calls is over at once, as in Pi.
+
+**Waiting for other tools.** `api.start_tool(name, arguments, key=...)` starts a
+nested call and returns at once with a handle. The tool can then sleep until
+its calls ended:
+
+```python
+def invoke(self, request, context):
+    api = context.api
+    calls = [api.start_tool("research", {"topic": t}, key=t) for t in TOPICS]
+    if api.wake is None:
+        return ToolPark(on=[call.task_id for call in calls])
+    texts = [call.result().content for call in calls]
+    ...
+```
+
+The same key finds the same call in every run, so nothing starts twice.
+`result()` returns the stored result, or waits while the call still runs. With
+`on` the wait has a `policy`: `"allSettled"` (the default) wakes the tool when
+all calls ended, `"any"` when the first did, and `"failFast"` aborts the others
+as soon as one fails and wakes the tool when all ended. A call that returned an
+error result did not fail in this sense; one whose tool raised did. `wake` is
+then `{"reason": "tasks", "ended": [...]}` with the IDs of the calls that ended,
+and the slot shows `waiting`.
+
+Calls a tool started go on while it sleeps, whatever it sleeps for, and so does
+a subagent in a conversation it created. A subagent's submission can wake the
+tool with `notify` (`{"taskId": api.task_id, "key": "answered"}`) and a sleep on
+`SUBMISSION_SETTLED.key("answered")`. At most eight started calls of one tool
+run at the same time; the others follow. A restart keeps the calls of a
+sleeping tool, also when the tool is not replay-safe.
 
 **When the tool changed meanwhile.** A new revision takes over and reads the old
 checkpoint. If the tool is gone, or its declaration or implementation name
@@ -680,16 +712,18 @@ a sleeping call is aborted. It also runs when a woken run was cut off and the
 tool is not replay-safe, and once when a woken call reaches the restart limit. The
 call ends only after `cancel` returns, and its `context.cancel_event` is never
 set, so `cancel` must limit its own time. `context.api.checkpoint` is the last park's. It may
-run more than once, and an error it raises is only reported. It does not run
-for a nested call that its caller leaves behind when it ends, or when the
-tool is no longer registered.
+run more than once, and an error it raises is only reported. A nested call
+that sleeps or slept and is still live when its caller ends is aborted first,
+with its `cancel`. `cancel` does not run when the tool is no longer registered.
 
-Different from Pi: a park only sleeps. Pi's tools can also wait for tasks they
-created; pipy's tools own no tasks but their nested calls, which they wait for
-directly. Pi's check that a wrapper returns only its base's parks does not
-exist here.
+Different from Pi: a park waits only for the tool's own nested calls. Pi's tools
+can also create other tasks and wait for any task; pipy's tools own no tasks but
+their nested calls. Pi starts all calls at once, without the bound of eight.
+While another conversation's run holds the main slot, a due wake waits for it.
+Pi's check that a wrapper returns only its base's parks does not exist here.
 
-Tests: `tests/durable/test_tool_parks.py` (Memory and SQLite, reopened stores).
+Tests: `tests/durable/test_tool_parks.py`, `test_released_work.py` and
+`test_tool_conversations.py` (Memory and SQLite, reopened stores).
 
 ## Structured output and bounded text (DE24d)
 
@@ -885,7 +919,8 @@ runnable task at once (`scheduler.ts` `#invocations`); `round_lane.py`.
   call's updates never wait. Pi shows each call's start as it starts
   (declared difference).
 
-Nested calls a tool makes still run one at a time on the caller's owned
+Nested calls a tool waits for (`nested_tools.execute`) still run one at a time
+on the caller's owned
 drain, except codemode's paid calls, which run their children side by side
 (DE38b5).
 

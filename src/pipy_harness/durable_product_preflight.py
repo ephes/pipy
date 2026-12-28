@@ -7,18 +7,25 @@ count and provider request.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from .durable_product_configuration import ProductConfiguration
 from .durable_product_store import ProductStore
 from .native.durable.changed_frontier import changed_frontier
 from .native.durable.generation_run_end import waited_tasks
-from .native.durable.inspection_read import peek_document, round_facts, tasks
+from .native.durable.generation_tasks import is_nested
+from .native.durable.inspection_read import (
+    peek_document,
+    round_facts,
+    tasks,
+)
 from .native.durable.product_compaction import admitted_compaction, waited_compaction
 from .native.durable.product_values import DurableProductError
 from .native.durable.recovery_catalog import RecoveryCatalog
 from .native.durable.restart_policy import RestartPolicy
 from .native.durable.tool_execution import RECEIPT_DOC
+from .native.durable.tool_graph import nested_child
 from .native.durable.tool_recovery import committed, counter
 
 Tree = dict[str, Any]
@@ -54,10 +61,13 @@ def check_ownership(
     ):
         doc, _, _, _ = round_facts(storage, root, rows)
         allowed.update(doc["value"]["tools"])
+    below_call = _below_calls(config, root, rows, allowed)
     for row in rows:
         if row["state"]["status"] == "terminal" or admitted_compaction(row, root):
             # DE29h: a compaction of this conversation, or the one the
             # generation waits for, runs on the product's scheduler.
+            continue
+        if row["id"] not in allowed and below_call(row):
             continue
         if row["conversationId"] != root["conversationId"] or row["id"] not in allowed:
             raise DurableProductError("foreign_live_task")
@@ -69,6 +79,36 @@ def check_ownership(
             raise DurableProductError("foreign_live_task")
 
     return live_children
+
+
+def _below_calls(
+    config: ProductConfiguration, root: Tree, rows: list[Tree], allowed: set[int]
+) -> Callable[[Tree], bool]:
+    """Whether a live task is a nested call below a live call of the run's
+    round. It outlives the process while its caller is parked
+    (``released_work``), and recovery decides what becomes of it after a caller
+    that was cut off. A conversation a call created is refused before, with the
+    store's structure (``product_binding``)."""
+    tasks_by_id = {row["id"]: row for row in rows}
+    calls = {
+        id
+        for id in allowed - {root["id"]}
+        if (row := tasks_by_id.get(id)) is not None
+        and row["kind"] == config.tool.name
+        and row.get("owner") == root["id"]
+        and row["state"]["status"] != "terminal"
+    }
+
+    def below(row: Tree) -> bool:
+        node: Tree | None = row
+        while node is not None and nested_child(node, node.get("owner", 0)):
+            if node["owner"] in calls:
+                return True
+            # An owner is always an earlier task, so this ends.
+            node = tasks_by_id.get(node["owner"])
+        return False
+
+    return below
 
 
 def preflight(
@@ -136,10 +176,14 @@ def _recovery_preflight(
     # The admission's own changed-catalog frontier predicate (DE13e).
     changed_frontier(storage, root, rows, catalog)
     catalog.next_snapshot(store.header(), root["conversationId"], snapshot)
-    for row in children:
+    left = list(children)
+    while left:
+        row = left.pop(0)
         frame = row["state"]["checkpoint"]
         if frame["phase"] == "parked":
-            # Its wake resolves the tool, or ends the call without it.
+            # Its wake resolves the tool, or ends the call without it; its
+            # nested calls go on beside it.
+            left.extend(_nested_calls(row, rows))
             continue
         # At the restart limit a call ends without running again, so it
         # needs no current capability (R15-2b); a pre-intent call too.
@@ -153,9 +197,13 @@ def _recovery_preflight(
             decision = committed(storage, row, config.tools(), catalog.row)
             # A woken call runs again only as the revision it recorded.
             woken = "wake" in frame
-            if decision.disposition == "replay" and not limited and not woken:
-                raise DurableProductError("incompatible")
-        if frame["phase"] == "execute":
+            if decision.disposition == "replay" and not limited:
+                if not woken:
+                    raise DurableProductError("incompatible")
+                # Its replay adopts its nested calls. Any other ending of a
+                # cut-off call ends them with it.
+                left.extend(_nested_calls(row, rows))
+        if frame["phase"] == "execute" and not is_nested(row):
             call_id = row["input"]["callId"]
             call = next(
                 c for c in assistant.tool_calls if c.provider_correlation_id == call_id
@@ -163,6 +211,15 @@ def _recovery_preflight(
             catalog.validate_intent(
                 frame["intent"], call.tool_name, woken="wake" in frame
             )
+
+
+def _nested_calls(caller: Tree, rows: list[Tree]) -> list[Tree]:
+    """The live nested calls ``caller`` made."""
+    return [
+        row
+        for row in rows
+        if nested_child(row, caller["id"]) and row["state"]["status"] != "terminal"
+    ]
 
 
 def _limit_ends(policy: RestartPolicy, row: Tree) -> bool:

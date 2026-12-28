@@ -411,6 +411,7 @@ def test_the_hidden_tools_are_pis_internal_tools(tmp_path):
         ]
     declared = DurableCodemodeTool(CodemodeToolOptions(models=catalog, operations=port))
     assert [(d.name, d.spread) for d in declared.declared] == [
+        ("api", True),
         ("models.get_models_of_type", True),
         ("models.get_available_of_type", True),
         ("models.get_model_of_type", True),

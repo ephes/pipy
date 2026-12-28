@@ -91,7 +91,9 @@ def project(
                 continue
         elif id in held or id in cascade:
             continue
-        elif status == "waiting" and _waits(tasks, id, state, ordinary):
+        elif status == "waiting" and _waits(
+            tasks, id, state, ordinary or row["kind"] == TOOL_NAME
+        ):
             continue
         wake["active"] = _has_handler(
             row, rows, generation, failed.get(id), policy, migrates_marks
@@ -179,7 +181,7 @@ def _has_handler(
     """Whether reservation finds code for the row. ``migrates_marks``: a
     registry-bound scheduler (DE23) migrates an explicitly marked task to a
     newer definition before its abort handler runs."""
-    from .tool_graph import model_parent
+    from .tool_graph import model_parent, nested_parent
 
     restart = row["abortRequested"] and row.get("abortReason") == "restart"
     if "abortReason" in row and not restart:
@@ -192,6 +194,7 @@ def _has_handler(
         blocked_record(row)
         or row["kind"] == TOOL_NAME
         and not model_parent(row, rows.get(row.get("owner", 0)))
+        and not nested_parent(row, rows.get(row.get("owner", 0)))
     ):
         return False
     binding = generation.bindings.get(identity(row["kind"]))

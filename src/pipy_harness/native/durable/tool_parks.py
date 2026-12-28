@@ -7,10 +7,12 @@ tests/fixtures/durable/UPSTREAM-LICENSE.txt.
 
 A tool that waits for something outside returns ``ToolPark``. Its call then
 sleeps in the ``parked`` phase without an invocation and without a thread.
-When a signal arrives or the time comes, the tool runs again with the same
-arguments; ``context.api.wake`` says why and ``context.api.checkpoint`` holds
-what the tool parked with. A port's optional ``cancel(arguments, context)``
-cleans up outside work when a parked call is aborted.
+When a signal arrives, the time comes or the nested calls it waits for
+(``on``) ended, the tool runs again with the same arguments;
+``context.api.wake`` says why and ``context.api.checkpoint`` holds what the
+tool parked with. The call's live nested calls keep running meanwhile
+(``released_work``). A port's optional ``cancel(arguments, context)`` cleans
+up outside work when a parked call is aborted.
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, cast, final
+from typing import TYPE_CHECKING, Any, Literal, cast, final
 from weakref import WeakKeyDictionary
 
 from .codec import OwnedJson
@@ -41,12 +43,17 @@ Tree = dict[str, Any]
 class ToolPark:
     """What a tool returns to sleep (Pi ``ToolPark``, kind ``sleep``) until
     ``until`` (milliseconds, as ``api.now()``), for one of ``signals``
-    (``SignalToken.key(...)``), or for whichever comes first. ``checkpoint``
-    is any JSON value; the next run reads it."""
+    (``SignalToken.key(...)``), or for whichever comes first; or to wait
+    (kind ``wait``) for ``on``, the task IDs of nested calls it started
+    (``api.start_tool``): for all of them, with ``policy="any"`` for the
+    first, with ``"failFast"`` for all after a failed one aborted the others.
+    ``checkpoint`` is any JSON value; the next run reads it."""
 
     until: float | None = None
     signals: Sequence[Mapping[str, str]] = ()
     checkpoint: object = None
+    on: Sequence[int] | None = None
+    policy: Literal["allSettled", "any", "failFast"] = "allSettled"
 
 
 class ToolParked(Exception):
@@ -101,10 +108,26 @@ def whole_span(
     return replace(outcome, execution_seconds=seconds)
 
 
+def _wait(park: ToolPark) -> Tree:
+    """The waiting state's own fields, checked as ``_sleep`` checks its own."""
+    on = park.on
+    if park.until is not None or park.signals:
+        raise ValueError("a park waits for tasks or sleeps, not both")
+    if isinstance(on, (str, bytes, Mapping)) or not isinstance(on, Sequence):
+        raise TypeError("a park's on is a list of task IDs")
+    if any(type(id) is not int for id in on):
+        raise TypeError("a park's on is a list of task IDs")
+    if park.policy not in ("allSettled", "any", "failFast"):
+        raise ValueError(f"unknown wait policy {park.policy!r}")
+    return {"status": "waiting", "on": list(on), "policy": park.policy}
+
+
 def _sleep(park: ToolPark) -> Tree:
-    """The sleeping state's own fields; ``TypeError`` or ``ValueError`` when
+    """The parked state's own fields; ``TypeError`` or ``ValueError`` when
     the park is not one the commit could check."""
-    state: Tree = {}
+    if park.on is not None:
+        return _wait(park)
+    state: Tree = {"status": "sleeping"}
     if park.until is not None:
         if type(park.until) not in (int, float) or not math.isfinite(park.until):
             raise ValueError("Sleep deadline must be a nonnegative finite time")
@@ -120,9 +143,10 @@ def _sleep(park: ToolPark) -> Tree:
 async def park_call(
     runtime: TaskRuntime, previous: Tree, parked: ToolParked
 ) -> str | None:
-    """Commit the sleep in place of a result; why the park is invalid instead
-    when it breaks a rule (nothing to wait for, a used key, a bad deadline,
-    a checkpoint that is not JSON, work of its own still running)."""
+    """Commit the sleep or wait in place of a result; why the park is invalid
+    instead when it breaks a rule (nothing to wait for, a used key, a bad
+    deadline, a task that is not its own, a checkpoint that is not JSON).
+    Its nested calls and subagents keep running (``released_work``)."""
     from .scheduler import InvocationEnded
     from .tool_execution import PROGRESS_DOC, _same
 
@@ -135,13 +159,13 @@ async def park_call(
 
     async def change(tx: TaskTx, current: Tree) -> Tree:
         _same(current, previous)
-        if await _owns_live_work(tx, current):
-            raise ValueError("the call still has running work of its own")
+        if "on" in state:
+            await _own_tasks(tx, current, state["on"])
         document = await tx.doc(PROGRESS_DOC)
         # What it streamed belonged to this run; its details stay.
         empty = {"output": "", "droppedBytes": 0, "droppedLines": 0}
         document.update({**cast(Tree, parked.retained.thaw()), **empty})
-        return {"status": "sleeping", "checkpoint": checkpoint, **state}
+        return {"checkpoint": checkpoint, **state}
 
     try:
         state = _sleep(parked.park)
@@ -157,21 +181,17 @@ async def park_call(
     return None
 
 
-async def _owns_live_work(tx: TaskTx, current: Tree) -> bool:
-    """Whether a nested call of the task, or a task in a conversation it owns,
-    has not ended: nothing would run it while its caller sleeps."""
-    from .scheduler import _conversations, _tasks
+async def _own_tasks(tx: TaskTx, current: Tree, on: list[int]) -> None:
+    """A park waits only for nested calls of its own (Pi: any task)."""
+    from .tool_graph import nested_child
 
-    owned = {
-        c["id"]
-        for c in await _conversations(tx._tx)
-        if c.get("owner", {}).get("taskId") == current["id"]
-    }
-    return any(
-        row["state"]["status"] != "terminal"
-        and (row.get("owner") == current["id"] or row["conversationId"] in owned)
-        for row in await _tasks(tx._tx)
-    )
+    for id in on:
+        found = await tx._tx.task(id)
+        row = None if found is None else cast(Tree, found.to_tree())
+        if row is None:
+            raise ValueError(f"Task {id} does not exist")
+        if not nested_child(row, current["id"]):
+            raise ValueError(f"Task {id} is not owned by the call")
 
 
 # -- the next run -------------------------------------------------------------------

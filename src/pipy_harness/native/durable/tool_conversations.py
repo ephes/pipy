@@ -12,6 +12,8 @@ like the task's own commits (D1).
   returned. ``tx.create_conversation()`` creates a conversation the call
   owns; ``tx.scan_conversations()`` finds the ones it owns, so a rerun finds
   its child instead of creating another (example 21).
+* ``start_tool(name, arguments, key=...)`` starts a nested call without
+  waiting for it; ``ToolPark(on=[call.task_id])`` waits for it asleep.
 * ``details(value)`` replaces the call's running details and waits until a
   progress commit stored them (``report_details``).
 * ``conversation(id)`` returns a blocking view of the invocation-bound
@@ -48,6 +50,7 @@ if TYPE_CHECKING:
     from .conversation_handles import BoundSubmission, ConversationHandle
     from .scheduler import TaskRuntime, TaskTx
     from .signals import SignalState, SignalToken
+    from .tool_nested import DurableNestedCalls, StartedToolCall
     from .tool_parks import ToolPark
 
 T = TypeVar("T")
@@ -77,6 +80,8 @@ class DurableToolApi:
     checkpoint: Any = None
     # The park the tool returned (``tool_parks``), set by its port.
     _parked: ToolPark | None = field(default=None, repr=False)
+    # The call's nested calls, for ``start_tool``.
+    _nested: DurableNestedCalls | None = field(default=None, repr=False)
     _ended: bool = False
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _pending: list[concurrent.futures.Future[Any]] = field(default_factory=list)
@@ -160,6 +165,18 @@ class DurableToolApi:
             return result[0]
 
         return self._run(work)
+
+    def start_tool(
+        self, name: str, arguments: object, *, key: str | None = None
+    ) -> StartedToolCall:
+        """Pi ``api.executeTool`` with ``wait: false``: start a nested call, or
+        find the one made under ``key``, without waiting for it. A park waits
+        for its ``task_id`` (``ToolPark(on=[...])``); ``result()`` reads or
+        awaits what it came to. After a wake every call needs a ``key``."""
+        self._live()
+        if self._nested is None:
+            raise RuntimeError(f"Tool call {self.call_id} cannot call tools here")
+        return self._nested.start(name, arguments, key=key)
 
     def read_signal(self, token: SignalToken, key: str) -> SignalState | None:
         """Pi ``api.readSignal``: a key's value, ``expired``, or ``None``."""

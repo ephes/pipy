@@ -321,7 +321,9 @@ async def awaited_candidate(
     """The next live task of an awaited conversation's ordinary scope.
     ``until``: when the owner's first nested call parked at a gate is due."""
     from .generation_run_end import reconcile_run_end
+    from .generation_tasks import is_nested
     from .ordinary_ownership import _capture_async
+    from .released_work import joins
     from .scheduler import _conversations
     from .scheduler_states import due_rows as _due_rows
     from .tool_graph import capture_entries, overlay, reconcile
@@ -354,7 +356,11 @@ async def awaited_candidate(
         _arm(scheduler, owner, min(next_sleep, until or next_sleep))
     current = overlay(rows, tx)
     for row in due:
-        if row["id"] in occupied or row["state"]["status"] == "terminal":
+        if (
+            row["id"] in occupied
+            or row["state"]["status"] == "terminal"
+            or (is_nested(row) and not joins(scheduler, owner, row))
+        ):
             continue
         selected = await scheduler._candidate(
             tx,

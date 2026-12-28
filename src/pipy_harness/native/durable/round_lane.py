@@ -157,8 +157,10 @@ async def execute(scheduler: TaskScheduler, invocation: _Invocation) -> None:
     failures: list[BaseException] = []
     try:
         while runs:
-            if not failures and _startable(scheduler, lane):
-                await _fill(scheduler, lane, runs)
+            if not failures and await _advance(scheduler, lane, runs):
+                _detach(scheduler, runs)
+                runs = {}
+                break
             woken: asyncio.Future[Any] = asyncio.ensure_future(scheduler._wake.wait())
             try:
                 done, _ = await asyncio.wait(
@@ -193,12 +195,24 @@ async def execute(scheduler: TaskScheduler, invocation: _Invocation) -> None:
         raise failures[0]
 
 
+def _terminal(scheduler: TaskScheduler, id: int) -> bool:
+    """Whether a task ended, as far as the mirror says; under the guard."""
+    record = scheduler._index.get(id)
+    return (
+        record is None
+        or cast("Tree", record.to_tree())["state"]["status"] == "terminal"
+    )
+
+
 def _startable(scheduler: TaskScheduler, lane: Lane) -> bool:
     """Whether a reservation may start a call of the round: it runs fewer
     than the bound, and a call outside every slot is pending or sleeping (a
-    reservation arms its deadline, as the main drain's does). Reads the
+    reservation arms its deadline, as the main drain's does) or waited for
+    tasks that ended. Reads the
     scheduler's mirror only, so a wake (any commit) costs no reservation
     transaction while every call runs."""
+    from .released_work import wait_ended
+
     with scheduler._guard:
         running = _POOLED.get(scheduler, {})
         if sum(1 for other in running.values() if other == lane) >= ROUND_CONCURRENCY:
@@ -209,11 +223,32 @@ def _startable(scheduler: TaskScheduler, lane: Lane) -> bool:
             row: Tree = cast("Tree", record.to_tree())
             if (
                 id not in scheduler._owned_invocations
-                and row["state"]["status"] in ("pending", "sleeping")
                 and lane.admits(row)
+                and (
+                    row["state"]["status"] in ("pending", "sleeping")
+                    or row["state"]["status"] == "waiting"
+                    and wait_ended(
+                        row["state"],
+                        (_terminal(scheduler, on) for on in row["state"]["on"]),
+                    )
+                )
             ):
                 return True
     return False
+
+
+async def _advance(
+    scheduler: TaskScheduler, lane: Lane, runs: dict[asyncio.Future[None], _Invocation]
+) -> bool:
+    """Start the round's next calls. Whether the lane must leave the main
+    drain: work below a parked call goes on beside this round, and only the
+    main drain runs it (``released_work``)."""
+    from .released_work import lane_released
+
+    if _startable(scheduler, lane):
+        await _fill(scheduler, lane, runs)
+    with scheduler._guard:
+        return bool(runs) and lane_released(scheduler, lane)
 
 
 async def _fill(

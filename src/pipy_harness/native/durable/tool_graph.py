@@ -653,6 +653,35 @@ def _descendants(current: Tree, rows: list[Tree]) -> bool:
     )
 
 
+def _runnable(state: Tree) -> bool:
+    """A tool call that may run now or once it wakes."""
+    phase = checkpoint(state["checkpoint"])["phase"]
+    if state["status"] == "waiting":
+        return bool(phase == "parked")
+    return state["status"] in ("pending", "running", "sleeping") and phase != "blocked"
+
+
+def _runs(parent: Tree, current: Tree) -> bool:
+    return bool(
+        parent["kind"] == TOOL_NAME
+        and parent["conversationId"] == current["conversationId"]
+        and parent["state"]["status"] == "running"
+    )
+
+
+def nested_parent(current: Tree, parent: Tree | None) -> bool:
+    """A nested call of a parked caller, which runs on its own
+    (``released_work``)."""
+    from .released_work import parked_call
+
+    return (
+        parent is not None
+        and nested_child(current, parent["id"])
+        and parent["conversationId"] == current["conversationId"]
+        and parked_call(parent)
+    )
+
+
 def nested_agent_call(value: Tree) -> AgentToolCall:
     call = value["call"]
     return AgentToolCall(
@@ -678,20 +707,13 @@ def nested_call(
         if _foreign_work(current, rows, conversations, nested=True):
             return None
         parent = next((r for r in rows if r["id"] == current["owner"]), None)
-        if (
-            parent is None
-            or parent["kind"] != TOOL_NAME
-            or parent["conversationId"] != current["conversationId"]
-            # Only while its caller runs: after a restart the caller decides
-            # first whether it reattaches or abandons its calls (DE24c).
-            or parent["state"]["status"] != "running"
+        if parent is None or not (
+            # While its caller runs or is parked: after a restart the caller
+            # decides first whether it reattaches or abandons its calls (DE24c).
+            nested_parent(current, parent) or _runs(parent, current)
         ):
             return None
-        state = current["state"]
-        if (
-            state["status"] not in ("pending", "running", "sleeping")
-            or checkpoint(state["checkpoint"])["phase"] == "blocked"
-        ):
+        if not _runnable(current["state"]):
             return None
         return NestedCall(parent, nested_agent_call(value), _descendants(current, rows))
     except (ValueError, TypeError, KeyError, IndexError):
@@ -741,11 +763,7 @@ async def model_call(
         )
         if call is None:
             return None
-        state = current["state"]
-        if (
-            state["status"] not in ("pending", "running", "sleeping")
-            or checkpoint(state["checkpoint"])["phase"] == "blocked"
-        ):
+        if not _runnable(current["state"]):
             return None
         return ModelCall(
             parent,
