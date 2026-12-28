@@ -1067,11 +1067,19 @@ def test_a_later_call_shows_only_with_a_nested_start_of_its_own(case):
         ]
 
 
-def test_an_early_host_alarm_that_starts_the_round_is_offered_again(tmp_path):
+def test_an_early_host_alarm_that_starts_the_round_is_offered_again(
+    tmp_path, monkeypatch
+):
     # Review round 3: the early alarm's resume itself starts the pass that
     # runs the round (a reopened store: the first call sleeps, the second
     # is pending and waits for it). The lane offers the alarm again.
     from tool_support import counts
+
+    from pipy_harness.native.durable import scheduler as scheduler_module
+
+    # This fixture's sleep looks like a gate's, which a reopened session asks
+    # again at once (B32); here the sleeper has to wait for its alarm.
+    monkeypatch.setattr(scheduler_module, "wake_gates", lambda _scheduler: None)
 
     db = str(tmp_path / "session.sqlite")
     session = Session(open_sqlite_storage(db, mode="create"))
