@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from time import monotonic
 from types import MappingProxyType
-from typing import Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 from uuid import uuid4
 
 from pipy_harness.native.agent.content import ProductContent
@@ -53,9 +53,11 @@ from .hooks import (
 )
 from .phase_telemetry import resolved_tool
 from .recovery_catalog import HEADER, RecoveryCatalog
+from .registry import WrapTool
 from .reports import ReportFrom
 from .scheduler import TaskContext, TaskRuntime, TaskTx
 from .task_signal import TaskSignal
+from .task_values import identity
 from .tasks import Task, define_task
 from .tool_conversations import DurableToolApi, tool_api
 from .tool_hooks import (
@@ -117,6 +119,9 @@ from .tool_values import (
 )
 from .usage_ledger import USAGE_DOC, add_usage, usage_tree
 from .verified_failure import REFERENCE
+
+if TYPE_CHECKING:
+    from .generation_agent import AgentSource
 
 Tree = dict[str, Any]
 RECEIPT_DOC: Doc[Tree] = define_doc(
@@ -1409,27 +1414,22 @@ class _Tool:
 
         await runtime.commit(settled)
 
-    async def subject(
-        self, record: Tree, runtime: TaskRuntime, *, aborted: bool = False
-    ) -> Tree | None:
+    async def subject(self, record: Tree, runtime: TaskRuntime) -> Tree | None:
         """What this nested call acted on, as its tool's ``subject()`` says
-        (Pi 1.11): from the recorded intent, off the line. ``None`` before
-        an intent, for a tool without ``subject`` or one that no longer
-        resolves."""
+        (Pi 1.11): from the recorded intent, off the line, with what a saved
+        receipt says it came to, also when an abort settles it. ``None``
+        before an intent, for a tool without ``subject`` or one that no
+        longer resolves: the call settles regardless."""
         name = record["input"]["call"]["name"]
         source = scheduler_source(runtime)
-        if source is None:
-            declared = [self.registrations.get(name)]
-        else:
-            declared = [
-                tool.registration or self.registrations.get(name)
-                for _, tool in source.registry.snapshot().tools()
-                if tool.name == name
-            ]
-        if not any(_declares_subject(one) for one in declared):
-            return None  # most tools: nothing to read
-        agent = await phase_agent(source, runtime)
-        registration = resolve(self, agent, name, nested=True)
+        agent = None
+        try:
+            if not self._may_have_subject(source, name):
+                return None  # most tools: nothing to read
+            agent = await phase_agent(source, runtime)
+            registration = resolve(self, agent, name, nested=True)
+        except Exception:  # noqa: BLE001 - the call settles regardless
+            return None
         if not isinstance(registration, _Registration):
             return None
         frame = checkpoint(record["state"]["checkpoint"])
@@ -1446,7 +1446,7 @@ class _Tool:
                 saved, executed = receipt(found[0])
                 intent = saved["intent"]
                 ending = saved["nativeToolOutput"].get("ending", "completed")
-                if not (aborted or executed.result.is_error or ending != "completed"):
+                if not (executed.result.is_error or ending != "completed"):
                     outcome = ToolOutcome(
                         executed.result.structured_content, executed.result.details
                     )
@@ -1456,6 +1456,23 @@ class _Tool:
         except (ValueError, TypeError, KeyError, IndexError):
             return None  # the settling commit judges an unreadable receipt
         return call_subject(runtime, registration, agent, arguments, outcome)
+
+    def _may_have_subject(self, source: AgentSource | None, name: str) -> bool:
+        """Whether a registration called ``name`` declares ``subject``, or an
+        extension wraps the tool and may add one."""
+        if source is None:
+            return _declares_subject(self.registrations.get(name))
+        snapshot = source.registry.snapshot()
+        key = identity(name)
+        return any(
+            type(wrap) is WrapTool and identity(wrap.tool) == key
+            for extension in snapshot.installed()
+            for wrap in extension.wraps
+        ) or any(
+            _declares_subject(tool.registration or self.registrations.get(name))
+            for _, tool in snapshot.tools()
+            if identity(tool.name) == key
+        )
 
     async def end_cut_off(
         self,

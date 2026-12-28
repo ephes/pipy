@@ -9,10 +9,14 @@ keeps it in the call's row, and a bad one is dropped whole and reported.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
+from threading import Thread
 
 import pytest
 import test_tool_nested as nested_tools
+from generation_support import admit
 from report_routes import listen
+from test_de45c_abort_hooks import _marking
 from test_durable_codemode_output import (  # noqa: F401 - fixtures
     needs_runtime,
     observed_fixture,
@@ -21,6 +25,7 @@ from test_durable_codemode_output import (  # noqa: F401 - fixtures
 from test_durable_codemode_tool import Echo
 from test_tool_boundaries import isolated
 from test_tool_nested import (
+    drain,
     keyed_args,
     killed,
     refused,
@@ -28,9 +33,12 @@ from test_tool_nested import (
     run,
     session_fixture,  # noqa: F401 - the ``session`` fixture
 )
+from test_tool_nested_abandon import caller_row, nested_documents, result_of
 from tool_support import Keyed
 
 from pipy_harness.native.durable import tool_execution
+from pipy_harness.native.durable.registry import Extension, Registry, WrapTool
+from pipy_harness.native.durable.tool_execution import ToolRegistration
 from pipy_harness.native.durable.tool_subject import MAX_SUBJECT_CHARS, ToolOutcome
 
 
@@ -172,6 +180,71 @@ def test_an_interrupted_call_keeps_the_subject_of_its_recorded_intent(
     )
     resumed(tmp_path)
     assert stored == [{"x": 2, "ran": False}]
+
+
+def test_a_call_aborted_after_its_receipt_keeps_its_subject(
+    session, tmp_path, monkeypatch
+):
+    """The abort lands between the receipt and the settling commit: the
+    settled receipt keeps the subject, with what the call came to."""
+    asked = []
+    mark = _marking(session, generation=False)
+
+    def subject(arguments, outcome):
+        asked.append(outcome is not None)
+        if len(asked) == 1:
+            thread = Thread(target=mark, args=("",))
+            thread.start()
+            thread.join()
+        return {"x": arguments["x"]}
+
+    declare(monkeypatch, subject)
+    documents = nested_documents(session)
+    generation, tool, snapshot = nested_tools.nested_definitions(tmp_path, "two")
+    admit(session, generation, snapshot)
+    rows = [r.to_tree() for r in drain(session, [generation, tool]).inspect()]
+    ended = result_of(documents, caller_row(rows)["id"])
+    assert asked == [True, True]
+    assert ended.is_error is False and ended.subject["x"] in (1, 2)
+
+
+def test_a_wrapper_may_add_a_subject(session, tmp_path, monkeypatch, called):
+    """Only the wrapped registration declares one, as the call resolves it."""
+    wrapped = Extension(
+        "adds",
+        wraps=(WrapTool("keyed", lambda tool: replace(tool, registration=declared)),),
+    )
+    declared = ToolRegistration(
+        Keyed(tmp_path, "keyed"),
+        "fixture.keyed",
+        "1",
+        "unsafe",
+        subject=lambda arguments, outcome: {"x": arguments["x"]},
+    )
+    install = Registry.install
+
+    def also(self, extension):
+        install(self, extension)
+        if extension.name == "coding":
+            install(self, wrapped)
+
+    monkeypatch.setattr(Registry, "install", also)
+    results = called(lambda nested: [nested.execute("keyed", {"x": 4})])
+    run(session, tmp_path, "subject", hooks=(("beforeTool", lambda *a: None),))
+    assert [(r.is_error, r.subject) for r in results] == [(False, {"x": 4})]
+
+
+def test_a_failed_agent_lookup_does_not_keep_a_call_from_settling(
+    session, tmp_path, monkeypatch, called
+):
+    async def fails(source, runtime):
+        raise RuntimeError("settings")
+
+    declare(monkeypatch, lambda arguments, outcome: {"x": arguments["x"]})
+    monkeypatch.setattr(tool_execution, "phase_agent", fails)
+    results = called(lambda nested: [nested.execute("keyed", {"x": 2})])
+    run(session, tmp_path, "subject")
+    assert [(r.is_error, r.subject) for r in results] == [(False, None)]
 
 
 @needs_runtime

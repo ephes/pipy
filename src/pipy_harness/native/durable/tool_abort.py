@@ -87,7 +87,7 @@ async def abort_tool_task(
     ending = found[0]
     if ending is None:
         subject = (
-            await driver.subject(record, runtime, aborted=True)
+            await driver.subject(record, runtime)
             if driver is not None
             and is_nested(record)
             and _hooks_may_run(runtime, record)
@@ -128,7 +128,7 @@ async def abort_tool_task(
 
     # Tool code, like the hooks: none on the last attempt.
     subject = (
-        await driver.subject(record, runtime, aborted=True)
+        await driver.subject(record, runtime)
         if driver is not None and runner is not None and is_nested(record)
         else None
     )
@@ -195,7 +195,7 @@ async def settle_aborted_tool(
             if saved["key"] != key or saved["call"] != current["input"]:
                 refuse()
             result = await (
-                _store_nested(tx, current, saved)
+                _store_nested(tx, current, saved, subject)
                 if is_nested(current)
                 else _aborted_model_receipt(tx, current, saved, outcome)
             )
