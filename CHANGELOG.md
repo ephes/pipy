@@ -16,12 +16,15 @@ what is ported and what is missing.
   which one it ports, and the newest one published.
 - A compaction or branch summary that stopped at the model's output limit no
   longer counts as complete. Before, its missing end was lost from the context
-  without a word; now the compaction fails with "Summarization hit the token
-  limit; the summary is incomplete" and keeps the context.
-- Claude models (Anthropic and Bedrock) may use their whole output limit.
-  Every request asked for 4,096 tokens, so long answers and summaries were cut
-  off. The limit now comes from the model's `maxTokens` and shrinks only when
-  the context window gets full. For Claude models with a thinking budget, the
+  without a word; now the compaction fails and keeps the context. A durable
+  session names the reason: "Summarization hit the token limit; the summary is
+  incomplete".
+- Claude models (Anthropic and Bedrock) may write longer answers. Every
+  request asked for 4,096 tokens, so long answers and summaries were cut off.
+  The limit now comes from the model's `maxTokens`. It shrinks when the context
+  window gets full, and to what the request's timeout leaves time for: 10,500
+  tokens with the default five minutes, because these requests do not stream.
+  Raise `httpIdleTimeoutMs` for longer answers. For Claude models with a thinking budget, the
   budget now stays below the limit, as the API requires.
 
 ### Tests

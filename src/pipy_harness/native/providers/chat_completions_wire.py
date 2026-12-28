@@ -26,6 +26,7 @@ from pipy_harness.native._provider_helpers import (
     extract_text_content,
     safe_response_label,
     serialize_tool_for_chat_completions,
+    stop_reason_label,
 )
 from pipy_harness.native.agent.content import (
     ImageContent,
@@ -260,9 +261,7 @@ def parse_response(
                 "response_object": response_object,
             },
         )
-    finish_reason = safe_response_label(
-        first_choice.get("finish_reason"), default="unknown"
-    )
+    finish_reason = stop_reason_label(first_choice.get("finish_reason"))
     message = first_choice.get("message")
     content = message.get("content") if isinstance(message, Mapping) else None
     final_text = extract_text_content(content)

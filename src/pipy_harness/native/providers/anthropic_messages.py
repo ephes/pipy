@@ -291,6 +291,7 @@ def _build_anthropic_request_body(
     model_id: str,
     max_tokens: int,
     context_window: int | None = None,
+    timeout_seconds: float | None = None,
     transcript: _AnthropicTranscript,
     reasoning_effort: str | None,
     thinking_disabled: bool,
@@ -357,6 +358,7 @@ def _build_anthropic_request_body(
         body.get("tools", ()),
         max_tokens=max_tokens,
         context_window=context_window,
+        timeout_seconds=timeout_seconds,
     )
 
     if managed_effort is not None:
@@ -521,6 +523,7 @@ class AnthropicProvider:
             model_id=self.model_id,
             max_tokens=self.max_tokens,
             context_window=self.context_window,
+            timeout_seconds=self.timeout_seconds,
             transcript=transcript,
             reasoning_effort=self.reasoning_effort,
             thinking_disabled=self.thinking_disabled,

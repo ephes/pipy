@@ -40,6 +40,15 @@ def safe_response_label(value: Any, *, default: str) -> str:
     return sanitized if sanitized != "[REDACTED]" else default
 
 
+def stop_reason_label(value: Any) -> str:
+    """A provider's stop reason as a label. ``max_tokens`` (Claude, Gemini)
+    names no secret, though the sanitizer redacts every text with ``token``."""
+
+    if isinstance(value, str) and value.lower() == "max_tokens":
+        return value
+    return safe_response_label(value, default="unknown")
+
+
 def extract_chat_completions_tool_calls(
     value: Any, *, provider_prefix: str
 ) -> tuple[Any, ...]:

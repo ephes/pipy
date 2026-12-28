@@ -163,7 +163,7 @@ def test_bedrock_invoke_model_request_matches_golden_wire_bytes(
     assert recorded_body["anthropic_version"] == "bedrock-2023-05-31"
     assert recorded_body["thinking"] == {
         "type": "enabled",
-        "budget_tokens": 16384,
+        "budget_tokens": 3072,
         "display": "summarized",
     }
 

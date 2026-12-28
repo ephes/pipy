@@ -189,7 +189,8 @@ A summary request names no output limit of its own (Pi 1.12): it gets what a
 turn of the model gets. An answer that stopped at that limit is not a summary,
 because its end is missing; the compaction fails with "Summarization hit the
 token limit; the summary is incomplete" and the context stays as it was. The
-ordinary loop's compaction and branch summaries follow the same rule.
+ordinary loop's compaction and branch summaries fail the same way, with their
+general failure message.
 Checkpoints stored by earlier versions carry a `maxTokens` that nothing used;
 they still run.
 

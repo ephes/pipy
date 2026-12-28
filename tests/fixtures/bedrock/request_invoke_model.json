@@ -64,7 +64,7 @@
   ],
   "thinking": {
     "type": "enabled",
-    "budget_tokens": 16384,
+    "budget_tokens": 3072,
     "display": "summarized"
   }
 }

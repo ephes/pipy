@@ -1423,7 +1423,7 @@ def test_anthropic_catalog_construction(tmp_path):
     # thinking placed in anthropic's native key as a budget, display forced
     assert sent["body"]["thinking"] == {
         "type": "enabled",
-        "budget_tokens": 16384,
+        "budget_tokens": 10_500 - 1024,
         "display": "summarized",
     }
     assert "output_config" not in sent["body"]
@@ -1516,7 +1516,7 @@ def test_anthropic_xhigh_thinking_clamps_to_high_budget(tmp_path):
     build_provider(resolved, http_client=http).complete(_request(tmp_path))
     assert http.requests[-1]["body"]["thinking"] == {
         "type": "enabled",
-        "budget_tokens": 16384,
+        "budget_tokens": 10_500 - 1024,
         "display": "summarized",
     }
 
@@ -1957,7 +1957,7 @@ def test_bedrock_budget_thinking_for_non_adaptive_model(tmp_path):
     provider.complete(_request(tmp_path))
     assert http.requests[-1]["body"]["thinking"] == {
         "type": "enabled",
-        "budget_tokens": 16384,
+        "budget_tokens": 10_500 - 1024,
         "display": "summarized",
     }
     assert "output_config" not in http.requests[-1]["body"]
@@ -1986,7 +1986,7 @@ def test_bedrock_govcloud_region_omits_display_on_both_paths(tmp_path):
     budget.complete(_request(tmp_path))
     assert http.requests[-1]["body"]["thinking"] == {
         "type": "enabled",
-        "budget_tokens": 16384,
+        "budget_tokens": 10_500 - 1024,
     }
     assert "display" not in http.requests[-1]["body"]["thinking"]
 

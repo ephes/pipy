@@ -41,7 +41,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
-from pipy_harness.native._provider_helpers import safe_response_label
+from pipy_harness.native._provider_helpers import stop_reason_label
 from pipy_harness.native.agent import (
     AgentAssistantMessage,
     AgentToolCall,
@@ -332,9 +332,7 @@ def parse_response(
             metadata={"provider_response_store_requested": False},
         )
 
-    finish_reason = safe_response_label(
-        first_candidate.get("finishReason"), default="unknown"
-    )
+    finish_reason = stop_reason_label(first_candidate.get("finishReason"))
     content = first_candidate.get("content")
     parts = content.get("parts") if isinstance(content, Mapping) else None
 

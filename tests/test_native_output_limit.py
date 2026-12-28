@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -15,10 +16,18 @@ from pipy_harness.native.agent import (
 )
 from pipy_harness.native.auth_store import AuthStore
 from pipy_harness.native.catalog import NativeModelSpec
+from pipy_harness.native.coding.compaction import summary_text
 from pipy_harness.native.models import ProviderRequest
 from pipy_harness.native.provider_construction import (
     build_provider,
     resolve_construction,
+)
+from pipy_harness.native.providers.anthropic_messages import (
+    AnthropicProvider,
+    JsonResponse,
+)
+from pipy_harness.native.providers.google_generative_ai import (
+    GoogleGenerativeAIProvider,
 )
 from pipy_harness.native.providers.output_limit import output_limit, thinking_budget
 
@@ -120,3 +129,64 @@ def test_the_catalog_limits_reach_the_adapter(
         64_000,
         200_000,
     )
+
+
+@pytest.mark.parametrize(
+    ("timeout", "expected"),
+    [
+        # A request that does not stream has its timeout for the whole answer.
+        (300.0, 10_500),
+        (600.0, 21_000),
+        (12.0, 4_096),
+        (3_600.0, 64_000),
+        # No timeout, no limit from it.
+        (None, 64_000),
+        (0, 64_000),
+    ],
+)
+def test_the_limit_fits_the_timeout(timeout: float | None, expected: int) -> None:
+    limit = output_limit(
+        _measured(10),
+        (),
+        max_tokens=64_000,
+        context_window=200_000,
+        timeout_seconds=timeout,
+    )
+    assert limit == expected
+
+
+class _Answers:
+    def __init__(self, body: dict[str, Any]) -> None:
+        self.body = body
+        self.sent: list[Any] = []
+
+    def post_json(self, url: str, *, body: Any, **_: Any) -> JsonResponse:
+        self.sent.append(body)
+        return JsonResponse(status_code=200, body=self.body)
+
+
+@pytest.mark.parametrize(("reason", "kept"), [("end_turn", "ok"), ("max_tokens", None)])
+def test_a_cut_off_claude_answer_is_no_summary(reason: str, kept: str | None) -> None:
+    http = _Answers(
+        {"stop_reason": reason, "content": [{"type": "text", "text": "ok"}]}
+    )
+    provider = AnthropicProvider(
+        model_id="claude-test",
+        api_key="k",
+        http_client=http,
+        max_tokens=64_000,
+        context_window=200_000,
+    )
+    assert summary_text(provider.complete(REQUEST)) == kept
+    assert http.sent[0]["max_tokens"] == 10_500
+
+
+@pytest.mark.parametrize(("reason", "kept"), [("STOP", "ok"), ("MAX_TOKENS", None)])
+def test_a_cut_off_gemini_answer_is_no_summary(reason: str, kept: str | None) -> None:
+    candidate = {"content": {"parts": [{"text": "ok"}]}, "finishReason": reason}
+    provider = GoogleGenerativeAIProvider(
+        model_id="gemini-test",
+        api_key="k",
+        http_client=_Answers({"candidates": [candidate]}),
+    )
+    assert summary_text(provider.complete(REQUEST)) == kept

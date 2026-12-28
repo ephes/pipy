@@ -2,7 +2,8 @@
 
 Pi asks for the model's whole output limit, thinking included, and lowers it
 only as far as the context window requires (``simple-options.ts``
-``clampMaxTokensToContext`` and ``adjustMaxTokensForThinking``).
+``clampMaxTokensToContext`` and ``adjustMaxTokensForThinking``). Pi streams;
+these adapters do not, so the request's timeout lowers it here too.
 """
 
 from __future__ import annotations
@@ -32,6 +33,13 @@ MIN_ANSWER_TOKENS = 1024
 MIN_OUTPUT_TOKENS = 4096
 
 
+# The Claude adapters do not stream, so their timeout covers the whole answer.
+# They ask for no more than it leaves time for at this speed, low enough to
+# leave room for the input's processing (Anthropic's SDK sizes such requests by
+# 128,000 tokens an hour).
+TOKENS_PER_SECOND = 35
+
+
 def input_tokens(request: ProviderRequest, tools: Sequence[Any]) -> int:
     """The last answer's usage plus what follows it, else an estimate of the
     whole request (four characters per token)."""
@@ -58,8 +66,13 @@ def output_limit(
     *,
     max_tokens: int,
     context_window: int | None,
+    timeout_seconds: float | None = None,
 ) -> int:
-    """``max_tokens`` fitted into the context window beside the input."""
+    """``max_tokens`` fitted into the request's timeout, and into the context
+    window beside the input."""
+    if timeout_seconds:
+        in_time = max(MIN_OUTPUT_TOKENS, int(timeout_seconds * TOKENS_PER_SECOND))
+        max_tokens = min(max_tokens, in_time)
     if not context_window or max_tokens <= MIN_OUTPUT_TOKENS:
         return max_tokens
     used = input_tokens(request, tools)

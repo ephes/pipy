@@ -171,6 +171,7 @@ def _build_bedrock_request_body(
     anthropic_version: str,
     max_tokens: int,
     context_window: int | None = None,
+    timeout_seconds: float | None = None,
     model_id: str,
     region: str | None,
     reasoning_effort: str | None,
@@ -215,6 +216,7 @@ def _build_bedrock_request_body(
         body.get("tools", ()),
         max_tokens=max_tokens,
         context_window=context_window,
+        timeout_seconds=timeout_seconds,
     )
 
     _apply_bedrock_thinking(
@@ -363,6 +365,7 @@ class AmazonBedrockProvider:
             anthropic_version=self.anthropic_version,
             max_tokens=self.max_tokens,
             context_window=self.context_window,
+            timeout_seconds=self.timeout_seconds,
             model_id=self.model_id,
             region=self.region,
             reasoning_effort=self.reasoning_effort,

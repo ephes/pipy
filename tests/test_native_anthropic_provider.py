@@ -519,7 +519,7 @@ def test_budget_thinking_for_non_adaptive_model(tmp_path):
     body = client.requests[0]["body"]
     assert body["thinking"] == {
         "type": "enabled",
-        "budget_tokens": 16384,
+        "budget_tokens": 10_500 - 1024,
         "display": "summarized",
     }
     assert "output_config" not in body

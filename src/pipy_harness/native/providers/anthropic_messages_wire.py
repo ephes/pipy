@@ -46,7 +46,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from pipy_harness.capture import sanitize_text
+from pipy_harness.native._provider_helpers import stop_reason_label
 from pipy_harness.native.agent import (
     AgentAssistantMessage,
     AgentMessage,
@@ -426,12 +426,7 @@ def parse_response(
 ) -> ParsedAnthropicMessagesResponse:
     """Parse an Anthropic Messages success body into a result."""
 
-    stop_reason_raw = body.get("stop_reason")
-    stop_reason = (
-        sanitize_text(stop_reason_raw)
-        if isinstance(stop_reason_raw, str)
-        else "unknown"
-    )
+    stop_reason = stop_reason_label(body.get("stop_reason"))
 
     content = body.get("content")
     final_text = extract_final_text(content)

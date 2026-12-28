@@ -2,9 +2,9 @@
   "url": "https://bedrock-runtime.us-east-1.amazonaws.com/model/anthropic.claude-3-5-sonnet-20240620-v1%3A0/invoke",
   "signed_headers": "accept;content-type;host;x-amz-content-sha256;x-amz-date",
   "headers": {
-    "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20240115/us-east-1/bedrock/aws4_request, SignedHeaders=accept;content-type;host;x-amz-content-sha256;x-amz-date, Signature=b69bbb60b880acc87a15810280213aa9c217dffde9cf55d8ea47fdd78239e05e",
+    "Authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20240115/us-east-1/bedrock/aws4_request, SignedHeaders=accept;content-type;host;x-amz-content-sha256;x-amz-date, Signature=3e88a368e847c9f8e4ab1ecbd8a04ee5549dcfaa2fa1f3b3e1a54c05b4f2b154",
     "X-Amz-Date": "20240115T120000Z",
     "Host": "bedrock-runtime.us-east-1.amazonaws.com",
-    "X-Amz-Content-Sha256": "a7c0018e90ea4d16cd4ce1433cd68eaf727a787fb581d8cdd41707369d83174c"
+    "X-Amz-Content-Sha256": "17e3f665699f16e97a58cb6a9bc062410c44ac4ccf930dd294788754eb7dd799"
   }
 }

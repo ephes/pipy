@@ -590,7 +590,10 @@ Remaining adapter/product follow-ons:
 - Claude output limit (`anthropic-messages` and Bedrock): a request asks for the
   row's `maxTokens`, thinking included, lowered only as far as `contextWindow`
   requires beside the input (Pi `clampMaxTokensToContext`: a margin of 4,096
-  tokens or 15 % of the input). It never goes below 4,096, the fixed limit of
+  tokens or 15 % of the input), and to what the request's timeout leaves time
+  for. These adapters do not stream, so the timeout covers the whole answer: at
+  35 tokens a second, the default five minutes allow 10,500 tokens. Raise
+  `httpIdleTimeoutMs` for longer answers. It never goes below 4,096, the fixed limit of
   earlier versions, unless the row's own limit is lower. A thinking budget
   leaves at least 1,024 tokens of the limit for the answer.
 - Anthropic-messages adaptive thinking has shipped: the `anthropic-messages`
