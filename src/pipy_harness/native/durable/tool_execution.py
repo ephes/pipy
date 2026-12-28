@@ -60,7 +60,9 @@ from .task_signal import TaskSignal
 from .task_values import identity
 from .tasks import Task, define_task
 from .tool_conversations import DurableToolApi, tool_api
+from .tool_gates import park_at_gate
 from .tool_hooks import (
+    GateSleep,
     after_tool,
     decide_arguments,
     raw_arguments,
@@ -840,6 +842,13 @@ class _Tool:
         decided = await decide_arguments(hooks, executor, model.call, prepared)
         if context.signal.cancelled:
             return
+        if type(decided) is GateSleep:
+            invalid = await park_at_gate(runtime, previous, decided)
+            if invalid is None:
+                return
+            text = f"Tool call cannot wait at its gates: {invalid}"
+            failed = ToolExecutionOutcome(executor.error_result(model.call, text))
+            decided = failed, "invalid_park", raw_arguments(model.call)
         if type(decided) is tuple:
             outcome, code, seen = decided
             await self._reject(

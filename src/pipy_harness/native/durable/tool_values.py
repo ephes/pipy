@@ -285,7 +285,9 @@ def native_tool_output(
 
 # The codes of the Harness's reasons a stored output may record (DE37b).
 HARNESS_CAUSES = {
-    "rejection": frozenset(("blocked", "tool_unavailable", "invalid_arguments")),
+    "rejection": frozenset(
+        ("blocked", "tool_unavailable", "invalid_arguments", "invalid_park")
+    ),
     "ended": frozenset(("aborted", "interrupted", "abandoned")),
 }
 

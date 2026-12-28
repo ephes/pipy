@@ -110,6 +110,7 @@ from .task_graph import TaskGraphViewing
 from .task_signal import TaskSignal as TaskSignal
 from .task_values import identity, json_equal
 from .tasks import Task
+from .tool_gates import wake_gates
 
 if TYPE_CHECKING:
     from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
@@ -731,6 +732,8 @@ class TaskScheduler(TaskGraphViewing, SignalDelivery):
         # Document-dependent round checks are learned on the Session line.
         # Any publication may change a receipt or a predecessor's authority.
         self._refused_rounds: set[int] = set()
+        # Calls parked at a gate to ask again before their time (tool_gates).
+        self._gate_wakes: set[int] = set()
         self._index: dict[int, TaskRecord] = {}  # retained chains (DE45g2)
         self._chains = ChainMirror()
         self._conversation_scopes: dict[int, _Conversation] = {}
@@ -930,6 +933,7 @@ class TaskScheduler(TaskGraphViewing, SignalDelivery):
             if type(error) is not SessionClosedError:
                 self._session.fail(error)
             raise
+        wake_gates(self)
         with self._guard:
             self._opened = True
         self._wake_changed.set()
@@ -1417,6 +1421,7 @@ class TaskScheduler(TaskGraphViewing, SignalDelivery):
             abandoned = bool(self._abandoned_at_open)
             refused = self._refused_rounds.copy()
             policy = self._restart_policy
+            gates = frozenset(self._gate_wakes)
         return project(
             records,
             scopes,
@@ -1429,6 +1434,7 @@ class TaskScheduler(TaskGraphViewing, SignalDelivery):
             abandoned_at_open=abandoned,
             migrates_marks=self._agent is not None,
             edges=edges,
+            gates=gates,
         )
 
     async def _report_wakes(self, on_wake: Callable[[Wake], None]) -> None:
@@ -1783,7 +1789,7 @@ class TaskScheduler(TaskGraphViewing, SignalDelivery):
         rows = await self._reconciled(
             tx, rows, graph_entries, conversations, generation, ownership
         )
-        due, next_sleep = _due_rows(rows, self._now())
+        due, next_sleep = _due_rows(rows, self._now(), self._gate_wakes)
         if next_sleep is not None:
             deadline.append(next_sleep)
         for row in due:
@@ -1861,6 +1867,8 @@ class TaskScheduler(TaskGraphViewing, SignalDelivery):
             if not self._claim_slot(invocation, owner, lane):
                 return
             tentative = invocation
+            with self._guard:
+                self._gate_wakes.discard(row["id"])
             tx.set_task(reserved(row, self._now(), partial(self._has_ended, tx)))
 
         with self._guard:

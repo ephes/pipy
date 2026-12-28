@@ -14,6 +14,7 @@ writes nothing.
 - A model call's slot is ``pending`` until its task runs (no task yet, or a
   ``pending`` task), ``running`` from the commit that starts it (which
   creates its progress; also while a subagent call holds ``completing``),
+  ``sleeping`` while a gate holds it (Pi 1.6),
   and ``done`` once its
   task is terminal, with its result entry when the task produced one. The
   slots exist from the tool-calling answer until the round closes.
@@ -40,7 +41,7 @@ from .records import DocumentId
 from .storage import DocumentQuery, Storage
 
 Tree = dict[str, Any]
-SlotStatus = Literal["pending", "running", "done"]
+SlotStatus = Literal["pending", "running", "sleeping", "done"]
 
 PROGRESS_KIND = "pi.tool.progress"
 NESTED_CALL_KIND = "pi.tool.nested-call"
@@ -159,10 +160,12 @@ def _progress(storage: Storage, task_id: int) -> ToolProgress | None:
 
 
 def _status(row: Tree | None) -> SlotStatus:
-    """A task runs from the commit that starts it (which also creates its
-    progress) until it is terminal."""
+    """A task runs from the commit that starts it until it is terminal; a
+    call parked at a gate sleeps (Pi 1.6)."""
     if row is None or row["state"]["status"] == "pending":
         return "pending"
+    if row["state"]["status"] == "sleeping":
+        return "sleeping"
     return "done" if row["state"]["status"] == "terminal" else "running"
 
 

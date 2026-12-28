@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any, NotRequired, TypedDict, cast
 
 from .definition_generation import DefinitionBinding, DefinitionGeneration
@@ -50,6 +50,7 @@ def project(
     abandoned_at_open: bool = False,
     migrates_marks: bool = False,
     edges: Mapping[int, _Task] | None = None,
+    gates: Collection[int] = (),
 ) -> Wake:
     """``edges``: the scheduler graph's projections; with them ``records``
     holds only the retained chains (DE45g2)."""
@@ -70,7 +71,7 @@ def project(
     for id, row in rows.items():
         state = row["state"]
         status = state["status"]
-        if asleep(row, now):
+        if asleep(row, now) and id not in gates:
             _wake_at(wake, state)
             continue
         if status == "terminal" or wake["active"] or id in refused_rounds:

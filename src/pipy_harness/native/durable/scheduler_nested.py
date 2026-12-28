@@ -91,6 +91,7 @@ async def nested_candidate(
     conversation the owner awaits (DE31c)."""
     from .conversation_drain import awaited_candidate
     from .scheduler import _conversations
+    from .scheduler_states import due_rows
     from .tool_graph import nested_child
     from .tool_values import blocked_record
 
@@ -102,9 +103,13 @@ async def nested_candidate(
         )
     settled = set()
     conversations: list[Tree] | None = None
-    for row in rows:
-        if row["id"] not in requested:
-            continue
+    # A call parked at a gate waits for its signals or its deadline (Pi 1.6).
+    due, until = due_rows(
+        [row for row in rows if row["id"] in requested],
+        scheduler._now(),
+        scheduler._gate_wakes,
+    )
+    for row in due:
         if (
             not nested_child(row, owner.task_id)
             or row["state"]["status"] == "terminal"
@@ -135,7 +140,7 @@ async def nested_candidate(
         )
     # Work in a conversation the owner awaits (DE31c).
     return await awaited_candidate(
-        scheduler, tx, owner, rows, occupied, policy, generation, ownership
+        scheduler, tx, owner, rows, occupied, policy, generation, ownership, until
     )
 
 

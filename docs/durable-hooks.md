@@ -93,9 +93,11 @@ task invokes them itself.
 
 `beforeTool(call, api, context)` runs after the arguments are validated and
 before the intent is committed. It may return `None` or exactly one of
-`{"block": reason}` (a string) and `{"arguments": {...}}` (an object). The
-first block wins and later handlers do not run; otherwise each replacement
-is what the next handler sees. A handler that raises or returns anything
+`{"block": reason}` (a string), `{"sleep": {...}}` (an object, see
+[holding a call](#holding-a-call-for-an-answer-pi-16)) and
+`{"arguments": {...}}` (an object). The
+first block or sleep wins and later handlers do not run; otherwise each
+replacement is what the next handler sees. A handler that raises or returns anything
 else (`{}`, `{"block": None}`, two keys, arguments that contain themselves
 or an object key that is not a string) blocks with its error text (its type
 name when the error cannot be formatted, also when formatting raises
@@ -109,6 +111,44 @@ remaining arguments are validated again; refused ones settle
 error result without output and with the `error` diagnostic `Tool call
 blocked: <reason>`, code `blocked` (DE24e2d, see
 [Harness results](durable-tools.md#harness-results-as-diagnostics-de24e2d)).
+
+### Holding a call for an answer (Pi 1.6)
+
+A `beforeTool` hook can hold a call, for example until a person approves it. It
+returns what the call waits for: [signals](durable-task-runtime.md#signals-and-waits-for-any-task-pi-16),
+a deadline (`until`, in milliseconds), or both.
+
+```python
+APPROVAL = define_signal("app.approval", 1, {"type": "boolean"})
+
+async def before(call, api, context):
+    if call.name != "bash":
+        return None
+    answer = await api.read_signal(APPROVAL, "bash")
+    until = await api.memo("approval.until", api.now() + 86_400_000)
+    if answer is None:
+        return {"sleep": {"signals": [APPROVAL.key("bash")], "until": until}}
+    if answer.kind == "expired":
+        return {"block": "Nobody answered within a day"}
+    return None if answer.value else {"block": "Not approved"}
+```
+
+`scheduler.signal(task_id, APPROVAL, "bash", True)` answers. While it waits, the
+call has not started, and nothing of it needs a running process.
+
+- **Every wake asks all `beforeTool` hooks again**, from the first. A hook
+  therefore reads the answer instead of remembering that it asked, and keeps
+  its deadline in a memo, or each wake would move it.
+- **Opening the store and every change of the registry wake a held call** before
+  its time. The hooks installed then decide, so a call whose hook was removed
+  runs.
+- A sleep without signals and without `until`, or on a key that already served
+  a wait, ends the call with the error `invalid_park`.
+- An abort ends a held call like one that has not started.
+- A held call keeps its place: later calls of a sequential round wait for it,
+  and so does the tool that made a nested call.
+- [Live slots](durable-rpc.md) show `sleeping`. While a wake asks the hooks, the
+  slot says `running` (Pi keeps `sleeping`).
 
 `afterTool(call, result, api, context)` runs on every result the native tool
 task writes (see the open parity gap below), before the commit that stores
@@ -1019,6 +1059,8 @@ reported like a throw and dropped. The previous request is sent.
 | --- | --- |
 | `task_id`, `conversation_id` | The asking task and its conversation. |
 | `memo(name)` / `memo(name, candidate)` | The task's first-writer memo, shared with the task. With a candidate the first writer wins and every caller gets the stored value; without one, `None` when nothing is stored. |
+| `read_signal(token, key)` | The asking task's committed answer under a signal key: `kind` `value` with `value`, `expired`, or `None` while nothing came. |
+| `now()` | The scheduler's clock, in milliseconds. |
 | `entry(id)` | The committed entry if the task's conversation sees it (fork ancestry included), else `None`. |
 | `entries(query, limit, cursor=None)` | Raw history, as `TaskRuntime.entries` ([reads](durable-task-runtime.md#raw-history-entry-reads-de20d)). |
 

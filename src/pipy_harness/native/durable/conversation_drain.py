@@ -280,18 +280,29 @@ async def awaiting(
 
 
 def _arm(scheduler: TaskScheduler, owner: _Invocation, until: float | None) -> None:
-    """Wake the owner's drain when its earliest awaited sleeper is due."""
+    """Wake the owner's drain when its earliest awaited sleeper or nested call
+    parked at a gate is due."""
+    if until is None and owner not in _TIMERS:
+        return
 
     def arm() -> None:
         previous = _TIMERS.pop(owner, None)
         if previous is not None:
             previous()
         with scheduler._guard:
-            waiting = owner in _AWAITED
-        if until is None or not waiting:
+            waiting = owner in _AWAITED or bool(owner.nested_requests)
+        if until is None or not waiting or owner.ended:
             return
         delay = max(0.0, until - scheduler._now())
-        _TIMERS[owner] = scheduler._timers.arm(owner.owned_wake.set, delay)
+        disarm = scheduler._timers.arm(owner.owned_wake.set, delay)
+
+        def cancel() -> None:
+            owner.timers.discard(cancel)
+            _TIMERS.pop(owner, None)
+            disarm()
+
+        _TIMERS[owner] = cancel
+        owner.timers.add(cancel)  # the owner's end stops it too
 
     scheduler._loop.call_soon_threadsafe(arm)
 
@@ -305,8 +316,10 @@ async def awaited_candidate(
     policy: RestartPolicy,
     generation: DefinitionGeneration,
     ownership: _AsyncOwnedLive | None,
+    until: float | None = None,
 ) -> tuple[Task[Any, Any, Any], Tree] | None:
-    """The next live task of an awaited conversation's ordinary scope."""
+    """The next live task of an awaited conversation's ordinary scope.
+    ``until``: when the owner's first nested call parked at a gate is due."""
     from .generation_run_end import reconcile_run_end
     from .ordinary_ownership import _capture_async
     from .scheduler import _conversations
@@ -315,6 +328,7 @@ async def awaited_candidate(
 
     with scheduler._guard:
         awaited = tuple(_AWAITED.get(owner, ()))
+    _arm(scheduler, owner, until)
     if not awaited:
         return None
     if ownership is None:
@@ -335,8 +349,9 @@ async def awaited_candidate(
         scoped = await reconcile(tx, scoped, entries, conversations)
     scoped = reconcile_run_end(tx, scoped)
     scoped = scheduler._finalize_owned(tx, scoped, ownership)
-    due, next_sleep = _due_rows(scoped, scheduler._now())
-    _arm(scheduler, owner, next_sleep)
+    due, next_sleep = _due_rows(scoped, scheduler._now(), scheduler._gate_wakes)
+    if next_sleep is not None:
+        _arm(scheduler, owner, min(next_sleep, until or next_sleep))
     current = overlay(rows, tx)
     for row in due:
         if row["id"] in occupied or row["state"]["status"] == "terminal":

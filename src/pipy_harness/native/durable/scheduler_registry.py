@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, cast
 from .definition_generation import RESERVED, DefinitionBinding, DefinitionGeneration
 from .task_graph import blocked_changed
 from .task_values import identity
+from .tool_gates import wake_gates
 
 if TYPE_CHECKING:
     from .generation_agent import AgentSource
@@ -189,6 +190,7 @@ def _registry_published(scheduler: TaskScheduler) -> None:
         scheduler._session.fail(error)
         return
     blocked_changed(scheduler)
+    wake_gates(scheduler)
     scheduler._kick()
 
 

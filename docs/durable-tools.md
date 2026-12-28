@@ -190,7 +190,8 @@ The `call` phase repairs the arguments (the tool's `prepare_arguments`),
 validates them, runs `beforeTool`, validates its replacement and commits
 the result as the intent's final arguments before the tool runs. A crash
 before that intent commit replays the `call` phase, which repairs and runs
-`beforeTool` again. Recovery from a committed intent reaches the `execute`
+`beforeTool` again, and so does every wake of a call that a hook
+[holds](durable-hooks.md#holding-a-call-for-an-answer-pi-16). Recovery from a committed intent reaches the `execute`
 phase, which never repairs again or runs `beforeTool` again.
 
 Arguments the store cannot hold, such as an integer without an exact 64-bit
@@ -402,6 +403,7 @@ diagnostic with the result's code.
 | `tool_unavailable` | an unoffered model-issued call, or a call that does not resolve | `Tool <name> is not available` |
 | `invalid_arguments` | arguments refused before or after `beforeTool`, or that the intent cannot store | Pi's `Validation failed for tool "<name>":` text ([argument validation](#argument-validation-as-pi-de45c-r3)) |
 | `blocked` | a `beforeTool` block or throw | `Tool call blocked: <reason>` |
+| `invalid_park` | a `beforeTool` sleep that breaks a rule ([holding a call](durable-hooks.md#holding-a-call-for-an-answer-pi-16)) | `Tool call cannot wait at its gates: <reason>` |
 | `aborted` | a call an abort ended before it started, or a started call its tool task's abort settles without a receipt (DE45c-R4) | `Tool <name> was aborted` |
 | `budget_exhausted` | pipy only: a call past the [ordinary tool budget](#ordinary-tool-stops-de44i) of a store that stores it | `tool budget exhausted (limit <n>)` |
 

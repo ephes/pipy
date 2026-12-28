@@ -9,7 +9,7 @@ watched run's cancellation; ``validate_sleep`` checks a sleeping state;
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import Any, cast
 
 from .ordinary_ownership import (
@@ -70,12 +70,16 @@ def validate_sleep(current: Tree, state: Tree) -> None:
     check_sleep(state, current.get("memos", {}), current["id"])
 
 
-def due_rows(rows: list[Tree], now: float) -> tuple[list[Tree], float | None]:
+def due_rows(
+    rows: list[Tree], now: float, gates: Collection[int] = ()
+) -> tuple[list[Tree], float | None]:
+    """The rows that may run now, and the next deadline of the others.
+    ``gates``: parked calls to ask again before their time (``tool_gates``)."""
     ready = []
     deadlines = []
     for row in rows:
         state = row["state"]
-        if asleep(row, now):
+        if asleep(row, now) and row["id"] not in gates:
             if "until" in state:
                 deadlines.append(state["until"])
         else:

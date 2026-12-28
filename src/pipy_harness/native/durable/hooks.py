@@ -45,6 +45,7 @@ from .agent import Agent, agent_hooks
 from .generation_transport import WorkerExit, exit_text
 from .records import OMITTED, EntryRecord
 from .scheduler import UnsupportedTaskExecution
+from .signals import SignalState, SignalToken
 from .storage import Cursor, Page
 
 if TYPE_CHECKING:
@@ -231,6 +232,15 @@ class HookApi:
         when no memo is stored."""
         value = await self._runtime.memo(name, candidate)
         return None if value is OMITTED else value
+
+    async def read_signal(self, token: SignalToken, key: str) -> SignalState | None:
+        """A signal key's committed state in the asking task (Pi 1.6), such
+        as the answer a ``beforeTool`` gate slept on."""
+        return await self._runtime.read_signal(token, key)
+
+    def now(self) -> float:
+        """The scheduler's clock, in milliseconds."""
+        return self._runtime.now()
 
     async def entry(self, id: int) -> EntryRecord | None:
         """The committed entry ``id`` if the task's conversation sees it."""

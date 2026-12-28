@@ -374,7 +374,7 @@ shows it. The product does not install the extension yet.
 
 The same running round is in the SDK view:
 `completed().tools` (Pi `pi.live.tools`: per call of the open round
-`call_id`, `name`, `status` `pending`/`running`/`done`, `task_id`,
+`call_id`, `name`, `status` `pending`/`running`/`sleeping`/`done`, `task_id`,
 `entry_id` once done, and `progress` with `output`, `dropped_bytes`,
 `dropped_lines`, `details` and `diagnostics`) and `completed().nested_tools`
 (Pi `nestedTools`: `call_id`, `parent_call_id`, `parent_task_id`,

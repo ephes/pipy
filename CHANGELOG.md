@@ -74,6 +74,10 @@ what is ported and what is missing.
   without a process running meanwhile, and says afterwards why it woke. It can
   wait for the first of several tasks (`"policy": "any"`), and a submission can
   signal a task when it settles (`notify`).
+- A durable `beforeTool` hook can hold a call until an answer arrives, for
+  example an approval, or until a deadline: it returns
+  `{"sleep": {"signals": [...], "until": ...}}`. The call has not started
+  meanwhile, and the wait survives a restart.
 - `ConversationTranscript` shows one gap for one run of missing entries and
   keeps the `earlier` marker.
 

@@ -4,7 +4,9 @@
 is committed: the first ``{"block": reason}`` wins, otherwise
 ``{"arguments": {...}}`` replaces the arguments, which are validated again.
 A handler that raises (or returns anything else) blocks the call with its
-error message, unless the invocation is cancelled.
+error message, unless the invocation is cancelled. ``{"sleep": {"until": ...,
+"signals": [...]}}`` (Pi 1.6) stops the chain too and parks the call before it
+runs: every wake asks all handlers again (``tool_gates``).
 
 ``afterTool`` runs on every result the tool task writes, before the commit
 that stores it: an executed call's result (its failures included) and the
@@ -24,7 +26,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any, cast
 
 from pipy_harness.native.agent.content import NO_STRUCTURED_CONTENT
@@ -47,6 +49,13 @@ def model_arguments(call: AgentToolCall) -> object:
         return json.loads(call.arguments_json.value)
     except (ValueError, TypeError, RecursionError):
         return call.arguments_json.value
+
+
+@dataclass(frozen=True, slots=True)
+class GateSleep:
+    """What a ``beforeTool`` handler parks the call for (Pi ``GateSleep``)."""
+
+    state: OwnedJson
 
 
 # A block reason is bounded so the blocked result stays storable.
@@ -74,18 +83,23 @@ def _error_text(error: BaseException) -> str:
     return text if type(text) is str else type(error).__name__
 
 
-def _decision(value: object) -> tuple[str | None, Tree | None]:
+def _decision(value: object) -> tuple[str | GateSleep | None, Tree | None]:
     """A ``beforeTool`` result: ``None`` lets the call run, otherwise exactly
-    ``{"block": str}`` or ``{"arguments": dict}``; anything else raises,
-    which blocks the call."""
+    ``{"block": str}``, ``{"sleep": dict}`` or ``{"arguments": dict}``;
+    anything else raises, which blocks the call."""
     if value is None:
         return None, None
     if type(value) is dict and len(value) == 1:
         if type(value.get("block")) is str:
-            return value["block"], None
+            return _bounded(value["block"]), None
+        if type(value.get("sleep")) is dict:
+            return GateSleep(OwnedJson(value["sleep"])), None
         if type(value.get("arguments")) is dict:
             return None, cast(Tree, copy_json(value["arguments"]))
-    raise TypeError("beforeTool returns None, {'block': str} or {'arguments': dict}")
+    raise TypeError(
+        "beforeTool returns None, {'block': str}, {'sleep': dict} "
+        "or {'arguments': dict}"
+    )
 
 
 # The model reads it and can choose another form of the value.
@@ -97,15 +111,16 @@ UNSTORABLE_ARGUMENTS = (
 
 async def before_tool(
     hooks: HookRunner, call: AgentToolCall, arguments: Tree
-) -> tuple[str | None, Tree]:
-    """The block reason (first wins) and the arguments the hooks leave."""
+) -> tuple[str | GateSleep | None, Tree]:
+    """What stops the call, a block's reason or a sleep (the first wins),
+    and the arguments the hooks leave."""
 
-    block: str | None = None
+    stop: str | GateSleep | None = None
     current = arguments
 
     async def decide(handler: Callable[..., Any]) -> None:
-        nonlocal block, current
-        if block is not None:
+        nonlocal stop, current
+        if stop is not None:
             return
         try:
             seen = ToolHookCall(
@@ -114,23 +129,21 @@ async def before_tool(
                 copy_json(current),
                 parent=hooks.parent,
             )
-            reason, replaced = _decision(await hooks.call(handler, seen))
+            stop, replaced = _decision(await hooks.call(handler, seen))
         except asyncio.CancelledError as cancelled:
             error = hook_cancelled(cancelled)
             if hooks.cancelled:
                 raise error from cancelled
-            reason, replaced = _error_text(error), None
+            stop, replaced = _bounded(_error_text(error)), None
         except Exception as error:  # noqa: BLE001 - a throw blocks (Pi)
             if hooks.cancelled:
                 raise
-            reason, replaced = _error_text(error), None
-        if reason is not None:
-            block = _bounded(reason)
-        elif replaced is not None:
+            stop, replaced = _bounded(_error_text(error)), None
+        if replaced is not None:
             current = replaced
 
     await hooks.each("beforeTool", decide)
-    return block, current
+    return stop, current
 
 
 async def decide_arguments(
@@ -138,19 +151,22 @@ async def decide_arguments(
     executor: ToolExecutor,
     call: AgentToolCall,
     prepared: Tree | ToolExecutionOutcome,
-) -> Tree | tuple[ToolExecutionOutcome, str, Callable[[], object]]:
-    """The arguments the call runs with, or the error result to store with
-    its code and the arguments ``afterTool`` sees (Pi ``call`` phase)."""
+) -> Tree | GateSleep | tuple[ToolExecutionOutcome, str, Callable[[], object]]:
+    """The arguments the call runs with, the sleep of a gate, or the error
+    result to store with its code and the arguments ``afterTool`` sees (Pi
+    ``call`` phase)."""
 
     if type(prepared) is ToolExecutionOutcome:
         return prepared, "invalid_arguments", raw_arguments(call)
     assert type(prepared) is dict
     checked, seen = prepared, raw_arguments(call)
     if hooks.has("beforeTool"):
-        block, replaced = await before_tool(hooks, call, prepared)
+        stop, replaced = await before_tool(hooks, call, prepared)
         seen = stored_arguments(replaced)
-        if block is not None:
-            result = executor.error_result(call, f"Tool call blocked: {block}")
+        if type(stop) is GateSleep:
+            return stop
+        if stop is not None:
+            result = executor.error_result(call, f"Tool call blocked: {stop}")
             return ToolExecutionOutcome(result), "blocked", seen
         again = await owned_call(lambda: executor.checked_arguments(call, replaced))
         if type(again) is ToolExecutionOutcome:
