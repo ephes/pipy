@@ -88,6 +88,7 @@ from .tool_parks import (
     ToolParked,
     cancel_parked,
     check_parked,
+    first_started,
     kept_progress,
     lose_park,
     park_call,
@@ -1233,6 +1234,9 @@ class _Tool:
                 hooks=hooks,
             )
         except ToolParked as parked:
+            started = first_started(previous, record, fresh)
+            if started is not None:
+                parked.started = started
             invalid = await park_call(runtime, previous, parked)
             if invalid is None:
                 return
@@ -1255,6 +1259,7 @@ class _Tool:
         hooks: HookRunner | None,
     ) -> None:
         final = previous["intent"]
+        started = first_started(previous, record, fresh)
         admitted: list[OwnedJson] = []
         withheld: list[frozenset[str]] = []
         # The port returned a valid result, not an argument refusal (DE37a).
@@ -1325,7 +1330,7 @@ class _Tool:
             reported = cast(Tree, retained.thaw())["diagnostics"]
             try:
                 match_result(outcome.result, call)
-                outcome = whole_span(outcome, previous, runtime.now())
+                outcome = whole_span(outcome, started, runtime.now())
                 outcome = without_unstorable(outcome)
                 output = native_tool_output(
                     outcome, datetime.now(timezone.utc), diagnostics=reported
@@ -1371,7 +1376,7 @@ class _Tool:
                 replace(result, details=detail_value(tree["details"])),
                 execution_seconds=error.seconds,
             )
-            outcome = whole_span(outcome, previous, runtime.now())
+            outcome = whole_span(outcome, started, runtime.now())
             # Under Pi's limits the window says what it dropped (DE33f),
             # while the hooks keep it.
             limits = registration.limits

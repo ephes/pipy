@@ -177,6 +177,43 @@ def test_the_deadline_wakes_the_tool_and_the_whole_time_counts(chat, monkeypatch
     assert spans[-1] >= DAY / 1000
 
 
+def test_a_call_that_a_crash_cut_off_counts_from_its_first_run(stored, monkeypatch):
+    """Never slept, replay-safe: the second run's result took the whole time
+    (B21); a first run keeps what the executor measured."""
+    spans = []
+
+    def spanning(outcome, started, now):
+        found = whole_span(outcome, started, now)
+        spans.append((started, found.execution_seconds))
+        return found
+
+    monkeypatch.setattr(tool_execution, "whole_span", spanning)
+    entered, release = threading.Event(), threading.Event()
+
+    def stuck(_context):
+        entered.set()
+        release.wait(10)
+        raise RuntimeError("cut off")
+
+    chat = stored.start(
+        definitions=definitions(stored.root, Sleeper(stuck), replay="safe")
+    )
+    assert entered.wait(10)
+    closing = threading.Thread(target=lambda: chat.session.close(timeout=10))
+    closing.start()
+    waited(lambda: chat.session._owner._line_sealed)
+    release.set()
+    closing.join()
+    spans.clear()
+    stored.offset = DAY
+    stored.reopen(
+        definitions(stored.root, Sleeper(lambda _context: "again"), replay="safe")
+    )
+    assert stored.done() == "completed" and stored.text() == "again"
+    ((started, seconds),) = spans
+    assert started is not None and seconds >= DAY / 1000
+
+
 def test_a_tool_may_sleep_many_times_and_keeps_its_details(chat):
     def polling(context):
         api = context.api

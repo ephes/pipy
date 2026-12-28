@@ -45,6 +45,8 @@ what is ported and what is missing.
 - A durable session prepares the images of tool results before it stores them,
   as the ordinary session does. An image that was too large or damaged, from an
   MCP server or an extension, made every later request of the conversation fail.
+- A durable tool call that a crash cut off and that runs again reports its time
+  from the first run on, not only the last one's.
 - `read` names the image file it read (`Read image file a.png [image/png].`).
   That the model takes no images is a detail of the result, not its text, which
   stayed wrong after a switch to another model.

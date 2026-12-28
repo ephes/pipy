@@ -61,7 +61,7 @@ features. **State** is `open`, `landed`, `present` (pipy already behaved so) or
 | B18 | Code mode warns when a schema-less tool's text was cut (1.8) | Silent | landed |
 | B19 | A direct call of a script-only tool says how to reach it (1.11) | "Tool X is not available" | landed |
 | B20 | A script whose deadline passed while it did not run lists the calls it made (1.11) | Empty list | landed |
-| B21 | A tool result's duration runs from the call's first run (1.6) | The last attempt's time | landed for calls that slept. A replay-safe call that a crash cut off still counts its last attempt only |
+| B21 | A tool result's duration runs from the call's first run (1.6) | The last attempt's time | landed |
 | B22 | Transcript gaps: one gap per run, no lost `earlier` marker (1.11) | Three wrong cases; display only, no product module uses the class | landed |
 | B23 | Retry status carries `from`; untagged section keys are free text; image tokens are summed (1.9, 1.9.1) | Old shapes | landed for `from` (compaction retries; pipy stores no generation retry status) and the keys. Image tokens left out: no pipy provider reports them |
 | B24 | Tagged unions for parks, wraps, hook results, commit results (1.6.1) | Python has its own types or untagged dictionaries | left out: pipy's types and the one key of each hook result already tell them apart |

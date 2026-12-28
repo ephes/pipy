@@ -81,13 +81,22 @@ def kept_progress(fresh: OwnedJson, old: Tree | None, frame: Tree) -> OwnedJson:
     )
 
 
+def first_started(frame: Tree, record: Tree, fresh: bool) -> float | None:
+    """When a call that ran before first started: what its park carries, or
+    after a cut-off the task's own start. ``None`` for a first run."""
+    if "startedAt" in frame:
+        return cast(float, frame["startedAt"])
+    return None if fresh else record.get("startedAt")
+
+
 def whole_span(
-    outcome: ToolExecutionOutcome, frame: Tree, now: float
+    outcome: ToolExecutionOutcome, started: float | None, now: float
 ) -> ToolExecutionOutcome:
-    """A call that slept took from its first run to now, downtime included."""
-    if "startedAt" not in frame:
+    """A call that slept or was cut off took from its first run to now,
+    downtime included (Pi's ``durationMs``)."""
+    if started is None:
         return outcome
-    seconds = max(0.0, now - frame["startedAt"]) / 1000
+    seconds = max(0.0, now - started) / 1000
     return replace(outcome, execution_seconds=seconds)
 
 
