@@ -345,7 +345,7 @@ def test_the_first_attempt_pins_its_start_and_journals_every_result(
     assert start["globals"] == [
         {"name": name}
         for name in ("search_tools", "describe_tool", "describe_namespace")
-    ]
+    ] + [{"name": "api", "spread": True}]
     assert start["maxOutputTokens"] == 10_000
     assert start["store"] == {}
     (fingerprint,) = observed.of("fingerprint")
@@ -728,7 +728,7 @@ def test_api_answers_from_the_calls_tools_and_a_rerun_replays_it(tmp_path, monke
     assert not result.is_error, result.content.value
     assert shown in result.content.value
     assert "echo 1" in result.content.value.split(shown, 1)[1]
-    assert keys_after == ["c1"]
+    assert keys_after == ["c2"]  # api() was the script's first call
 
 
 @needs_runtime

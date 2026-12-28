@@ -124,7 +124,7 @@ class RunEnds:
     def closing(self) -> None:
         self._context.signal._signal()
 
-    def deliver(self, note: _Note) -> None:
+    def tell(self, note: _Note) -> None:
         """Call the hooks for one stored run end (Pi ``deliver``)."""
         from .generation_agent import phase_snapshot
         from .scheduler_reports import extension_error
@@ -236,7 +236,7 @@ def _note(tx: AsyncTx, scheduler: TaskScheduler, cid: int, end: Tree) -> None:
         return
     extensions = None if saved is None else saved["value"].get("extensions")
     note = _Note(cid, end, extensions)
-    when_stored(tx, lambda: scheduler._run_ends.deliver(note))
+    when_stored(tx, lambda: scheduler._run_ends.tell(note))
 
 
 def answered(

@@ -85,6 +85,7 @@ MARK = "PLANTED-SECRET"
 # The built-in ``xai`` chat rows: a provider without auth until a key is
 # stored.
 XAI = [row.model_id for row in build_builtin_catalog().models_for("xai")]
+API_START = {"name": "api", "spread": True}
 MODEL_GLOBALS_START = [
     {"name": "models.get_models_of_type", "spread": True},
     {"name": "models.get_available_of_type", "spread": True},
@@ -352,7 +353,11 @@ def test_a_script_reads_the_typed_catalog_through_the_tool(
     assert out["echo"].startswith("echo ")
     # The start pins the three declarations after the discovery helpers.
     (start,) = seen["start"]
-    assert start["globals"] == [*({"name": n} for n in GLOBALS), *MODEL_GLOBALS_START]
+    assert start["globals"] == [
+        *({"name": n} for n in GLOBALS),
+        API_START,
+        *MODEL_GLOBALS_START,
+    ]
     # Each read is journaled with its positional arguments and answer.
     entries = seen["journal"][-1]["entries"]
     reads = [e["global"] for e in entries if "global" in e]
@@ -550,7 +555,7 @@ def test_a_sigkill_after_the_answers_journal_commit_replays_the_old_snapshot(
     # The task's documents are live: the answer is journaled, not delivered.
     run, journal = read_journal(tmp_path / "session.sqlite")
     assert "result" not in run
-    assert run["start"]["globals"][len(GLOBALS) :] == MODEL_GLOBALS_START
+    assert run["start"]["globals"][len(GLOBALS) :] == [API_START, *MODEL_GLOBALS_START]
     (entry,) = journal["entries"]
     assert entry["global"]["outcome"] == {"ok": True, "value": []}
     assert_unmarked(run, journal)

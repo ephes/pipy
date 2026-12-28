@@ -3,7 +3,7 @@
   "phase": "headless-cli-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "product": "c82f4d11ab3193db0b449c4a7fad8027849ed62f0e44cbb96794ccf42e7c35ea"
+    "product": "3f7482e88604bfe8c73369521b477177f0c12106863e7f6f756f954f3554ef38"
   },
   "closure": {
     "CHANGELOG.md": "5569d0462bb4c76f7fb23498e1096b7ddef683770a1002f48b0f13eb8651855f",
@@ -867,7 +867,7 @@
     "src/pipy_harness/durable_rpc_threads.py": "4041acf2e41c2d7d077405bcc365b74bcf1d883d8c748663fda1885bb5c59aee",
     "src/pipy_harness/native/providers/output_limit.py": "71d2f25faea5d4db4ce7f8fe1d3cf16077b0de7dbf266d8194aed84dad5bf2de",
     "src/pipy_harness/native/path_spellings.py": "ad35ea2de3edb505be564b9a52e197cb45c1235eeb3745993891aaf8511e0c48",
-    "src/pipy_harness/native/durable/run_ends.py": "ea0d7816c59a9cc999b4d78d1949eb13811d99379a7a19ea0390c08c6250856e",
+    "src/pipy_harness/native/durable/run_ends.py": "2254474ca10ff6072a20a0d6b670f8ab4b393b0abdf44132268a791dc9ce2805",
     "src/pipy_harness/native/durable/tool_subject.py": "c71eaea9efa522970c424e8da0f4dea3cf8a356c8b707065d2eab3de971e887e",
     "src/pipy_harness/native/durable/scheduler_signals.py": "1dbe1328eac87cdac727db911dafe9c141b209802b6ec698b26d6f9decfb7336",
     "src/pipy_harness/native/durable/signals.py": "dfe6671ff2bb7676d0d09e84fa23a9915ece6916ed79ffc626ceb71fa1604c2b",
