@@ -219,7 +219,7 @@ import os, signal, sys, threading
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 root = Path(sys.argv[2])
-from generation_support import Wire
+from generation_support import Wire, admit
 from test_hook_tasks import Deciders, started
 from test_tool_boundaries import run_idle
 from pipy_harness.native.durable.session_core import Session

@@ -339,8 +339,7 @@ def noop(*args):
             {"onYield": noop},
             "Hook onYield of extension x for pi.tool is not a hook of this task",
         ),
-        # onYield is adapted since DE25c2; afterTools is not.
-        ("pi.generation", {"afterTools": noop}, "is not adapted"),
+        # onYield is adapted since DE25c2, afterTools since B33.
         (
             "pi.generation",
             {"afterResponse": noop},
@@ -428,7 +427,6 @@ def test_runner_without_hooks_is_empty(rig):
     ("task", "name", "why"),
     [
         ("pi.tool", "afterTools", "is not a hook of this task"),
-        ("pi.generation", "afterTools", "is not adapted to durable execution"),
         ("pi.generation", "afterResponse", "is not adapted to durable execution"),
     ],
 )
