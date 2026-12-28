@@ -495,13 +495,14 @@ def _bind_hooks(
 ) -> bool:
     """The ordinary hooks (:func:`_bind_ordinary_hooks`), then the hook that
     fits the images of tool results. It is last, so it sees what the others
-    leave (B38). The built-in ``read`` fits its images itself."""
+    leave (B38). It binds no agent by itself: without one only the built-in
+    tools, whose ``read`` fits its images, and an SDK caller's own run."""
     from pipy_harness.native.durable.fit_images import fit_images_extension
 
     installed = _bind_ordinary_hooks(
         host, ordinary, registry, inputs, installed, chosen, builtin
     )
-    if installed:
+    if installed or builtin:
         registry.install(fit_images_extension(inputs[1].get_image_auto_resize))
     return installed
 

@@ -58,4 +58,4 @@ async def fault_ending(tx: AsyncTx, row: Tree, message: str) -> Any:
         return None
     if row["kind"] != GENERATION_NAME:
         return None
-    return await prepare_failure(tx, row["conversationId"], row["id"])
+    return await prepare_failure(tx, row["conversationId"], row["id"], row=row)

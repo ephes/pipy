@@ -431,13 +431,16 @@ async def prepare_failure(
     *,
     policy: AfterFailedRun | None = None,
     modes: tuple[str, str] | None = None,
+    row: Tree | None = None,
 ) -> Failure | None:
     """Pi prepareFailure: the active run ``task_id`` controls, or ``None``.
+    ``row`` is the generation's record before its end.
 
     Only a product run has a run document; other generations end without one.
     ``continue`` reads the final boundary here (table reads precede writes);
     without ``modes`` the boundary is withheld and the queue stays.
     """
+    from .hook_tasks import waiting_answer
     from .inbox import prepare_boundary, queue_modes
 
     if not doc_stored(tx, RUN, cid, str(task_id)):
@@ -447,13 +450,12 @@ async def prepare_failure(
         if attempt.controls and "afterRun" in attempt.run:
             # DE25c2: a retry holding the run it was handed answered already.
             return Failure(cid, attempt.run, None, held=True)
-        return Failure(
-            cid,
-            attempt.run,
-            None,
-            attempt=attempt,
-            answer=yield_answer(attempt.run) if attempt.controls else None,
-        )
+        if attempt.controls:
+            answer = yield_answer(attempt.run)
+        else:
+            # Its run ended before: only the checkpoint names the answer.
+            answer = None if row is None else waiting_answer(row)
+        return Failure(cid, attempt.run, None, attempt=attempt, answer=answer)
     found = await tx.doc(RUN, conversation_id=cid, key=str(task_id), seed=None)
     if found["active"] is not True:
         return None

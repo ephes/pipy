@@ -609,9 +609,17 @@ def test_a_reopened_product_ends_its_after_tools_round(tmp_path):
     asyncio.run(asyncio.wait_for(again(), 60))
 
 
-def test_an_abort_records_the_answer_of_a_retry_of_an_ended_run(tmp_path):
+@pytest.mark.parametrize("ending", ["aborted", "faulted"])
+def test_a_cut_retry_of_an_ended_run_records_its_answer(tmp_path, monkeypatch, ending):
     """The run ended before its retry, whose answer then waits for a task: an
-    abort records that attempt with the answer; the input stays unanswered."""
+    abort or a fault records that attempt with the answer; the input stays
+    unanswered."""
+
+    async def broken(*_args):
+        raise RuntimeError("synthetic failure")
+
+    if ending == "faulted":
+        monkeypatch.setattr(hook_tasks, "_conclude", broken)
 
     async def scenario(p, deciders, wire):
         wire.failure = True
@@ -623,8 +631,11 @@ def test_an_abort_records_the_answer_of_a_retry_of_an_ended_run(tmp_path):
             p.resume(DurableRunSelection(retry.new_task_id, NONCE))
         )
         await until(deciders.entered.is_set)
-        await p.abort()
-        assert (await running).inspection.outcome == "aborted"
+        if ending == "aborted":
+            await p.abort()
+        else:
+            deciders.gate.set()
+        assert (await running).inspection.outcome == ending
         seen = await state(p)
         answers = [e for e, kind, _ in seen["trace"] if kind == "pi.assistant"]
         run = seen["runs"][admission.generation_task_id]

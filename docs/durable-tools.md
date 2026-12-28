@@ -660,7 +660,8 @@ arguments. `context.api` tells it more:
 A tool may sleep any number of times; every signal key serves one wait. The
 `beforeTool` and `afterTool` hooks see one call. Details and diagnostics the
 tool reported stay; streamed output starts empty in each run. The call's run
-time counts from its first run, sleep included.
+time counts from its first run, sleep included. So does the time of a
+replay-safe call that runs again after a crash.
 
 After a wake a nested call needs an explicit `key`, because its position no
 longer says which call it is. A tool cannot sleep while a call it started, or
@@ -2169,10 +2170,14 @@ unchanged.
 
 Differences from Pi: the limits are Pi's defaults, because pipy's models
 declare none; the notes are text behind the image, not a diagnostic;
-`images.autoResize: false` turns only the resizing off; and without Pillow
-(the `images` extra) images are stored as they come. An embedding host with its
-own registry installs `fit_images_extension()`
-(`native/durable/fit_images.py`) itself. Tests:
+with `images.autoResize: false` a PNG, JPEG, GIF or WebP image is stored
+unchecked and only other formats are converted; and without Pillow (the
+`images` extra) images are stored as they come. Hooks need an agent: a product
+session that has only the built-in tools and an SDK caller's own `tools`, no
+extension, MCP, tool search or code mode, runs none, so there the caller's tool
+must return an image a provider takes. `fit_images()` in
+`native/durable/fit_images.py` does that. An embedding host with its own
+registry installs `fit_images_extension()` itself. Tests:
 `tests/durable/test_fit_images.py`.
 
 ## Image transport (DE38b3)
