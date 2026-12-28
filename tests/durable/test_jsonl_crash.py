@@ -102,6 +102,10 @@ def run_cut(path, scenario, fsync, cut, say):
 
 
 def operations(scenario, fsync):
+    if fsync:
+        # Opening flushes the directory once, for names a crashed process
+        # had left only in memory; both sidecars exist then.
+        yield "flushdir:store"
     sidecars = ["doc-2.jsonl"]
     if scenario == "publish":
         sidecars.append("task-3.jsonl")
