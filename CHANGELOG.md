@@ -6,6 +6,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ## [Unreleased]
 
+### Durable: following Pi 1.12
+
+pipy durable now follows the current Pi release instead of staying on 1.5.0.
+The [1.12 bridge](docs/specs/2026-12-28-durable-release-1.12-bridge.md) lists
+what is ported and what is missing.
+
+- `just durable-upstream` shows which Pi release pipy durable is compared with,
+  which one it ports, and the newest one published.
+
 ### Tests
 
 - `just durable-repin` re-pins the durable fixture manifests after a change to

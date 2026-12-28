@@ -216,6 +216,10 @@ requires Pi's explicit interrupted-error continuation without repeated effects.
 The historical experimental durable TUI was removed upstream; native pipy
 integration remains required. Existing product defaults/storage are unchanged.
 
+Since 2026-12-28 the target is Pi 1.12.0; the
+[1.12 bridge](specs/2026-12-28-durable-release-1.12-bridge.md) holds the open
+packages.
+
 The [durable refactoring plan](specs/2026-12-22-durable-refactoring-plan.md)
 (2026-12-22) orders the behaviour-preserving steps that give the durable
 code's responsibilities one owner each; its status table names what landed.
@@ -1580,6 +1584,15 @@ At this status checkpoint CODE, public Pi comparison, Full and Main delivery
 remain open. This bounded prerequisite does not close DE16 or its DE17
 dependency: owned cascade, public abort, failFast, abandonment and timers remain
 deferred; all parent criteria remain open.
+
+## Release 1.12 bridge (2026-12-28)
+
+The owner moved the durable target to the current Pi release, 1.12.0. The
+[1.12 bridge](specs/2026-12-28-durable-release-1.12-bridge.md) is the work list:
+its table says what is ported, open or left out, and why. Data loss, recovery
+and storage come first, then changed behaviour, then new features. Run
+`just durable-upstream` before starting a durable package; when Pi has released
+again, write the next bridge from this one's target.
 
 ## Release 1.5 bridge (2026-11-03)
 

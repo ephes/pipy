@@ -11,6 +11,11 @@ still uses the synchronous loop and its JSONL tree.
 [CLI recovery exercise](durable-headless.md#try-a-crash-after-one-tool-effect) ·
 [Async Python API](durable-product-session.md) · [Architecture](architecture.md)
 
+**Upstream.** The port follows Pi 1.12.0 (2026-12-25) since 2026-12-28. The
+[1.12 bridge](specs/2026-12-28-durable-release-1.12-bridge.md) names the state
+of each change since 1.5.0. "Pinned" in the table below means the 1.5.0
+captures.
+
 ## What is on main
 
 | Capability | Implementation and evidence |
@@ -663,5 +668,11 @@ The Session and generation partials now use [deferred progress commits](durable-
 - **Keep the integration defaults.** R15-3 landed first. The ordinary
   executor retains its output window (about 150 KB measured per active call).
   Keep the TUI opt-in behind DE26 streaming. An earlier completed-messages-only
-  TUI would need a new owner decision. Retain the Pi 1.5 pin, the historical
-  checkpoints and a single persistence authority. Measure group commit at DE45.
+  TUI would need a new owner decision. Retain the historical checkpoints and a
+  single persistence authority. Measure group commit at DE45.
+- **Follow the current Pi release.** On 2026-12-28 the owner withdrew the
+  earlier "retain the Pi 1.5 pin": pipy durable is to match the newest
+  published release. The [1.12 bridge](specs/2026-12-28-durable-release-1.12-bridge.md)
+  lists what is ported and what is missing. The comparison runner still
+  executes 1.5.0 and moves when its chain passes against the target.
+  `just durable-upstream` shows the distance.

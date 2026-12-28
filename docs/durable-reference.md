@@ -11,6 +11,10 @@ native Storage/Session and Product slices have landed. The separate DE02a1 value
 value DTOs; the six-family DE01 scripts remain verification-only. Product code
 never imports a reference runner. Earlier dated1.3 and1.4 evidence is historical, not a release1.5 rerun; see the [1.4 bridge](specs/2026-10-29-durable-release-1.4-bridge.md).
 
+Since 2026-12-28 pipy durable ports Pi 1.12.0
+([1.12 bridge](specs/2026-12-28-durable-release-1.12-bridge.md)); these tools
+still execute 1.5.0 until the chain passes against 1.12.0.
+
 On 2026-11-03 the owner moved the campaign target to literal release 1.5.0.
 Bridge sub-slice R15-1a moved the runtime pin from Node v26.12.0 to v26.13.0
 (npm stays 11.20.0) on the release 1.4.0 reference. R15-1b then pinned release

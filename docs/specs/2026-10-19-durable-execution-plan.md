@@ -2,7 +2,8 @@
 
 Status: **execution authorized; DE01 and DE02 with all children landed;
 DE03a/b/c/d1/d2 and cumulative DE03d/DE03 landed; DE04a, DE04b1a, DE04b1b2 and DE04b1b1 LANDED; DE04/DE04b/DE04b1b/DE04b1b3 LANDED, DE04b1b3a and DE04b1b3b LANDED (owner policy266 resolved: persisted value); DE32a LANDED, DE32 IN_PROGRESS, DE32b OPEN; DE06a/DE06b and cumulative DE06 LANDED; DE07/DE08/DE09/DE10/DE11/DE12 LANDED**,
-2026-10-24; retargeted to literal Pi durable release 1.5.0 on 2026-11-03 (section 7). Authored
+2026-10-24; retargeted to literal Pi durable release 1.5.0 on 2026-11-03 and to the
+current release, 1.12.0, on 2026-12-28 (section 7). Authored
 by GPT-6.1 Sol at high effort. The owner authorized the DE00–DE45 campaign after
 the planning handoff. The final plan review returned **ISSUES, Suggestions only**;
 its two wording suggestions were applied before the frozen handoff. This is not
@@ -14,7 +15,7 @@ implementation slice still requires its own independent CLEAN review.
 ## 1. Goal, reference and scope
 
 Deliver **full useful Python execution parity with Pi durable release 1.5.0** at
-`f9a26365568127461c47a07a37dcb42c140a3ac5`, through native pipy (owner decision 2026-11-03). This is the literal release, not postrelease HEAD. The [1.5 bridge](2026-11-03-durable-release-1.5-bridge.md) classifies every change since release 1.4.0, orders the bridge slices and records deviation D1, a Session line held through storage. Earlier targets were 1.3.0 and then release 1.4.0 at `4a080252f06caf63a525d7873c5d94d3c23887e0` (owner decision 2026-10-29); the [1.4 release delta](2026-10-29-durable-release-1.4-bridge.md) preserves earlier 1.3 evidence, and its required checkpoint policies, open P16 ClientIdentity and future CodeMode Store64 obligations carry over. The original
+`f9a26365568127461c47a07a37dcb42c140a3ac5`, through native pipy (owner decision 2026-11-03; since 2026-12-28 the target is release 1.12.0 and the [1.12 bridge](2026-12-28-durable-release-1.12-bridge.md) holds the difference). This is the literal release, not postrelease HEAD. The [1.5 bridge](2026-11-03-durable-release-1.5-bridge.md) classifies every change since release 1.4.0, orders the bridge slices and records deviation D1, a Session line held through storage. Earlier targets were 1.3.0 and then release 1.4.0 at `4a080252f06caf63a525d7873c5d94d3c23887e0` (owner decision 2026-10-29); the [1.4 release delta](2026-10-29-durable-release-1.4-bridge.md) preserves earlier 1.3 evidence, and its required checkpoint policies, open P16 ClientIdentity and future CodeMode Store64 obligations carry over. The original
 [upstream audit](2026-10-19-durable-upstream-audit.md) inventories its published
 surfaces, source locations and tests, including telemetry and host capabilities.
 The target is the durable package and the provider/codemode/environment behavior
@@ -671,6 +672,16 @@ release tags only, and adopt a later release only by owner decision, never in
 the middle of a slice and preferably at a milestone or bridge boundary. Earlier
 1.3 and 1.4 receipts stay historical, no PASS is rebound, and all 43 P rows
 remain OPEN.
+
+**Owner decision of 2026-12-28 (appended; earlier history unchanged).** pipy
+durable follows the current Pi release. The target moves to literal release
+1.12.0, commit `145f6b3a1f9239e82e587ad60a17290227ae1b55`; the
+[1.12 bridge](2026-12-28-durable-release-1.12-bridge.md) classifies the changes
+and orders the packages. This replaces the release adoption rule above: a new
+release no longer needs its own owner decision or a milestone. It is still a
+literal tag, and never adopted in the middle of a package. The receipts of the
+43 P rows stay 1.5.0 evidence until the reference chain runs against the new
+target.
 
 ## 8. Effort, decision points and stop conditions
 

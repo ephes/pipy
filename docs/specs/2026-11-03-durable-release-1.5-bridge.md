@@ -1,5 +1,10 @@
 # Durable release 1.5 bridge
 
+Since the owner decision of 2026-12-28 the target is release 1.12.0; see the
+[1.12 bridge](2026-12-28-durable-release-1.12-bridge.md). This page stays the
+record of the 1.5 retarget, the pin the comparison runner still executes, and
+deviation D1, which carries over.
+
 Owner decision of 2026-11-03. This bridge moves the native durable execution
 campaign from literal Pi release 1.4.0 to literal release 1.5.0. It is a plan
 document: it changes no runtime code, reference runner, fixture or comparison
