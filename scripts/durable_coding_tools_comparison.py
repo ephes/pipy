@@ -1,7 +1,7 @@
 """Pinned coding-tools comparison, phase ``coding-tools-v1`` (DE33g): 0 equal,
 1 mismatch, 2 invalid.
 
-Over a verified Pi 1.5.0 reference (``durable_pi_comparison.py reference``),
+Over a verified Pi 1.12.0 reference (``durable_pi_current.py reference``),
 in the pinned Node, this runs Pi's ``createCodingTools`` tools and
 ``createPowerShellTool`` over the cases of
 ``durable_reference/coding_tools_cases.py`` with
@@ -32,6 +32,12 @@ spec = importlib.util.spec_from_file_location(
 assert spec and spec.loader
 o = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(o)
+spec = importlib.util.spec_from_file_location(
+    "coding_tools_current_reference", ROOT / "scripts/durable_pi_current.py"
+)
+assert spec and spec.loader
+current = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(current)
 
 FIXTURES = ROOT / "tests/fixtures/durable"
 MANIFEST = FIXTURES / "coding-tools-v1.manifest.json"
@@ -65,6 +71,7 @@ _CODING = "src/pipy_harness/native/durable/coding_tools/"
 CLOSURE = {
     "scripts/durable_coding_tools_comparison.py",
     "scripts/durable_pi_comparison.py",
+    "scripts/durable_pi_current.py",
     "scripts/durable_reference_contract.py",
     "scripts/durable_reference_acceptance.py",
     "scripts/durable_reference/coding_tools_cases.py",
@@ -109,7 +116,7 @@ def manifest() -> dict[str, Any]:
     if (
         type(config["schema_version"]) is not int
         or config["schema_version"] != 1
-        or config["reference_commit"] != o.PIN
+        or config["reference_commit"] != current.PIN
     ):
         raise o.EvidenceError("Coding-tools manifest identity drift")
     o.contract.shape(config["sources"], SOURCES, "coding-tools source closure")
@@ -121,31 +128,6 @@ def manifest() -> dict[str, Any]:
     for digest in config["sources"].values():
         o.contract.digest(digest)
     return config
-
-
-def verified_snapshot(reference: Path) -> Path:
-    """The snapshot of a verified pinned reference run (as
-    ``durable_model_cases.py``): its receipt, runtime and inventories."""
-
-    reference = reference.resolve()
-    receipt = o.load(reference / "run.json")
-    if (
-        type(receipt) is not dict
-        or receipt.get("status") != "reference-verified"
-        or receipt.get("reference") != o.manifest()["reference"]
-        or receipt.get("runtime") != o.contract.RUNTIME
-    ):
-        raise o.EvidenceError("Verified pinned reference required")
-    snapshot = reference / "snapshot"
-    for filename, field in [
-        ("source-sha256.json", "source_inventory_sha256"),
-        ("dependency-sha256.json", "dependency_inventory_sha256"),
-    ]:
-        inventory = reference / filename
-        if o.sha(inventory) != receipt[field]:
-            raise o.EvidenceError("Reference inventory changed")
-        o.verify_sources(snapshot, o.load(inventory))
-    return snapshot
 
 
 def parse(raw: bytes, label: str) -> Any:
@@ -173,7 +155,7 @@ def declarations(value: Any) -> str | None:
 def run(reference: Path, output: Path) -> int:
     config = manifest()
     manifest_hash = o.sha(MANIFEST)
-    snapshot = verified_snapshot(reference)
+    snapshot = current.verified_snapshot(o, reference, config["sources"])
     # Preserve the requested directory entry: resolving it would follow a
     # dangling symlink and create its previously absent target.
     output = output.absolute()
@@ -220,7 +202,7 @@ def run(reference: Path, output: Path) -> int:
         {
             "equal": equal,
             "declarations_in_order": in_order,
-            "reference_commit": o.PIN,
+            "reference_commit": current.PIN,
             "runtime": o.contract.RUNTIME,
             "sources": config["sources"],
             "closure": config["closure"],

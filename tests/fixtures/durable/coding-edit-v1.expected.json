@@ -1,12 +1,12 @@
 {
  "reference": {
-  "commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
+  "commit": "145f6b3a1f9239e82e587ad60a17290227ae1b55",
   "sources": [
    "packages/durable/src/tools/edit-diff.ts",
    "packages/durable/src/tools/edit.ts"
   ],
   "diff": "8.0.4",
-  "node": "v26.14.0",
+  "node": "v26.13.0",
   "capture": "scripts/durable_reference/edit_core_capture.mts"
  },
  "edits": [

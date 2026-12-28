@@ -2,7 +2,7 @@
 
 The committed capture ``tests/fixtures/durable/storage-jsonl-v1.expected.json``
 (rerun over the pinned reference by
-``scripts/durable_storage_jsonl_comparison.py``) holds Pi durable 1.5.0's
+``scripts/durable_storage_jsonl_comparison.py``) holds Pi durable 1.12.0's
 records for every case of ``scripts/durable_reference/jsonl_storage_cases.py``
 (``cases``: the files' bytes, the file operations in order, every commit's
 outcome and receipts and every read) and Pi's records over the directories
@@ -25,9 +25,6 @@ Decision 3's mask applies only to the cases in ``VALUE_CASES``: their file
 lines and read values compare as JavaScript values (numbers as binary64,
 ``-0`` as ``0``, escaped surrogate pairs joined, JavaScript key order).
 
-Native also flushes the store directory with ``fsync`` (Pi 1.8; the pinned
-1.5.0 has no such operation). The runner passes it through without recording it.
-
 Every other difference is declared in ``DECLARED`` with its reason and the
 SHA-256 of the exact value each side shows, and every declaration must
 match, so one disappears when its difference does:
@@ -37,6 +34,10 @@ match, so one disappears when its difference does:
   is equal.
 * ``create``: native's ``create`` writes an empty ``main.jsonl``; Pi's open
   writes nothing until the first append (decision 7).
+* ``main-append``: with ``fsync``, Pi appends nothing to ``main.jsonl`` at
+  every open, so the file exists before the directory is flushed. Native's
+  ``create`` has made it already and its ``open`` requires it, so native only
+  flushes the directory; everything else of these operations is equal.
 * ``invalid-value``: Pi's encoder throws ``TypeError`` on a bigint after
   preparing it; native's port refuses the write when it is built. Both
   store nothing, issue no file operation and stay usable.
@@ -102,6 +103,7 @@ DECLARED: dict[tuple[str, str, int, str], tuple[str, str, str]] = {
 REASONS = {
     "join",
     "create",
+    "main-append",
     "invalid-value",
     "task-layout",
     "task-reopen",
@@ -215,7 +217,7 @@ def observed(
 
 
 def test_the_capture_is_pis_pinned_run():
-    assert EXPECTED["pin"] == "f9a26365568127461c47a07a37dcb42c140a3ac5"
+    assert EXPECTED["pin"] == "145f6b3a1f9239e82e587ad60a17290227ae1b55"
     assert EXPECTED["node"] == "v26.13.0"
     assert list(EXPECTED["cases"]) == list(CASES)
     for case, steps in CASES.items():
@@ -285,17 +287,20 @@ def test_the_pinned_cases_cover_pis_test_file():
 
 
 def test_pi_flush_order_is_native_flush_order():
-    """U07 and decision 8: sidecars, their flushes, one marker append, then
+    """U07 and decision 8: sidecars, their flushes, the directory flush for
+    a new sidecar's name (Pi 1.8), one marker append, then
     the authorizing flush before the replacement and the removal."""
 
     pi = EXPECTED["cases"]["flush-order-fsync"]
     assert [record["ops"] for record in pi if record.get("ops")] == [
+        ["append:main.jsonl", "flushDir:."],
         ["append:main.jsonl"],
         [
             "append:doc-3.jsonl",
             "append:doc-2.jsonl",
             "flush:doc-3.jsonl",
             "flush:doc-2.jsonl",
+            "flushDir:.",
             "append:main.jsonl",
         ],
         [
@@ -308,7 +313,12 @@ def test_pi_flush_order_is_native_flush_order():
             "rename:doc-2.jsonl.reclaim->doc-2.jsonl",
         ],
         ["append:main.jsonl"],
-        ["append:task-5.jsonl", "flush:task-5.jsonl", "append:main.jsonl"],
+        [
+            "append:task-5.jsonl",
+            "flush:task-5.jsonl",
+            "flushDir:.",
+            "append:main.jsonl",
+        ],
         ["append:main.jsonl", "flush:main.jsonl", "remove:task-5.jsonl"],
     ]
 

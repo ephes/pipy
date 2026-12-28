@@ -1,7 +1,7 @@
-"""DE33b: the durable edit core against Pi durable 1.5.0 and native.
+"""DE33b: the durable edit core against Pi durable 1.12.0 and native.
 
 The expected values are captures of Pi durable's own ``edit-diff.ts`` and
-``prepareEditArguments`` (pin ``f9a26365``, jsdiff 8.0.4;
+``prepareEditArguments`` (pin ``145f6b3a``, jsdiff 8.0.4;
 ``scripts/durable_reference/edit_core_capture.mts`` over
 ``edit_core_cases.py``): Pi ``tools.test.ts``'s edit cases, the edit-diff
 rules those do not reach, and seeded random edits. The durable module must
@@ -76,7 +76,7 @@ def native(case):
 
 
 def test_the_capture_covers_pi_tool_tests_rules_and_random_edits():
-    assert CAPTURE["reference"]["commit"] == "f9a26365568127461c47a07a37dcb42c140a3ac5"
+    assert CAPTURE["reference"]["commit"] == "145f6b3a1f9239e82e587ad60a17290227ae1b55"
     assert CAPTURE["reference"]["diff"] == "8.0.4"
     names = [case["name"] for case in EDITS]
     assert len(names) == len(set(names))

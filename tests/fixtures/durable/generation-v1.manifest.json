@@ -3,15 +3,15 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "40f72b7054c5d8dc4d7ef8302f525a0ed3f3a310b36d5dcfb42a02d389a5893e"
+    "canonical-checkpoint": "01dd75fbaefa377802f29158c8e801a01edd480701adf2b58d4c004bb480cdca"
   },
   "closure": {
-    "CHANGELOG.md": "81c507690ff66b7382c4900602a15b33890608589dd159b72311939e0bc92667",
+    "CHANGELOG.md": "c24656d305977852838bf0335fcccd233ea7464df3f3e28a05ba98ce0d55fd4b",
     "docs/architecture.md": "d60e045d0c1f7e30b6fcd42f8a765e07f8239bcfd33411b3db5b4eb3720f241d",
     "docs/backlog.md": "48d5366f4ab8cb92fb107b5993600ff126cf61d2c8586b5ad772878a0271a6fb",
     "docs/durable-canonical-codec.md": "7e016596798068ea59717bf64c4a90da4ec97272f6ec3888edb1f523ea163353",
     "docs/durable-generation.md": "c71cb0fa1f5f818be8fcc9b1d270a17b76e41738fc1a4087e1b7a8c13ae173c5",
-    "docs/durable-reference.md": "14c13eab83f7e0438fa77a87e225ac391cf98ea702c02a11e6ef0d6d8343b587",
+    "docs/durable-reference.md": "399f4286008a640a02952a32fadda0169645c2aba04eac24571bc167e8ddecef",
     "docs/durable-restart-parking.md": "7a18102f2f39b9c5f74c4a66f4d76f59b4e03441525672c01efe5dc051f3a511",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
@@ -674,7 +674,7 @@
     "src/pipy_harness/native/durable/coding_tools/file_tools.py": "528d62adf0a53e3141317cfa210e47a77be3d0a89d44211192603e9f60818c9f",
     "src/pipy_harness/native/durable/coding_tools/mutation_queue.py": "d6d213c5a8e295748b7a3aa9714f16e7ae697a00c99e9ff46d36d890efcf214d",
     "src/pipy_harness/native/durable/env/launch.py": "b02a5045bdff8edb869191b6c43ee7692fed877047d0bcbf69276fcf9d6533b4",
-    "src/pipy_harness/native/durable/coding_tools/bash.py": "f65a796f307fd35427711fefd336287ae37224adc0f0b808e12ec391c28c10a4",
+    "src/pipy_harness/native/durable/coding_tools/bash.py": "00d72581bfed254d8cccbe11d06aae66093671a5ca021d4d3d6caf67b0377da3",
     "src/pipy_harness/native/durable/coding_tools/path_utils.py": "cf77093c7aeb06c3e03c22f8d9de32033ef321ff3a809436bca2dcaaef61a902",
     "src/pipy_harness/native/durable/coding_tools/read.py": "b0e75b397b3ad46bc23e295e454d79710e613000a3efdcd6e40a5081712e2a26",
     "src/pipy_harness/native/durable/coding_tools/truncate.py": "a661af3b89d0b200435b4c4248dacb8fe7d8320d01d2ed74f07e73e9ddd3db4d",

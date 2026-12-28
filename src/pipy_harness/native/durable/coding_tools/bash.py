@@ -240,6 +240,8 @@ class ShellTool:
                 commands = [
                     [program, *POWERSHELL_ARGS, script] for program in self._programs
                 ]
+                # Pi 1.12: pwsh spends about 25 ms of every start on telemetry.
+                execution.env = {"POWERSHELL_TELEMETRY_OPTOUT": "1", **execution.env}
             return self._run(commands, execution, timeout, env, request, context)
         except _Thrown as thrown:
             return _thrown(str(thrown), request, context)

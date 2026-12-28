@@ -1,8 +1,8 @@
-"""DE34a: Pi durable 1.5.0's tool search ranking and tokenizer.
+"""DE34a: Pi durable 1.12.0's tool search ranking and tokenizer.
 
-The expected values are captures of Pi durable's own ``search.ts`` (pin
-``f9a26365``; ``scripts/durable_reference/search_capture.mts`` over
-``search_cases.py``): Pi ``search.test.ts``'s cases, rules those do not
+The expected values are captures of Pi durable's own ``ranking.ts`` (pin
+``145f6b3a``; ``scripts/durable_reference/search_capture.mts`` over
+``search_cases.py``): Pi ``ranking.test.ts``'s cases, rules those do not
 reach, and seeded random document sets. ``rank_documents`` must give every
 captured ranking exactly. ``tokenize`` must give every captured term list
 except for text in scripts written without spaces, which Pi segments with
@@ -57,10 +57,10 @@ def documents_of(case):
     ]
 
 
-def test_the_capture_is_pi_durable_1_5_0s_search_over_every_case():
+def test_the_capture_is_pi_durable_1_12_0s_search_over_every_case():
     reference = CAPTURE["reference"]
-    assert reference["commit"] == "f9a26365568127461c47a07a37dcb42c140a3ac5"
-    assert reference["sources"] == ["packages/durable/src/search.ts"]
+    assert reference["commit"] == "145f6b3a1f9239e82e587ad60a17290227ae1b55"
+    assert reference["sources"] == ["packages/codemode/src/ranking.ts"]
     assert len(CAPTURE["tokenize"]) == 40
     assert len(CAPTURE["rank"]) == 118
     # Every declared difference is a captured case.
@@ -94,7 +94,7 @@ def test_the_random_sets_use_only_spaced_scripts():
         assert all(ord(c) < 0x0E00 for c in "".join(texts))
 
 
-# Pi search.test.ts, literally.
+# Pi ranking.test.ts, literally.
 
 
 def test_splits_camel_case_and_snake_case_drops_stop_words_and_folds_plurals():

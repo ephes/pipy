@@ -1,4 +1,4 @@
-{"pi":"durable 1.5.0 f9a26365","source":"tools-read-differential.test.ts","cases":[
+{"pi":"durable 1.12.0 145f6b3a","source":"tools-read-differential.test.ts","cases":[
 {"seed":1,"offset":-4,"limit":"NaN","output":[],"text":{"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","bytes":0},"structuredIsText":true,"details":null,"diagnostics":[]},
 {"seed":1,"offset":"NaN","limit":2,"output":[],"text":{"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","bytes":0},"structuredIsText":true,"details":null,"diagnostics":[]},
 {"seed":1,"offset":50,"limit":2000,"error":"Offset 50 is beyond end of file (1 lines total)"},

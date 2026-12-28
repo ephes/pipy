@@ -2,7 +2,7 @@
 against the pinned capture.
 
 ``scripts/durable_reference/codemode_output_capture.mts`` runs Pi durable
-1.5.0's ``formatResult`` (``packages/durable/src/codemode/output.ts``) over
+1.12.0's ``formatResult`` (``packages/durable/src/codemode/output.ts``) over
 the cases of ``scripts/durable_reference/codemode_output_cases.py`` with a
 recording writer, once with Pi's limits and once with the native output
 bound (DE37 decision 9); its output is
@@ -103,7 +103,7 @@ def test_the_capture_is_of_these_cases():
     reference = EXPECTED["reference"]
     assert reference["cases_sha256"] == hashlib.sha256(raw).hexdigest()
     assert reference["node"] == "v26.13.0"
-    assert reference["commit"] == "f9a26365568127461c47a07a37dcb42c140a3ac5"
+    assert reference["commit"] == "145f6b3a1f9239e82e587ad60a17290227ae1b55"
     assert EXPECTED["limits"]["native"] == {
         "maxBytes": NATIVE_LIMITS.max_bytes,
         "maxLines": NATIVE_LIMITS.max_lines,

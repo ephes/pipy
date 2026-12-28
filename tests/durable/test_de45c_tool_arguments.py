@@ -1,6 +1,6 @@
 """DE45c-R3 (P20, U49): tool arguments coerced and refused as Pi does.
 
-Pi 1.5.0 (pin ``f9a26365``) validates a tool call's arguments with pi-ai's
+Pi 1.12.0 (pin ``145f6b3a``) validates a tool call's arguments with pi-ai's
 ``validateToolArguments`` (``packages/ai/src/utils/validation.ts``), which
 the durable Harness's ``validate`` calls before and after ``beforeTool``:
 pi-schema coerces them in three passes (optional nulls, TypeBox's
@@ -49,7 +49,7 @@ FIXTURE = (
 )
 CAPTURE = json.loads(FIXTURE.read_text())
 CASES = CAPTURE["cases"]
-PIN = "f9a26365568127461c47a07a37dcb42c140a3ac5"
+PIN = "145f6b3a1f9239e82e587ad60a17290227ae1b55"
 
 
 def test_the_capture_names_the_pin_and_its_sources():

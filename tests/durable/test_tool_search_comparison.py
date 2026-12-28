@@ -2,7 +2,7 @@
 native against the pinned capture.
 
 ``scripts/durable_reference/cases/tool-search.mts`` runs the six scenarios of
-Pi durable 1.5.0's ``tool-search.test.ts`` and the tool's thrown errors and
+Pi durable 1.12.0's ``tool-search.test.ts`` and the tool's thrown errors and
 limits over the faux provider on MemoryStorage and Node SQLite (reopened);
 its output is ``tests/fixtures/durable/tool-search-v1.expected.json``
 (``scripts/durable_tool_search_comparison.py`` reruns it in the pinned

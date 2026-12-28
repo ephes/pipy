@@ -1,6 +1,6 @@
-// Captures Pi durable 1.5.0's `read` tool for tests/durable/test_coding_tools_read.py (DE33c).
+// Captures Pi durable 1.12.0's `read` tool for tests/durable/test_coding_tools_read.py (DE33c).
 //
-// Usage: node --conditions=source read_text_capture.mts <pi checkout at f9a26365, dependencies resolvable>
+// Usage: node --conditions=source read_text_capture.mts <pi checkout at 145f6b3a, dependencies resolvable>
 // Runs `createReadTool()` of `packages/durable/src/tools/read.ts` on a `NodeExecutionEnv` over the cases of
 // `test/tools-read-differential.test.ts` (the same seeded random files, offsets and limits) and prints, per call,
 // the error message or the result: the shown text as its SHA-256 and UTF-8 size (the texts reach 50 KB each), whether
@@ -104,5 +104,5 @@ try {
 	rmSync(cwd, { recursive: true, force: true });
 }
 // One case per line.
-const header = JSON.stringify({ pi: "durable 1.5.0 f9a26365", source: "tools-read-differential.test.ts" });
+const header = JSON.stringify({ pi: "durable 1.12.0 145f6b3a", source: "tools-read-differential.test.ts" });
 process.stdout.write(`${header.slice(0, -1)},"cases":[\n${cases.map((c) => JSON.stringify(c)).join(",\n")}\n]}\n`);

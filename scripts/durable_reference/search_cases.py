@@ -1,7 +1,7 @@
 """The DE34a ranking cases (``tests/fixtures/durable/tool-search-rank-v1.expected.json``).
 
 Prints the case list as JSON; ``search_capture.mts`` runs Pi durable
-1.5.0's ``search.ts`` over it and adds the expected values:
+1.12.0's ``ranking.ts`` over it and adds the expected values:
 
     python -I scripts/durable_reference/search_cases.py > cases.json
     node scripts/durable_reference/search_capture.mts <pi checkout> cases.json

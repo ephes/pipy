@@ -1,7 +1,7 @@
-// Captures Pi durable 1.5.0's code mode result layout for tests/durable/test_codemode_output_comparison.py (DE37d).
+// Captures Pi durable 1.12.0's code mode result layout for tests/durable/test_codemode_output_comparison.py (DE37d).
 // Pi-derived MIT (c) 2025 Mario Zechner. See tests/fixtures/durable/UPSTREAM-LICENSE.txt.
 //
-// Usage: node --import <resolver> codemode_output_capture.mts <pi checkout at f9a26365> <cases.json>
+// Usage: node --import <resolver> codemode_output_capture.mts <pi checkout at 145f6b3a> <cases.json>
 // Runs `formatResult` of `packages/durable/src/codemode/output.ts` over the cases of `codemode_output_cases.py`, each
 // once with Pi's limits (4 MiB, 100 000 lines) and once with the native output bound (51 200 bytes, 2000 lines; DE37
 // decision 9), with a recording writer: each attempted write's name, kind (text or bytes), SHA-256 and length (UTF-16
@@ -53,7 +53,9 @@ async function run(each: Case, limits: { maxBytes: number; maxLines: number }, d
 	const write = async (name: string, data: string | Uint8Array) => {
 		const error = each.write.missing ? "no execution environment" : each.write.fail?.[name];
 		writes.push({ name, ...digest(data), ok: error === undefined });
-		return error === undefined ? { path: `${each.write.dir}/${name}` } : { error };
+		return error === undefined
+			? { kind: "saved" as const, path: `${each.write.dir}/${name}` }
+			: { kind: "failed" as const, error };
 	};
 	const formatted = await output.formatResult(each.result, {
 		generatedImages: each.generatedImages,
@@ -73,7 +75,7 @@ for (const [name, limits] of Object.entries(LIMITS)) {
 }
 const captured = {
 	reference: {
-		commit: "f9a26365568127461c47a07a37dcb42c140a3ac5",
+		commit: "145f6b3a1f9239e82e587ad60a17290227ae1b55",
 		sources: ["packages/durable/src/codemode/output.ts"],
 		node: process.version,
 		capture: "scripts/durable_reference/codemode_output_capture.mts",

@@ -1,6 +1,60 @@
 [
  {
   "view": "native",
+  "case": "authorizing-flush-after",
+  "step": 0,
+  "field": "ops",
+  "reason": "main-append",
+  "pi": "6071f8d1c85dbd465791ebe3cf9c67434eeb15ab909ebcc55b5883c8a15c4faf",
+  "other": "a654f4771b86a15e219a61cd501246fa07d20692b45a24e4ab7deee182709117"
+ },
+ {
+  "view": "native",
+  "case": "authorizing-flush-after",
+  "step": 8,
+  "field": "ops",
+  "reason": "main-append",
+  "pi": "946050bc5202c4d03ce68813f80c8183bf6312c2ee8d5bae6f74288cf42a0d5c",
+  "other": "ac716a77f6ff7402f90e3f693b02358bdd1d21a1a5131945a5ede23330ccf09e"
+ },
+ {
+  "view": "native",
+  "case": "authorizing-flush-after",
+  "step": 12,
+  "field": "ops",
+  "reason": "main-append",
+  "pi": "4fe3f11baa1e00b9a99c044ee1cf4c12f95104cccb4b463842545b35da62c33f",
+  "other": "9e53a83cd57dd86c2cc5613d9d9196e038a679f34462586a8a69802d9ee255c8"
+ },
+ {
+  "view": "native",
+  "case": "authorizing-flush-before",
+  "step": 0,
+  "field": "ops",
+  "reason": "main-append",
+  "pi": "6071f8d1c85dbd465791ebe3cf9c67434eeb15ab909ebcc55b5883c8a15c4faf",
+  "other": "a654f4771b86a15e219a61cd501246fa07d20692b45a24e4ab7deee182709117"
+ },
+ {
+  "view": "native",
+  "case": "authorizing-flush-before",
+  "step": 8,
+  "field": "ops",
+  "reason": "main-append",
+  "pi": "946050bc5202c4d03ce68813f80c8183bf6312c2ee8d5bae6f74288cf42a0d5c",
+  "other": "ac716a77f6ff7402f90e3f693b02358bdd1d21a1a5131945a5ede23330ccf09e"
+ },
+ {
+  "view": "native",
+  "case": "authorizing-flush-before",
+  "step": 12,
+  "field": "ops",
+  "reason": "main-append",
+  "pi": "4fe3f11baa1e00b9a99c044ee1cf4c12f95104cccb4b463842545b35da62c33f",
+  "other": "9e53a83cd57dd86c2cc5613d9d9196e038a679f34462586a8a69802d9ee255c8"
+ },
+ {
+  "view": "native",
   "case": "corrupt-document-content-version",
   "step": 4,
   "field": "ops",
@@ -52,6 +106,51 @@
   "reason": "version",
   "pi": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
   "other": "2ea0fd117307978709aca00f0e8d9fcf5e13d84f5fc347e99a8b9d8b6128d011"
+ },
+ {
+  "view": "native",
+  "case": "flush-1-after",
+  "step": 0,
+  "field": "ops",
+  "reason": "main-append",
+  "pi": "6071f8d1c85dbd465791ebe3cf9c67434eeb15ab909ebcc55b5883c8a15c4faf",
+  "other": "a654f4771b86a15e219a61cd501246fa07d20692b45a24e4ab7deee182709117"
+ },
+ {
+  "view": "native",
+  "case": "flush-1-before",
+  "step": 0,
+  "field": "ops",
+  "reason": "main-append",
+  "pi": "6071f8d1c85dbd465791ebe3cf9c67434eeb15ab909ebcc55b5883c8a15c4faf",
+  "other": "a654f4771b86a15e219a61cd501246fa07d20692b45a24e4ab7deee182709117"
+ },
+ {
+  "view": "native",
+  "case": "flush-2-after",
+  "step": 0,
+  "field": "ops",
+  "reason": "main-append",
+  "pi": "6071f8d1c85dbd465791ebe3cf9c67434eeb15ab909ebcc55b5883c8a15c4faf",
+  "other": "a654f4771b86a15e219a61cd501246fa07d20692b45a24e4ab7deee182709117"
+ },
+ {
+  "view": "native",
+  "case": "flush-2-before",
+  "step": 0,
+  "field": "ops",
+  "reason": "main-append",
+  "pi": "6071f8d1c85dbd465791ebe3cf9c67434eeb15ab909ebcc55b5883c8a15c4faf",
+  "other": "a654f4771b86a15e219a61cd501246fa07d20692b45a24e4ab7deee182709117"
+ },
+ {
+  "view": "native",
+  "case": "flush-order-fsync",
+  "step": 0,
+  "field": "ops",
+  "reason": "main-append",
+  "pi": "6071f8d1c85dbd465791ebe3cf9c67434eeb15ab909ebcc55b5883c8a15c4faf",
+  "other": "a654f4771b86a15e219a61cd501246fa07d20692b45a24e4ab7deee182709117"
  },
  {
   "view": "native",
@@ -100,6 +199,42 @@
  },
  {
   "view": "native",
+  "case": "reclaim-temporary-flush-after",
+  "step": 0,
+  "field": "ops",
+  "reason": "main-append",
+  "pi": "6071f8d1c85dbd465791ebe3cf9c67434eeb15ab909ebcc55b5883c8a15c4faf",
+  "other": "a654f4771b86a15e219a61cd501246fa07d20692b45a24e4ab7deee182709117"
+ },
+ {
+  "view": "native",
+  "case": "reclaim-temporary-flush-after",
+  "step": 9,
+  "field": "ops",
+  "reason": "main-append",
+  "pi": "e49046061c0bd6cd5aa1a7c39caaa5d019fc9317b917cd7de0a312999976debd",
+  "other": "593882da226fd79d916f581ef88fc1b9dad91a672f742e3c3c3accb192428130"
+ },
+ {
+  "view": "native",
+  "case": "reclaim-temporary-flush-before",
+  "step": 0,
+  "field": "ops",
+  "reason": "main-append",
+  "pi": "6071f8d1c85dbd465791ebe3cf9c67434eeb15ab909ebcc55b5883c8a15c4faf",
+  "other": "a654f4771b86a15e219a61cd501246fa07d20692b45a24e4ab7deee182709117"
+ },
+ {
+  "view": "native",
+  "case": "reclaim-temporary-flush-before",
+  "step": 9,
+  "field": "ops",
+  "reason": "main-append",
+  "pi": "e49046061c0bd6cd5aa1a7c39caaa5d019fc9317b917cd7de0a312999976debd",
+  "other": "593882da226fd79d916f581ef88fc1b9dad91a672f742e3c3c3accb192428130"
+ },
+ {
+  "view": "native",
   "case": "task-live-terminal-live-one-call",
   "step": 3,
   "field": "ops",
@@ -253,6 +388,42 @@
  },
  {
   "view": "native-on-pi",
+  "case": "authorizing-flush-after",
+  "step": 8,
+  "field": "ops",
+  "reason": "main-append",
+  "pi": "946050bc5202c4d03ce68813f80c8183bf6312c2ee8d5bae6f74288cf42a0d5c",
+  "other": "ac716a77f6ff7402f90e3f693b02358bdd1d21a1a5131945a5ede23330ccf09e"
+ },
+ {
+  "view": "native-on-pi",
+  "case": "authorizing-flush-after",
+  "step": 12,
+  "field": "ops",
+  "reason": "main-append",
+  "pi": "4fe3f11baa1e00b9a99c044ee1cf4c12f95104cccb4b463842545b35da62c33f",
+  "other": "9e53a83cd57dd86c2cc5613d9d9196e038a679f34462586a8a69802d9ee255c8"
+ },
+ {
+  "view": "native-on-pi",
+  "case": "authorizing-flush-before",
+  "step": 8,
+  "field": "ops",
+  "reason": "main-append",
+  "pi": "946050bc5202c4d03ce68813f80c8183bf6312c2ee8d5bae6f74288cf42a0d5c",
+  "other": "ac716a77f6ff7402f90e3f693b02358bdd1d21a1a5131945a5ede23330ccf09e"
+ },
+ {
+  "view": "native-on-pi",
+  "case": "authorizing-flush-before",
+  "step": 12,
+  "field": "ops",
+  "reason": "main-append",
+  "pi": "4fe3f11baa1e00b9a99c044ee1cf4c12f95104cccb4b463842545b35da62c33f",
+  "other": "9e53a83cd57dd86c2cc5613d9d9196e038a679f34462586a8a69802d9ee255c8"
+ },
+ {
+  "view": "native-on-pi",
   "case": "corrupt-document-content-version",
   "step": 4,
   "field": "ops",
@@ -304,6 +475,24 @@
   "reason": "version",
   "pi": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
   "other": "2ea0fd117307978709aca00f0e8d9fcf5e13d84f5fc347e99a8b9d8b6128d011"
+ },
+ {
+  "view": "native-on-pi",
+  "case": "reclaim-temporary-flush-after",
+  "step": 9,
+  "field": "ops",
+  "reason": "main-append",
+  "pi": "e49046061c0bd6cd5aa1a7c39caaa5d019fc9317b917cd7de0a312999976debd",
+  "other": "593882da226fd79d916f581ef88fc1b9dad91a672f742e3c3c3accb192428130"
+ },
+ {
+  "view": "native-on-pi",
+  "case": "reclaim-temporary-flush-before",
+  "step": 9,
+  "field": "ops",
+  "reason": "main-append",
+  "pi": "e49046061c0bd6cd5aa1a7c39caaa5d019fc9317b917cd7de0a312999976debd",
+  "other": "593882da226fd79d916f581ef88fc1b9dad91a672f742e3c3c3accb192428130"
  },
  {
   "view": "native-on-pi",

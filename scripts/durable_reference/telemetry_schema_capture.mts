@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const pin = "f9a26365568127461c47a07a37dcb42c140a3ac5";
+const pin = "145f6b3a1f9239e82e587ad60a17290227ae1b55";
 const source = process.argv[2];
 if (!source || process.version !== "v26.13.0") {
     throw new Error("Expected Node v26.13.0 and a Pi checkout containing " + pin);

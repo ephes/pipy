@@ -1,4 +1,4 @@
-// Run from the Pi 1.5.0 snapshot root. Pi-derived MIT (c) 2025 Mario Zechner.
+// Run from the Pi 1.12.0 snapshot root. Pi-derived MIT (c) 2025 Mario Zechner.
 // See tests/fixtures/durable/UPSTREAM-LICENSE.txt.
 // DE34e, phase tool-search-v1: the scenarios of Pi's tool-search.test.ts (and
 // the tool's thrown errors and limits) over the faux provider, each on

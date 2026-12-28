@@ -313,7 +313,7 @@ required fields, types and allowed values; a subclass such as a
 IDs are excluded from metric labels.
 
 Reproduce the expected schema with Node v26.13.0 and a local Pi checkout
-containing commit `f9a26365568127461c47a07a37dcb42c140a3ac5`.
+containing commit `145f6b3a1f9239e82e587ad60a17290227ae1b55`.
 
 ```sh
 node scripts/durable_reference/telemetry_schema_capture.mts /path/to/pi-mono \

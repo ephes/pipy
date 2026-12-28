@@ -28,7 +28,7 @@ def test_manifest_is_closed_and_current():
     config = m.manifest()
     assert set(config["closure"]) == m.CLOSURE
     assert set(config["sources"]) == m.SOURCES
-    assert config["reference_commit"] == m.o.PIN
+    assert config["reference_commit"] == m.current.PIN
 
 
 def test_a_changed_closure_file_refuses(monkeypatch):
@@ -62,52 +62,11 @@ def test_a_malformed_difference_list_refuses(monkeypatch, edit):
         m.manifest()
 
 
-def inventories(tmp_path, **fields):
-    """A reference layout: a snapshot, both inventories listing one file
-    and a schema-2 receipt with the pinned reference and runtime (what the
-    round-0 check compared) and ``fields``."""
-    snapshot = tmp_path / "snapshot"
-    snapshot.mkdir()
-    (snapshot / "a.ts").write_text("a")
-    listed = {"a.ts": m.o.sha(snapshot / "a.ts")}
-    for name in ("source-sha256.json", "dependency-sha256.json"):
-        (tmp_path / name).write_text(json.dumps(listed))
-    run = {
-        "schema_version": 2,
-        "source_inventory_sha256": m.o.sha(tmp_path / "source-sha256.json"),
-        "dependency_inventory_sha256": m.o.sha(tmp_path / "dependency-sha256.json"),
-        "reference": m.o.manifest()["reference"],
-        "runtime": m.o.contract.RUNTIME,
-        **fields,
-    }
-    (tmp_path / "run.json").write_text(json.dumps(run))
-
-
-@pytest.mark.parametrize(
-    ("fields", "refusal"),
-    [
-        ({"status": "failed"}, "Verified pinned reference required|Incomplete"),
-        ({"status": "reference-verified", "complete": False}, "Incomplete"),
-        (
-            {
-                "status": "reference-verified",
-                "complete": True,
-                "required_cases": [],
-                "cases": [],
-            },
-            "Incomplete",
-        ),
-    ],
-    ids=["unverified", "incomplete", "no-cases"],
-)
-def test_an_unverified_or_incomplete_reference_refuses(tmp_path, fields, refusal):
-    """The parent phases' attestation (as ``codemode-output-v1``): a
-    receipt with the pinned identity but without a complete, fresh run of
-    every required case refuses before Node runs anything (review rounds
-    1 and 2)."""
-    inventories(tmp_path, **fields)
-    with pytest.raises(m.o.EvidenceError, match=refusal):
-        m.verified_snapshot(tmp_path, {})
+def test_an_unverified_reference_refuses(tmp_path):
+    """What ``test_pi_current.py`` checks refuses before Node runs anything."""
+    with pytest.raises(m.o.EvidenceError, match="Malformed reference layout"):
+        m.run(tmp_path, tmp_path / "output")
+    assert not (tmp_path / "output").exists()
 
 
 def test_a_failed_driver_copy_leaves_no_driver(monkeypatch, tmp_path):
@@ -122,21 +81,18 @@ def test_a_failed_driver_copy_leaves_no_driver(monkeypatch, tmp_path):
     assert not (snapshot / m.COPY).exists() and not (snapshot / m.COPY).is_symlink()
 
 
-def test_an_inventory_without_this_phases_sources_refuses(tmp_path, monkeypatch):
-    monkeypatch.setattr(m.o.acceptance, "attest_reference", lambda *args: None)
-    monkeypatch.setattr(m.o, "manifest", lambda: {"reference": {"source_sha256": {}}})
-    inventories(tmp_path)
-    assert m.verified_snapshot(tmp_path, {}) == tmp_path.resolve() / "snapshot"
-    with pytest.raises(m.o.EvidenceError, match="does not cover the pinned"):
-        m.verified_snapshot(tmp_path, {"packages/durable/test/x.ts": "1" * 64})
-
-
 def fake(monkeypatch, tmp_path, *, captured=None, raw=None):
     """A verified snapshot and child processes answering with the capture
     (or the given value)."""
     snapshot = tmp_path / "reference/snapshot"
     snapshot.mkdir(parents=True)
-    monkeypatch.setattr(m, "verified_snapshot", lambda *_: snapshot)
+
+    def verified(parent, reference, sources):
+        assert parent is m.o and reference == tmp_path / "reference"
+        assert sources == m.manifest()["sources"]
+        return snapshot
+
+    monkeypatch.setattr(m.current, "verified_snapshot", verified)
     monkeypatch.setattr(m.o, "verify_sources", lambda *_: None)
     seen = []
     node = m.o.contract.RUNTIME["node"]

@@ -1,5 +1,5 @@
 // Pi-derived MIT (c) 2025 Mario Zechner. See tests/fixtures/durable/UPSTREAM-LICENSE.txt.
-// DE40e, phase storage-jsonl-v1: Pi durable 1.5.0's JsonlStorage over NodeExecutionEnv, case by case.
+// DE40e, phase storage-jsonl-v1: Pi durable 1.12.0's JsonlStorage over NodeExecutionEnv, case by case.
 //
 // Usage: node --import <snapshot>/packages/coding-agent/src/experimental/source-resolver.ts \
 //          jsonl_storage_capture.mts <snapshot> <cases.json> <storage-jsonl-v1.native.json>
@@ -10,7 +10,7 @@
 // (tests/fixtures/durable/storage-jsonl-v1.native.json), Pi opens native's directory as it was before that step and
 // runs the steps up to the next `open` ("onNative"). The instrumented file system is Pi's InstrumentedEnv of
 // jsonl-storage.test.ts (plus truncateFile, which recovery issues, and Pi's FailingJoin); every append, flush,
-// truncate, write, rename and remove is recorded by file name.
+// truncate, write, rename and remove is recorded by file name, a flush of the storage directory as `flushDir:.`.
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -121,6 +121,10 @@ class InstrumentedEnv extends NodeExecutionEnv {
 
 	override flushFile(path: string, callContext: unknown) {
 		return this.plain("flush", basename(path), path, () => super.flushFile(path, callContext));
+	}
+
+	override flushDir(path: string, callContext: unknown) {
+		return this.plain("flushDir", ".", path, () => super.flushDir(path, callContext));
 	}
 
 	override truncateFile(path: string, size: number, callContext: unknown) {
@@ -332,5 +336,5 @@ for (const [name, steps] of Object.entries(cases)) {
 	onNative[name] = runs;
 }
 process.stdout.write(
-	`${JSON.stringify({ pin: "f9a26365568127461c47a07a37dcb42c140a3ac5", node: process.version, cases: captured, onNative }, null, 1)}\n`,
+	`${JSON.stringify({ pin: "145f6b3a1f9239e82e587ad60a17290227ae1b55", node: process.version, cases: captured, onNative }, null, 1)}\n`,
 );

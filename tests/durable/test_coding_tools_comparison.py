@@ -1,7 +1,7 @@
 """DE33g, phase ``coding-tools-v1``: pipy's coding tools against Pi's.
 
 ``scripts/durable_reference/coding_tools_capture.mts`` runs Pi durable
-1.5.0's ``createCodingTools`` tools and ``createPowerShellTool`` over the
+1.12.0's ``createCodingTools`` tools and ``createPowerShellTool`` over the
 cases of ``scripts/durable_reference/coding_tools_cases.py`` (Pi's
 ``fakeApi`` of ``tools.test.ts`` and an in-memory environment) and records
 what each call returns, reports, streams, runs and leaves in the files;
@@ -29,10 +29,9 @@ What the projection maps, each a declared difference of an earlier slice:
 * Images the processor re-encoded (Photon in Pi, Pillow here) differ in
   their bytes (decision 2): for cases with a processor whose image is not
   the file's own, only the MIME type and the dimensions are compared.
-
-``SINCE_THE_PIN``, ``_image_is_named`` and ``SHELL_SINCE_THE_PIN`` declare,
-with their exact observation, the cases where pipy follows a later Pi than the pinned 1.5.0 (docs/specs/
-2026-12-28-durable-release-1.12-bridge.md). They leave when the pin moves.
+* Output limits compare as what applies: Pi names its defaults for ``read``
+  and the shells and leaves ``write`` and ``edit`` without; pipy leaves the
+  fields unset everywhere, which means the same native bound.
 """
 
 from __future__ import annotations
@@ -71,6 +70,10 @@ from pipy_harness.native.durable.env.types import (
     ShellOutputInfo,
     ShellOutputSkip,
     ShellOutputWindow,
+)
+from pipy_harness.native.durable.tool_progress_values import (
+    OUTPUT_BYTES,
+    OUTPUT_LINES,
 )
 from pipy_harness.native.tools.base import (
     RETAINED_OUTPUT,
@@ -513,55 +516,6 @@ def pi_observation(name) -> dict[str, Any]:
     return found
 
 
-def _at_is_a_name_read(found) -> None:
-    """B02, Pi 1.11: a leading ``@`` is part of the name, so ``@a.txt`` is
-    not ``a.txt``."""
-    found["result"] = {
-        "thrown": "ENOENT: no such file or directory, open '/work/@a.txt'"
-    }
-
-
-def _at_is_a_name_written(found) -> None:
-    """B02, Pi 1.11: the write creates ``@a.txt`` and leaves ``a.txt``."""
-    files = found["files"]
-    files["/work/@a.txt"] = files["/work/a.txt"]
-    files["/work/a.txt"] = {"sha256": sha(b"old\n"), "bytes": 4}
-
-
-def _image_is_named(found, file, model) -> None:
-    """B16, Pi 1.11 and 1.6: the diagnostic names the file, and a model
-    without image input is named in the details, not in the text."""
-    note = " The current model does not support images; it sees a placeholder instead."
-    ((severity, code, message),) = found["result"]["diagnostics"]
-    assert message.endswith(note) is ("image" not in model["input"])
-    if message.endswith(note):
-        found["result"]["details"] = {"imageUnsupportedByModel": "model"}
-    message = message.removesuffix(note)
-    message = message.replace("Read image file [", f"Read image file {file} [")
-    found["result"]["diagnostics"] = [[severity, code, message]]
-
-
-SINCE_THE_PIN = {
-    "read-at-path": _at_is_a_name_read,
-    "write-overwrite-at": _at_is_a_name_written,
-}
-
-
-def expected_observation(name) -> dict[str, Any]:
-    """The pinned Pi's observation, or what a later Pi changed about it."""
-    found = pi_observation(name)
-    result = found["result"]
-    if any(code == "image" for _, code, _ in result.get("diagnostics", ())):
-        case = BY_NAME[name]
-        model = case.get("model") or {"input": ["text", "image"]}
-        _image_is_named(found, case["args"]["path"], model)
-        assert found != pi_observation(name)
-    if name in SINCE_THE_PIN:
-        SINCE_THE_PIN[name](found)
-        assert found != pi_observation(name)
-    return found
-
-
 def reencoded(case, observation):
     """Decision 2: an image the processor re-encoded keeps only its MIME
     type and dimensions."""
@@ -589,8 +543,24 @@ def test_each_case_observes_what_pis_tool_does(name):
     if case.get("images") and PILLOW is None:
         pytest.skip("Pillow (the images extra) is not installed")
     assert reencoded(case, native_observation(case)) == reencoded(
-        case, expected_observation(name)
+        case, pi_observation(name)
     )
+
+
+def output_limits(limits) -> dict[str, Any]:
+    """pipy's limits as Pi names them, an unset field at the native bound."""
+    assert limits.pi
+    return {
+        "maxLines": OUTPUT_LINES if limits.max_lines is None else limits.max_lines,
+        "maxBytes": OUTPUT_BYTES if limits.max_bytes is None else limits.max_bytes,
+        **({} if limits.retain is None else {"retain": limits.retain}),
+    }
+
+
+def pi_declaration(tool) -> dict[str, Any]:
+    """Pi's declaration; without limits, Pi applies its defaults."""
+    limits = tool["outputLimits"] or {"maxLines": 2000, "maxBytes": 50 * 1024}
+    return {**tool, "outputLimits": limits}
 
 
 def declaration(tool) -> dict[str, Any]:
@@ -603,41 +573,12 @@ def declaration(tool) -> dict[str, Any]:
         "description": definition.description,
         "parameters": definition.input_schema,
         "structuredOutputSchema": definition.output_schema,
-        "outputLimits": None if limits.retain is None else {"retain": limits.retain},
+        "outputLimits": output_limits(limits),
         "replay": registration.replay,
         "callers": None if tool.callers is None else list(tool.callers),
         "deferred": tool.deferred,
         "prepareArguments": hasattr(registration.port, "prepare_arguments"),
     }
-
-
-# Pi 1.12's shell tools say more of their output (bridge row B14): what the
-# pinned declaration says, and what Pi says since.
-SHELL_SINCE_THE_PIN = {
-    "Output is truncated to last ": "The output you see is truncated to last ",
-    "Combined stdout and stderr: the retained tail, as the model sees it": (
-        "Combined stdout and stderr, whole up to 1 MiB (or the tool's own byte "
-        "limit, when higher). Longer output keeps its start and end around an "
-        "omission marker; when the full output's file cannot be read, only its end."
-    ),
-    "Whether earlier output was dropped": (
-        "Whether `output` omits part of the command's output"
-    ),
-}
-
-
-def shell_since_the_pin(pinned):
-    """A pinned shell declaration as Pi 1.12 makes it."""
-    assert pinned["name"] in ("bash", "powershell")
-    text = json.dumps(pinned, ensure_ascii=False)
-    for old, new in SHELL_SINCE_THE_PIN.items():
-        assert text.count(old) == 1
-        text = text.replace(old, new)
-    return json.loads(text)
-
-
-def declared_tools(pinned):
-    return [shell_since_the_pin(t) if t["name"] == "bash" else t for t in pinned]
 
 
 def same(actual, expected):
@@ -654,15 +595,13 @@ def test_the_extension_declares_pis_tools():
     extension = create_coding_tools()
     pi = EXPECTED["extension"]
     assert extension.name == CODING_TOOLS == pi["name"]
-    assert same([declaration(t) for t in extension.tools], declared_tools(pi["tools"]))
+    declared = [pi_declaration(tool) for tool in pi["tools"]]
+    assert same([declaration(t) for t in extension.tools], declared)
     images = create_coding_tools(cast(Any, object()))
-    assert same(
-        [declaration(t) for t in images.tools], declared_tools(pi["withImages"])
-    )
-    assert same(
-        declaration(coding_tool(create_powershell_tool())),
-        shell_since_the_pin(pi["powershell"]),
-    )
+    declared = [pi_declaration(tool) for tool in pi["withImages"]]
+    assert same([declaration(t) for t in images.tools], declared)
+    powershell = declaration(coding_tool(create_powershell_tool()))
+    assert same(powershell, pi_declaration(pi["powershell"]))
 
 
 def test_the_cases_are_the_captured_cases():

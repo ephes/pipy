@@ -119,9 +119,7 @@ puts every listed sidecar's name on disk, and by a commit that appends to a
 sidecar whose name is not known to be there (a new one, or one a reclamation
 replaced), after the sidecars and before the marker. So a marker never survives
 a power failure that lost the name of a sidecar it confirms, which made the
-next open refuse the store. A flush that fails poisons the storage. The pinned
-Pi 1.5.0 has no such operation, so the comparison leaves it out of the recorded
-order. The names
+next open refuse the store. A flush that fails poisons the storage. The names
 of the store directory, of missing parents and of `main.jsonl` are flushed when
 a store is created, with or without `fsync`.
 
@@ -179,7 +177,7 @@ cases as scripted steps (`scripts/durable_reference/jsonl_storage_cases.py`),
 plus decision 16's task histories, the values outside the shared subset and
 one corrupt line per parser message. For each step it records the files'
 bytes, the file operations in order (append, flush, truncate, write, rename,
-remove), each commit's outcome and receipts, and each read.
+remove, and flushes of the directory), each commit's outcome and receipts, and each read.
 `tests/durable/test_jsonl_storage_comparison.py` compares three views with
 Pi's own run: native running every case, native opening every directory Pi
 left before an `open` (Pi-written torn and unconfirmed tails and
@@ -195,7 +193,8 @@ exact value each side shows):
 | --- | --- | --- |
 | Values outside the shared subset (decision 3) | writes and reads the nearest JavaScript value | writes the exact value; the comparison maps it to Pi's value |
 | A path join fails after preparation | poisoned | refused, usable (decision 18) |
-| First open of a new directory | writes nothing until the first append | `create` writes an empty `main.jsonl` |
+| First open of a new directory, without `fsync` | writes nothing until the first append | `create` writes an empty `main.jsonl` |
+| Every open with `fsync` | appends nothing to `main.jsonl` before it flushes the directory, so the file exists | only flushes the directory; `create` has made the file and `open` requires it |
 | A value the port refuses (Pi's `1n`) | the encoder throws `TypeError` | the write is refused when it is built; neither stores anything or touches a file |
 | A task live, terminal and live again in one call (or terminal, then live) | replaces the sidecar with the final record, then refuses to reopen its own directory | keeps every live record and reopens to Memory's state; each implementation opens the other's directory |
 | The same history in three calls | refuses to reopen | reopens to Memory's state |
@@ -205,12 +204,13 @@ Not compared: native's `lock` file, the factory's modes and its lock and
 `lstat` operations (decision 7), and Pi's concurrent reads during an append
 (native's calls are synchronous; a reader blocks on the lock).
 
-Rerun the Pi side over a verified reference
-([reproduction](durable-reference.md#reproduction)) in the pinned Node:
+Rerun the Pi side over a verified
+[current reference](durable-reference.md#the-current-reference-pi-1120) in the
+pinned Node:
 
 ```sh
 uv run python scripts/durable_storage_jsonl_comparison.py \
-  --reference "$scratch/reference" --output "$scratch/storage-jsonl"
+  --reference "$scratch/current" --output "$scratch/storage-jsonl"
 uv run pytest -q tests/durable/test_jsonl_storage_comparison.py \
   tests/durable/test_storage_jsonl_phase.py
 ```

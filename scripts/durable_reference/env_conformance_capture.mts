@@ -1,5 +1,5 @@
 // Pi-derived MIT (c) 2025 Mario Zechner. See tests/fixtures/durable/UPSTREAM-LICENSE.txt.
-// DE32b7, phase env-conformance-suite-v1: Pi durable 1.5.0's createEnvConformance on NodeExecutionEnv.
+// DE32b7, phase env-conformance-suite-v1: Pi durable 1.12.0's createEnvConformance on NodeExecutionEnv.
 //
 // Usage: node --import <snapshot>/packages/coding-agent/src/experimental/source-resolver.ts \
 //          env_conformance_capture.mts <snapshot>

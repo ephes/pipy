@@ -1,7 +1,7 @@
 """Pinned JSONL storage comparison, phase ``storage-jsonl-v1`` (DE40e):
 0 equal, 1 mismatch, 2 invalid.
 
-Over a verified Pi 1.5.0 reference (``durable_pi_comparison.py reference``),
+Over a verified Pi 1.12.0 reference (``durable_pi_current.py reference``),
 in the pinned Node, this runs Pi's ``JsonlStorage`` with
 ``durable_reference/jsonl_storage_capture.mts`` over the cases of
 ``durable_reference/jsonl_storage_cases.py`` (Pi ``jsonl-storage.test.ts``'s
@@ -34,6 +34,12 @@ spec = importlib.util.spec_from_file_location(
 assert spec and spec.loader
 o = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(o)
+spec = importlib.util.spec_from_file_location(
+    "storage_jsonl_current_reference", ROOT / "scripts/durable_pi_current.py"
+)
+assert spec and spec.loader
+current = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(current)
 
 FIXTURES = ROOT / "tests/fixtures/durable"
 MANIFEST = FIXTURES / "storage-jsonl-v1.manifest.json"
@@ -96,6 +102,7 @@ NATIVE_MODULES = tuple(
 CLOSURE = {
     "scripts/durable_storage_jsonl_comparison.py",
     "scripts/durable_pi_comparison.py",
+    "scripts/durable_pi_current.py",
     "scripts/durable_reference_contract.py",
     "scripts/durable_reference_acceptance.py",
     "scripts/durable_reference/jsonl_storage_capture.mts",
@@ -122,7 +129,7 @@ def manifest() -> dict[str, Any]:
     if (
         type(config["schema_version"]) is not int
         or config["schema_version"] != 1
-        or config["reference_commit"] != o.PIN
+        or config["reference_commit"] != current.PIN
     ):
         raise o.EvidenceError("Storage-jsonl manifest identity drift")
     o.contract.shape(config["sources"], SOURCES, "storage-jsonl source closure")
@@ -134,31 +141,6 @@ def manifest() -> dict[str, Any]:
     for digest in config["sources"].values():
         o.contract.digest(digest)
     return config
-
-
-def verified_snapshot(reference: Path) -> Path:
-    """The snapshot of a verified pinned reference run: its receipt, runtime
-    and inventories."""
-
-    reference = reference.resolve()
-    receipt = o.load(reference / "run.json")
-    if (
-        type(receipt) is not dict
-        or receipt.get("status") != "reference-verified"
-        or receipt.get("reference") != o.manifest()["reference"]
-        or receipt.get("runtime") != o.contract.RUNTIME
-    ):
-        raise o.EvidenceError("Verified pinned reference required")
-    snapshot = reference / "snapshot"
-    for filename, field in [
-        ("source-sha256.json", "source_inventory_sha256"),
-        ("dependency-sha256.json", "dependency_inventory_sha256"),
-    ]:
-        inventory = reference / filename
-        if o.sha(inventory) != receipt[field]:
-            raise o.EvidenceError("Reference inventory changed")
-        o.verify_sources(snapshot, o.load(inventory))
-    return snapshot
 
 
 def parse(raw: bytes, steps: dict[str, Any], native: Any) -> Any:
@@ -292,7 +274,7 @@ def _capture(value: Any, steps: dict[str, Any], native: Any) -> bool:
         return False
     cases, runs = value["cases"], value["onNative"]
     if (
-        value["pin"] != o.PIN
+        value["pin"] != current.PIN
         or value["node"] != o.contract.RUNTIME["node"]
         or type(cases) is not dict
         or type(runs) is not dict
@@ -321,7 +303,7 @@ def same(left: Any, right: Any) -> bool:
 def run(reference: Path, output: Path) -> int:
     config = manifest()
     manifest_hash = o.sha(MANIFEST)
-    snapshot = verified_snapshot(reference)
+    snapshot = current.verified_snapshot(o, reference, config["sources"])
     # Preserve the requested directory entry: resolving it would follow a
     # dangling symlink and create its previously absent target.
     output = output.absolute()
@@ -370,7 +352,7 @@ def run(reference: Path, output: Path) -> int:
         output / "result.json",
         {
             "equal": equal,
-            "reference_commit": o.PIN,
+            "reference_commit": current.PIN,
             "runtime": o.contract.RUNTIME,
             "sources": config["sources"],
             "closure": config["closure"],

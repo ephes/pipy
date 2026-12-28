@@ -1,6 +1,6 @@
-// Captures Pi 1.5.0's tool argument validation for tests/durable/test_de45c_tool_arguments.py (DE45c-R3, U49).
+// Captures Pi 1.12.0's tool argument validation for tests/durable/test_de45c_tool_arguments.py (DE45c-R3, U49).
 //
-// Usage: node pi_schema_arguments_capture.mts <pi checkout at f9a26365> <cases.json>
+// Usage: node pi_schema_arguments_capture.mts <pi checkout at 145f6b3a> <cases.json>
 // Runs pi-ai's `validateToolArguments` (packages/ai/src/utils/validation.ts, which the durable Harness's `validate`
 // calls) and the durable Harness's `structuredOutputError` (packages/durable/src/harness/tool.ts) over the cases,
 // compiled by pi-schema from packages/schema/src. Neither function is reachable without the workspace's package
@@ -87,7 +87,7 @@ const sources = [
 process.stdout.write(
 	`${JSON.stringify(
 		{
-			pin: "f9a26365568127461c47a07a37dcb42c140a3ac5",
+			pin: "145f6b3a1f9239e82e587ad60a17290227ae1b55",
 			node: process.version,
 			sources: Object.fromEntries(sources.map((file) => [file, digest(file)])),
 			cases: observed,

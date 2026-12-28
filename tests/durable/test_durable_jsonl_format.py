@@ -276,7 +276,7 @@ def test_pi_capture_records_its_runtime():
     fixture = json.loads(
         (ROOT / "tests/fixtures/durable/jsonl-format-v1.expected.json").read_text()
     )
-    assert fixture["pin"] == "f9a26365568127461c47a07a37dcb42c140a3ac5"
+    assert fixture["pin"] == "145f6b3a1f9239e82e587ad60a17290227ae1b55"
     assert fixture["node"].startswith("v")
 
 

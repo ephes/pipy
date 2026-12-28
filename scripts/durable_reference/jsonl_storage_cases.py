@@ -1,6 +1,6 @@
 """DE40e, phase ``storage-jsonl-v1``: Pi's JSONL storage cases as scripted steps.
 
-Pi durable 1.5.0 ``test/jsonl-storage.test.ts`` ("Pico JsonlStorage
+Pi durable 1.12.0 ``test/jsonl-storage.test.ts`` ("Pico JsonlStorage
 publication and recovery" and "JsonlStorage batches"), each case written as
 a list of steps that ``jsonl_storage_capture.mts`` runs on Pi's
 ``JsonlStorage`` over Node's file system and

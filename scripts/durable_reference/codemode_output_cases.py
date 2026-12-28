@@ -1,7 +1,7 @@
 """The DE37d layout cases (``tests/fixtures/durable/codemode-output-v1.expected.json``).
 
 Prints the case list as JSON; ``codemode_output_capture.mts`` runs Pi
-durable 1.5.0's ``formatResult`` (``packages/durable/src/codemode/output.ts``)
+durable 1.12.0's ``formatResult`` (``packages/durable/src/codemode/output.ts``)
 over it with a recording writer, once with Pi's limits and once with the
 native output bound (DE37 decision 9):
 

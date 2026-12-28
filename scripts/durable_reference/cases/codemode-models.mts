@@ -1,4 +1,4 @@
-// Run from the Pi 1.5.0 snapshot root. Pi-derived MIT (c) 2025 Mario Zechner.
+// Run from the Pi 1.12.0 snapshot root. Pi-derived MIT (c) 2025 Mario Zechner.
 // See tests/fixtures/durable/UPSTREAM-LICENSE.txt.
 // DE38c2, phase codemode-models-v1: the seven cases of Pi's codemode-models.test.ts through the faux chat, the real
 // VM and Pi's own `test` provider (a classifier `judge` with a header, an image model `painter`), on MemoryStorage as

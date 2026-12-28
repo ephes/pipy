@@ -633,7 +633,7 @@
     "src/pipy_harness/native/durable/live_tools.py": "cbde53e75466992013e99384ec46341555e01bbfe219f60bcb21352f1672109b",
     "src/pipy_harness/native/durable/search.py": "3db89796a2accefd375c08b39e7f7f04983762ff2778d71a65a1250124a4ca65",
     "src/pipy_harness/native/durable/env/launch.py": "b02a5045bdff8edb869191b6c43ee7692fed877047d0bcbf69276fcf9d6533b4",
-    "src/pipy_harness/native/durable/coding_tools/bash.py": "f65a796f307fd35427711fefd336287ae37224adc0f0b808e12ec391c28c10a4",
+    "src/pipy_harness/native/durable/coding_tools/bash.py": "00d72581bfed254d8cccbe11d06aae66093671a5ca021d4d3d6caf67b0377da3",
     "src/pipy_harness/native/durable/coding_tools/path_utils.py": "cf77093c7aeb06c3e03c22f8d9de32033ef321ff3a809436bca2dcaaef61a902",
     "src/pipy_harness/native/durable/coding_tools/read.py": "b0e75b397b3ad46bc23e295e454d79710e613000a3efdcd6e40a5081712e2a26",
     "src/pipy_harness/native/durable/coding_tools/truncate.py": "a661af3b89d0b200435b4c4248dacb8fe7d8320d01d2ed74f07e73e9ddd3db4d",

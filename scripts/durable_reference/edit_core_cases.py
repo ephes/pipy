@@ -1,7 +1,7 @@
 """The DE33b edit-core cases (``tests/fixtures/durable/coding-edit-v1.expected.json``).
 
 Prints the case list as JSON; ``edit_core_capture.mts`` runs Pi durable
-1.5.0's edit core over it and adds the expected values:
+1.12.0's edit core over it and adds the expected values:
 
     python -I scripts/durable_reference/edit_core_cases.py > cases.json
     node scripts/durable_reference/edit_core_capture.mts <pi checkout> cases.json

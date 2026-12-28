@@ -1,7 +1,7 @@
 """Pinned code mode layout comparison, phase ``codemode-output-v1`` (DE37d):
 0 equal, 1 mismatch, 2 invalid.
 
-Over a verified Pi 1.5.0 reference (``durable_pi_comparison.py reference``),
+Over a verified Pi 1.12.0 reference (``durable_pi_current.py reference``),
 in the pinned Node, this runs Pi's ``formatResult``
 (``packages/durable/src/codemode/output.ts``) over the cases of
 ``durable_reference/codemode_output_cases.py`` with
@@ -31,6 +31,12 @@ spec = importlib.util.spec_from_file_location(
 assert spec and spec.loader
 o = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(o)
+spec = importlib.util.spec_from_file_location(
+    "codemode_output_current_reference", ROOT / "scripts/durable_pi_current.py"
+)
+assert spec and spec.loader
+current = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(current)
 
 FIXTURES = ROOT / "tests/fixtures/durable"
 MANIFEST = FIXTURES / "codemode-output-v1.manifest.json"
@@ -46,6 +52,7 @@ SOURCES = {
 CLOSURE = {
     "scripts/durable_codemode_output_comparison.py",
     "scripts/durable_pi_comparison.py",
+    "scripts/durable_pi_current.py",
     "scripts/durable_reference_contract.py",
     "scripts/durable_reference_acceptance.py",
     "scripts/durable_reference/codemode_output_cases.py",
@@ -69,7 +76,7 @@ def manifest() -> dict[str, Any]:
     if (
         type(config["schema_version"]) is not int
         or config["schema_version"] != 1
-        or config["reference_commit"] != o.PIN
+        or config["reference_commit"] != current.PIN
     ):
         raise o.EvidenceError("Codemode-output manifest identity drift")
     o.contract.shape(config["sources"], SOURCES, "codemode-output source closure")
@@ -81,80 +88,6 @@ def manifest() -> dict[str, Any]:
     for digest in config["sources"].values():
         o.contract.digest(digest)
     return config
-
-
-INVENTORIES = {
-    "source-sha256.json": "source_inventory_sha256",
-    "dependency-sha256.json": "dependency_inventory_sha256",
-}
-_DIGEST = re.compile("[0-9a-f]{64}")
-
-
-def _inventory(snapshot: Path, path: Path) -> dict[str, str]:
-    """A non-empty inventory object of relative paths, each naming a
-    regular file inside ``snapshot`` (links resolved), and SHA-256 digests;
-    anything else refuses."""
-
-    listed = o.load(path)
-    if type(listed) is not dict or not listed:
-        raise o.EvidenceError("Malformed reference inventory")
-    root = snapshot.resolve()
-    for name, digest in listed.items():
-        file = Path(name)
-        if (
-            type(digest) is not str
-            or not _DIGEST.fullmatch(digest)
-            or file.is_absolute()
-            or ".." in file.parts
-            or not (snapshot / file).resolve().is_relative_to(root)
-            or not (snapshot / file).is_file()
-        ):
-            raise o.EvidenceError("Malformed reference inventory")
-    return listed
-
-
-def verified_snapshot(reference: Path, sources: dict[str, str]) -> Path:
-    """The snapshot of a fresh, complete pinned reference run, or a refusal.
-
-    Everything the checks read is validated first: a receipt object with
-    the integer schema version 2 and both inventories at its digests, each
-    a non-empty object of paths inside the snapshot and SHA-256 digests.
-    Then the parent phases' attestation (``durable_reference_acceptance.
-    attest_reference``: every required case equal, the archive, the
-    adapters, the installed dependencies), every listed file of both
-    inventories at its digest, and the parent manifest's pinned sources and
-    this phase's ``sources`` listed at their digests."""
-
-    reference = reference.resolve()
-    snapshot = reference / "snapshot"
-    # The layout the runner writes: a real snapshot directory and regular
-    # files (no link, pipe or device) for the receipt and the inventories.
-    if snapshot.is_symlink() or not snapshot.is_dir():
-        raise o.EvidenceError("Malformed reference layout")
-    for name in ["run.json", *INVENTORIES]:
-        if (reference / name).is_symlink() or not (reference / name).is_file():
-            raise o.EvidenceError("Malformed reference layout")
-    receipt = o.load(reference / "run.json")
-    if (
-        type(receipt) is not dict
-        or type(receipt.get("schema_version")) is not int
-        or receipt["schema_version"] != 2
-    ):
-        raise o.EvidenceError("Verified pinned reference required")
-    listed: dict[str, dict[str, str]] = {}
-    for filename, field in INVENTORIES.items():
-        if o.sha(reference / filename) != receipt.get(field):
-            raise o.EvidenceError("Reference inventory changed")
-        listed[filename] = _inventory(snapshot, reference / filename)
-    parent = o.manifest()
-    o.acceptance.attest_reference(o, reference, parent)
-    for inventory in listed.values():
-        o.verify_sources(snapshot, inventory)
-    pinned = {**parent["reference"]["source_sha256"], **sources}
-    source = listed["source-sha256.json"]
-    if any(source.get(path) != digest for path, digest in pinned.items()):
-        raise o.EvidenceError("Reference inventory does not cover the pinned sources")
-    return snapshot
 
 
 _SURROGATE = re.compile("[\ud800-\udfff]")
@@ -210,7 +143,7 @@ def same(left: Any, right: Any) -> bool:
 def run(reference: Path, output: Path) -> int:
     config = manifest()
     manifest_hash = o.sha(MANIFEST)
-    snapshot = verified_snapshot(reference, config["sources"])
+    snapshot = current.verified_snapshot(o, reference, config["sources"])
     # Preserve the requested directory entry: resolving it would follow a
     # dangling symlink and create its previously absent target.
     output = output.absolute()
@@ -253,7 +186,7 @@ def run(reference: Path, output: Path) -> int:
         output / "result.json",
         {
             "equal": equal,
-            "reference_commit": o.PIN,
+            "reference_commit": current.PIN,
             "runtime": o.contract.RUNTIME,
             "sources": config["sources"],
             "closure": config["closure"],

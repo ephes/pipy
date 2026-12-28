@@ -1656,7 +1656,7 @@ and the [work order](specs/2026-12-08-durable-de33-slices.md).
 
 ## Tool search ranking (DE34a)
 
-`durable.search` is Pi durable 1.5.0's `search.ts`, the ranking that Pi's
+`durable.search` is Pi's `search.ts` (now `ranking.ts` of pi-codemode), the ranking that Pi's
 `tool_search` tool and code mode's `searchTools()` share (bridge U54).
 `rank_documents(query, documents, limit)` takes `SearchDocument(name,
 text, namespace_text)` values and returns the names of the best matches:
@@ -2477,7 +2477,7 @@ auto-enable on and off, missing runtime, `codemode.mode: "only"`,
 ## The pinned codemode models comparison (DE38c2)
 
 The five `models` functions and the generic globals are compared with Pi
-durable 1.5.0 in phase `codemode-models-v1`
+durable 1.12.0 in phase `codemode-models-v1`
 ([reference](durable-reference.md#codemode-models-comparison-de38c2)):
 Pi's seven `codemode-models.test.ts` cases (catalog without headers,
 hidden classify with its usage, a declared failure, a bad context, eight
@@ -2934,7 +2934,7 @@ spelling. See the
 ## The pinned tool-search comparison (DE34e)
 
 Reference phase `tool-search-v1` compares DE34a's ranking and DE34b's tool
-with Pi durable 1.5.0 at its pin, in the pinned Node (26.13.0):
+with Pi durable 1.12.0, in the pinned Node (26.13.0):
 
 - **Ranking.** Pi's `rankDocuments` and `tokenize` over DE34a's cases
   (`tool-search-rank-v1.expected.json`): every ranking is Pi's; `tokenize`

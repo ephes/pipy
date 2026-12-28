@@ -1,9 +1,8 @@
 """Pinned code mode models comparison, phase ``codemode-models-v1`` (DE38c2):
 0 equal, 1 mismatch, 2 invalid.
 
-Over a verified Pi 1.5.0 reference (``durable_pi_comparison.py reference``),
-in the pinned Node (the reference attested as
-``durable_codemode_output_comparison.py`` attests it), this runs the seven cases of Pi's
+Over a verified Pi 1.12.0 reference (``durable_pi_current.py reference``),
+in the pinned Node, this runs the seven cases of Pi's
 ``packages/durable/test/codemode-models.test.ts`` and the generic-global
 restart trace of ``codemode.test.ts`` through the faux chat and the real VM
 (``durable_reference/cases/codemode-models.mts``, copied into the snapshot
@@ -27,14 +26,17 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location(
-    "codemode_models_reference_output",
-    ROOT / "scripts/durable_codemode_output_comparison.py",
+    "codemode_models_reference_parent", ROOT / "scripts/durable_pi_comparison.py"
 )
 assert spec and spec.loader
-output_phase = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(output_phase)
-# One parent module, so its evidence errors are the ones ``main`` catches.
-o = output_phase.o
+o = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(o)
+spec = importlib.util.spec_from_file_location(
+    "codemode_models_current_reference", ROOT / "scripts/durable_pi_current.py"
+)
+assert spec and spec.loader
+current = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(current)
 
 FIXTURES = ROOT / "tests/fixtures/durable"
 MANIFEST = FIXTURES / "codemode-models-v1.manifest.json"
@@ -58,8 +60,8 @@ SOURCES = {
 }
 CLOSURE = {
     "scripts/durable_codemode_models_comparison.py",
-    "scripts/durable_codemode_output_comparison.py",
     "scripts/durable_pi_comparison.py",
+    "scripts/durable_pi_current.py",
     "scripts/durable_reference_contract.py",
     "scripts/durable_reference_acceptance.py",
     "scripts/durable_reference/cases/codemode-models.mts",
@@ -120,7 +122,7 @@ def manifest() -> dict[str, Any]:
     if (
         type(config["schema_version"]) is not int
         or config["schema_version"] != 1
-        or config["reference_commit"] != o.PIN
+        or config["reference_commit"] != current.PIN
     ):
         raise o.EvidenceError("Codemode-models manifest identity drift")
     o.contract.shape(config["sources"], SOURCES, "codemode-models source closure")
@@ -133,16 +135,6 @@ def manifest() -> dict[str, Any]:
         o.contract.digest(digest)
     _differences(config["declared_differences"])
     return config
-
-
-def verified_snapshot(reference: Path, sources: dict[str, str]) -> Path:
-    """The snapshot of a fresh, complete pinned reference run, or a refusal:
-    ``durable_codemode_output_comparison.verified_snapshot`` (the receipt
-    and both inventories validated first, the parent phases' attestation,
-    every inventoried file at its digest, the parent's and this phase's
-    pinned sources listed at their digests)."""
-    snapshot: Path = output_phase.verified_snapshot(reference, sources)
-    return snapshot
 
 
 def parse(raw: bytes) -> Any:
@@ -162,7 +154,7 @@ def same(left: Any, right: Any) -> bool:
 def run(reference: Path, output: Path) -> int:
     config = manifest()
     manifest_hash = o.sha(MANIFEST)
-    snapshot = verified_snapshot(reference, config["sources"])
+    snapshot = current.verified_snapshot(o, reference, config["sources"])
     # Preserve the requested directory entry: resolving it would follow a
     # dangling symlink and create its previously absent target.
     output = output.absolute()
@@ -213,7 +205,7 @@ def run(reference: Path, output: Path) -> int:
         output / "result.json",
         {
             "equal": equal,
-            "reference_commit": o.PIN,
+            "reference_commit": current.PIN,
             "runtime": o.contract.RUNTIME,
             "sources": config["sources"],
             "closure": config["closure"],

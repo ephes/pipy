@@ -12,8 +12,10 @@ value DTOs; the six-family DE01 scripts remain verification-only. Product code
 never imports a reference runner. Earlier dated1.3 and1.4 evidence is historical, not a release1.5 rerun; see the [1.4 bridge](specs/2026-10-29-durable-release-1.4-bridge.md).
 
 Since 2026-12-28 pipy durable ports Pi 1.12.0
-([1.12 bridge](specs/2026-12-28-durable-release-1.12-bridge.md)); these tools
-still execute 1.5.0 until the chain passes against 1.12.0.
+([1.12 bridge](specs/2026-12-28-durable-release-1.12-bridge.md)); the
+phases move there one by one. Phases on 1.12.0 run over
+[the current reference](#the-current-reference-pi-1120); all others still
+execute 1.5.0.
 
 On 2026-11-03 the owner moved the campaign target to literal release 1.5.0.
 Bridge sub-slice R15-1a moved the runtime pin from Node v26.12.0 to v26.13.0
@@ -23,6 +25,37 @@ moved the drivers to the 1.5 API and replaced every expected capture that 1.5
 changes with the capture of an actual 1.5 run. Each phase of the 1.4 chain has
 one recorded [disposition](#release-15-dispositions-r15-1b); see the
 [1.5 bridge](specs/2026-11-03-durable-release-1.5-bridge.md).
+
+## The current reference (Pi 1.12.0)
+
+`scripts/durable_pi_current.py` builds a second verified reference, release
+1.12.0 (commit `145f6b3a1f9239e82e587ad60a17290227ae1b55`), beside the 1.5.0
+one of `durable_pi_comparison.py`. With Node 26.13.0 first on `PATH`:
+
+```sh
+uv run python scripts/durable_pi_current.py reference \
+  --pi-source /path/to/pi-mono --output "$scratch/current"
+```
+
+It archives the pinned commit into a new folder, checks the commit, the tree,
+the versions of `pi-durable` and `pi-codemode`, Node and npm, installs the
+locked dependencies without scripts, and writes `run.json` with the digests of
+the archive and of the inventories of all files. It runs no case. Exit 0 means
+verified, 2 invalid. A phase takes the folder as `--reference` and refuses it
+when the layout, the receipt, a listed file, an installed dependency or one of
+its own pinned sources differs.
+
+These captures were taken from it on 2026-12-28:
+
+| Phase or fixture | Compared with the 1.5.0 capture |
+| --- | --- |
+| `tool-search-v1` (ranking and scenarios) | no value changed; the ranking moved to `packages/codemode/src/ranking.ts` |
+| `codemode-output-v1` | no value changed; the driver's writer returns 1.12's tagged results |
+| `codemode-models-v1` | no value changed |
+| `env-conformance-suite-v1` | no value changed |
+| `coding-tools-v1` | paths with `@`, image diagnostics that name the file, the shells' new descriptions and explicit output limits, and `POWERSHELL_TELEMETRY_OPTOUT`. The exceptions the native test declared for them are gone |
+| `storage-jsonl-v1` | flushes of the directory, recorded since the move, and an empty append to `main.jsonl` when a store is opened with `fsync` ([declared](durable-storage-jsonl.md#comparison-with-pi-storage-jsonl-v1)) |
+| `coding-edit-v1`, `coding-read-v1`, `jsonl-format-v1`, `pi-schema-arguments-v1`, `telemetry-schema-v1` (no phase script) | no value changed |
 
 ## Release 1.5 dispositions (R15-1b)
 
@@ -2172,12 +2205,12 @@ on Memory and SQLite.
 ## Tool search comparison (DE34e)
 
 Phase `tool-search-v1` reruns the two Pi captures of tool search over a
-verified reference (the `reference` command above, with Node 26.13.0 first
-on `PATH`) and compares them with the committed fixtures:
+verified [current reference](#the-current-reference-pi-1120) (with Node
+26.13.0 first on `PATH`) and compares them with the committed fixtures:
 
 ```sh
 uv run python scripts/durable_tool_search_comparison.py \
-  --reference "$scratch/reference" --output "$scratch/tool-search"
+  --reference "$scratch/current" --output "$scratch/tool-search"
 uv run pytest -q tests/durable/test_durable_search.py \
   tests/durable/test_tool_search_comparison.py tests/durable/test_tool_search_phase.py
 ```
@@ -2198,23 +2231,18 @@ differences ([work order](specs/2026-12-08-durable-de34-slices.md#de34e-acceptan
 
 ## Codemode output comparison (DE37d)
 
-Phase `codemode-output-v1` reruns Pi durable 1.5.0's code mode result
+Phase `codemode-output-v1` reruns Pi durable 1.12.0's code mode result
 layout (`formatResult` of `packages/durable/src/codemode/output.ts`) over a
-verified reference and compares it with the committed capture:
+verified [current reference](#the-current-reference-pi-1120) and compares it with the committed capture:
 
 ```sh
 uv run python scripts/durable_codemode_output_comparison.py \
-  --reference "$scratch/reference" --output "$scratch/codemode-output"
+  --reference "$scratch/current" --output "$scratch/codemode-output"
 uv run pytest -q tests/durable/test_codemode_output_comparison.py \
   tests/durable/test_codemode_output_phase.py
 ```
 
-The script refuses a reference whose receipt or inventories are
-malformed (an inventory path outside the snapshot included), attests it as
-the parent phases do (a fresh, complete run with every required case
-equal, its archive, adapters and dependencies), checks every file both
-inventories list and that the parent's and the phase's pinned sources are
-listed, then checks the runtime pin, the Pi sources and
+The script checks the reference, the runtime pin, the Pi sources and
 native closure of
 `tests/fixtures/durable/codemode-output-v1.manifest.json`, then runs
 `scripts/durable_reference/codemode_output_capture.mts` over the cases of
@@ -2235,15 +2263,16 @@ declare it ([work order](specs/2026-12-08-durable-de37-slices.md#de37d-decisions
 
 ## Codemode models comparison (DE38c2)
 
-Phase `codemode-models-v1` reruns the seven cases of Pi durable 1.5.0's
+Phase `codemode-models-v1` reruns the seven cases of Pi durable 1.12.0's
 `packages/durable/test/codemode-models.test.ts` and the generic-global
-restart trace of `codemode.test.ts` over a verified reference (the
-`reference` command above, with Node v26.13.0 first on `PATH`) and
+restart trace of `codemode.test.ts` over a verified
+[current reference](#the-current-reference-pi-1120) (with Node 26.13.0 first
+on `PATH`) and
 compares the output with the committed capture:
 
 ```sh
 uv run python scripts/durable_codemode_models_comparison.py \
-  --reference "$scratch/reference" --output "$scratch/codemode-models"
+  --reference "$scratch/current" --output "$scratch/codemode-models"
 uv run pytest -q tests/durable/test_codemode_models_comparison.py \
   tests/durable/test_codemode_models_phase.py
 ```
@@ -2339,15 +2368,15 @@ without it, and rehash the manifests
 
 ## Coding tools comparison (DE33g)
 
-Phase `coding-tools-v1` reruns Pi durable 1.5.0's `createCodingTools`
+Phase `coding-tools-v1` reruns Pi durable 1.12.0's `createCodingTools`
 tools and `createPowerShellTool` over the cases of
-`scripts/durable_reference/coding_tools_cases.py` in the pinned Node (the
-`reference` command above, with Node 26.13.0 first on `PATH`) and compares
+`scripts/durable_reference/coding_tools_cases.py` in the pinned Node (over
+a [current reference](#the-current-reference-pi-1120)) and compares
 the output with the committed capture:
 
 ```sh
 uv run python scripts/durable_coding_tools_comparison.py \
-  --reference "$scratch/reference" --output "$scratch/coding-tools"
+  --reference "$scratch/current" --output "$scratch/coding-tools"
 uv run pytest -q tests/durable/test_coding_tools_comparison.py \
   tests/durable/test_coding_tools_phase.py
 ```
@@ -2368,14 +2397,14 @@ environment with the same rules
 
 ## Environment conformance comparison (DE32b7)
 
-Phase `env-conformance-suite-v1` reruns Pi durable 1.5.0's
-`createEnvConformance` on `NodeExecutionEnv` in the pinned Node (the
-`reference` command above, with Node 26.13.0 first on `PATH`) and compares
+Phase `env-conformance-suite-v1` reruns Pi durable 1.12.0's
+`createEnvConformance` on `NodeExecutionEnv` in the pinned Node (over
+a [current reference](#the-current-reference-pi-1120)) and compares
 the output with the committed capture:
 
 ```sh
 uv run python scripts/durable_env_conformance_comparison.py \
-  --reference "$scratch/reference" --output "$scratch/env-conformance"
+  --reference "$scratch/current" --output "$scratch/env-conformance"
 uv run pytest -q tests/durable/test_env_conformance_comparison.py \
   tests/durable/test_env_conformance_phase.py
 ```
@@ -2469,9 +2498,9 @@ record needs a later terminal write for the same ID, even within a
 marker. If the task subsequently became live again, recovery requires
 the newer live records.
 
-To reproduce the captured marker and sidecar text, use Node v26.14.0 (the
+To reproduce the captured marker and sidecar text, use Node v26.13.0 (the
 version the fixture records) and a local pi-mono clone containing the pinned
-release. The driver reads the encoder directly from Git at `f9a26365` and
+release. The driver reads the encoder directly from Git at `145f6b3a` and
 writes the Node version it ran under into its output, so under another Node
 release the comparison below also shows that `node` line.
 
@@ -2865,6 +2894,7 @@ scratch="$(mktemp -d /tmp/pipy-de45b.XXXXXX)"; s="$scratch/runs"; mkdir -m 700 "
 pi=/Users/jochen/src/pi-mono
 uv run python scripts/durable_pi_comparison.py acceptance --pi-source "$pi" --output "$s/parent"
 uv run python scripts/durable_pi_comparison.py reference --pi-source "$pi" --output "$s/reference"
+uv run python scripts/durable_pi_current.py reference --pi-source "$pi" --output "$s/current"
 for c in kernel-memory-v1 durable-abort-v1; do
   uv run python scripts/durable_pi_comparison.py compare \
     "tests/fixtures/durable/$c.json" "$s/reference/$c/trace.json"
@@ -2882,7 +2912,7 @@ for p in task_creation task_runtime definition_publication orphan_failed_migrati
   restart_policy_live ordinary_owned_live migration; do
   uv run python "scripts/durable_${p}_comparison.py" run --acceptance "$s/parent" --output "$s/$p"
 done
-uv run python scripts/durable_storage_jsonl_comparison.py --reference "$s/reference" \
+uv run python scripts/durable_storage_jsonl_comparison.py --reference "$s/current" \
   --output "$s/storage_jsonl"
 uv run python scripts/durable_parity_inventory.py check --pi-source "$pi"
 ```
@@ -2919,6 +2949,7 @@ scratch="$(mktemp -d /tmp/pipy-de45c.XXXXXX)"; s="$scratch/runs"; mkdir -m 700 "
 pi=/Users/jochen/src/pi-mono
 uv run python scripts/durable_pi_comparison.py acceptance --pi-source "$pi" --output "$s/parent"
 uv run python scripts/durable_pi_comparison.py reference --pi-source "$pi" --output "$s/reference"
+uv run python scripts/durable_pi_current.py reference --pi-source "$pi" --output "$s/current"
 for c in context-heads-v1 tool-recovery-v1 harness-round-v1 env-conformance-v1 \
   kernel-memory-v1 durable-abort-v1; do
   uv run python scripts/durable_pi_comparison.py compare \
@@ -2928,7 +2959,7 @@ for p in checkpoint generation tool interrupted details headless reporting \
   definition_publication; do
   uv run python "scripts/durable_${p}_comparison.py" run --acceptance "$s/parent" --output "$s/$p"
 done
-uv run python scripts/durable_env_conformance_comparison.py --reference "$s/reference" \
+uv run python scripts/durable_env_conformance_comparison.py --reference "$s/current" \
   --output "$s/env_conformance"
 uv run python scripts/durable_parity_inventory.py check --pi-source "$pi"
 ```
@@ -2974,15 +3005,18 @@ scratch="$(mktemp -d /tmp/pipy-de45d.XXXXXX)"; s="$scratch/runs"; mkdir -m 700 "
 pi=/Users/jochen/src/pi-mono
 uv run python scripts/durable_pi_comparison.py acceptance --pi-source "$pi" --output "$s/parent"
 uv run python scripts/durable_pi_comparison.py reference --pi-source "$pi" --output "$s/reference"
+uv run python scripts/durable_pi_current.py reference --pi-source "$pi" --output "$s/current"
 uv run python scripts/durable_pi_comparison.py compare \
   tests/fixtures/durable/env-conformance-v1.json "$s/reference/env-conformance-v1/trace.json"
 for p in completed reporting; do
   uv run python "scripts/durable_${p}_comparison.py" run --acceptance "$s/parent" --output "$s/$p"
 done
 uv run python scripts/durable_env_line_scan_comparison.py --pi-source "$pi" --output "$s/env_line_scan"
-for p in env_conformance coding_tools tool_search codemode_output codemode_models telemetry; do
-  uv run python "scripts/durable_${p}_comparison.py" --reference "$s/reference" --output "$s/$p"
+for p in env_conformance coding_tools tool_search codemode_output codemode_models; do
+  uv run python "scripts/durable_${p}_comparison.py" --reference "$s/current" --output "$s/$p"
 done
+uv run python scripts/durable_telemetry_comparison.py --reference "$s/reference" \
+  --output "$s/telemetry"
 uv run python scripts/durable_parity_inventory.py check --pi-source "$pi"
 ```
 
@@ -3052,7 +3086,8 @@ repeated process loss. These tests exercise the process-crash guarantees in
 
 ## Portable JSONL comparison with Pi (DE40e)
 
-Phase `storage-jsonl-v1` attests the Pi side:
+Phase `storage-jsonl-v1` attests the Pi side over a
+[current reference](#the-current-reference-pi-1120):
 `scripts/durable_storage_jsonl_comparison.py` reruns Pi's `JsonlStorage`
 over the cases of `scripts/durable_reference/jsonl_storage_cases.py` (Pi
 `jsonl-storage.test.ts`'s publication, recovery and batch cases as steps,

@@ -1,5 +1,5 @@
 // Pi-derived MIT (c) 2025 Mario Zechner. See tests/fixtures/durable/UPSTREAM-LICENSE.txt.
-// DE33g, phase coding-tools-v1: Pi durable 1.5.0's coding tools over the cases of coding_tools_cases.py.
+// DE33g, phase coding-tools-v1: Pi durable 1.12.0's coding tools over the cases of coding_tools_cases.py.
 //
 // Usage: node --import <snapshot>/packages/coding-agent/src/experimental/source-resolver.ts \
 //          coding_tools_capture.mts <snapshot> <cases.json>
@@ -290,7 +290,7 @@ async function observe(each: Case): Promise<Json> {
 		diagnostic: (each_: Diagnostic) => reported.push(diagnostic(each_)),
 		details: async () => {},
 		agent: async () => (each.model === undefined ? {} : { model: { provider: "fake", modelId: "model" } }),
-		models: { getModel: () => (each.model === undefined ? undefined : { input: each.model.input }) },
+		models: { getModel: () => (each.model === undefined ? undefined : { id: "model", input: each.model.input }) },
 	};
 	const tool = toolFor(each);
 	const args = each.prepare && tool.prepareArguments !== undefined ? tool.prepareArguments(each.args) : each.args;
@@ -323,7 +323,7 @@ const extension = tools.createCodingTools();
 const withImages = tools.createCodingTools({ images: processor });
 const capture = {
 	reference: {
-		commit: "f9a26365568127461c47a07a37dcb42c140a3ac5",
+		commit: "145f6b3a1f9239e82e587ad60a17290227ae1b55",
 		node: process.version,
 		capture: "scripts/durable_reference/coding_tools_capture.mts",
 	},

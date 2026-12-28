@@ -1,7 +1,7 @@
 """The DE45c-R3 tool argument cases (``tests/fixtures/durable/pi-schema-arguments-v1.expected.json``).
 
 Prints the case list as JSON; ``pi_schema_arguments_capture.mts`` runs Pi
-1.5.0's ``validateToolArguments`` (arguments) and the durable Harness's
+1.12.0's ``validateToolArguments`` (arguments) and the durable Harness's
 ``structuredOutputError`` (structured output) over it and adds the expected
 values:
 

@@ -1048,7 +1048,9 @@
    {
     "before": {},
     "outcome": "ok",
-    "ops": []
+    "ops": [
+     "flushDir:."
+    ]
    },
    {
     "outcome": {
@@ -1116,7 +1118,9 @@
    {
     "before": {},
     "outcome": "ok",
-    "ops": []
+    "ops": [
+     "flushDir:."
+    ]
    },
    {
     "outcome": {
@@ -1184,7 +1188,9 @@
    {
     "before": {},
     "outcome": "ok",
-    "ops": []
+    "ops": [
+     "flushDir:."
+    ]
    },
    {
     "outcome": {
@@ -1253,7 +1259,9 @@
    {
     "before": {},
     "outcome": "ok",
-    "ops": []
+    "ops": [
+     "flushDir:."
+    ]
    },
    {
     "outcome": {
@@ -1446,7 +1454,9 @@
    {
     "before": {},
     "outcome": "ok",
-    "ops": []
+    "ops": [
+     "flushDir:."
+    ]
    },
    {
     "outcome": {
@@ -1482,6 +1492,7 @@
      "append:doc-2.jsonl",
      "flush:doc-3.jsonl",
      "flush:doc-2.jsonl",
+     "flushDir:.",
      "append:main.jsonl"
     ]
    },
@@ -1541,6 +1552,7 @@
     "ops": [
      "append:task-5.jsonl",
      "flush:task-5.jsonl",
+     "flushDir:.",
      "append:main.jsonl"
     ]
    },
@@ -2329,7 +2341,9 @@
    {
     "before": {},
     "outcome": "ok",
-    "ops": []
+    "ops": [
+     "flushDir:."
+    ]
    },
    {
     "outcome": {
@@ -2360,6 +2374,7 @@
     "ops": [
      "append:doc-2.jsonl",
      "flush:doc-2.jsonl",
+     "flushDir:.",
      "append:main.jsonl"
     ]
    },
@@ -2405,6 +2420,7 @@
     },
     "outcome": "ok",
     "ops": [
+     "flushDir:.",
      "flush:main.jsonl"
     ]
    },
@@ -2429,6 +2445,7 @@
     },
     "outcome": "ok",
     "ops": [
+     "flushDir:.",
      "flush:main.jsonl",
      "write:doc-2.jsonl.reclaim",
      "flush:doc-2.jsonl.reclaim",
@@ -2451,7 +2468,9 @@
    {
     "before": {},
     "outcome": "ok",
-    "ops": []
+    "ops": [
+     "flushDir:."
+    ]
    },
    {
     "outcome": {
@@ -2482,6 +2501,7 @@
     "ops": [
      "append:doc-2.jsonl",
      "flush:doc-2.jsonl",
+     "flushDir:.",
      "append:main.jsonl"
     ]
    },
@@ -2527,6 +2547,7 @@
     },
     "outcome": "ok",
     "ops": [
+     "flushDir:.",
      "flush:main.jsonl"
     ]
    },
@@ -2551,6 +2572,7 @@
     },
     "outcome": "ok",
     "ops": [
+     "flushDir:.",
      "flush:main.jsonl",
      "write:doc-2.jsonl.reclaim",
      "flush:doc-2.jsonl.reclaim",
@@ -2573,7 +2595,9 @@
    {
     "before": {},
     "outcome": "ok",
-    "ops": []
+    "ops": [
+     "flushDir:."
+    ]
    },
    {
     "outcome": {
@@ -2604,6 +2628,7 @@
     "ops": [
      "append:doc-2.jsonl",
      "flush:doc-2.jsonl",
+     "flushDir:.",
      "append:main.jsonl"
     ]
    },
@@ -2647,6 +2672,7 @@
     "ops": [
      "append:doc-2.jsonl",
      "flush:doc-2.jsonl",
+     "flushDir:.",
      "append:main.jsonl"
     ]
    },
@@ -2670,6 +2696,7 @@
     "outcome": "ok",
     "ops": [
      "remove:doc-2.jsonl.reclaim",
+     "flushDir:.",
      "flush:main.jsonl",
      "write:doc-2.jsonl.reclaim",
      "flush:doc-2.jsonl.reclaim",
@@ -2692,7 +2719,9 @@
    {
     "before": {},
     "outcome": "ok",
-    "ops": []
+    "ops": [
+     "flushDir:."
+    ]
    },
    {
     "outcome": {
@@ -2723,6 +2752,7 @@
     "ops": [
      "append:doc-2.jsonl",
      "flush:doc-2.jsonl",
+     "flushDir:.",
      "append:main.jsonl"
     ]
    },
@@ -2766,6 +2796,7 @@
     "ops": [
      "append:doc-2.jsonl",
      "flush:doc-2.jsonl",
+     "flushDir:.",
      "append:main.jsonl"
     ]
    },
@@ -2789,6 +2820,7 @@
     "outcome": "ok",
     "ops": [
      "remove:doc-2.jsonl.reclaim",
+     "flushDir:.",
      "flush:main.jsonl",
      "write:doc-2.jsonl.reclaim",
      "flush:doc-2.jsonl.reclaim",

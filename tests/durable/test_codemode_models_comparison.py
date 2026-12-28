@@ -1,4 +1,4 @@
-"""DE38c2: the pinned ``codemode-models-v1`` comparison with Pi durable 1.5.0.
+"""DE38c2: the pinned ``codemode-models-v1`` comparison with Pi durable 1.12.0.
 
 ``tests/fixtures/durable/codemode-models-v1.expected.json`` is Pi's capture
 (``scripts/durable_reference/cases/codemode-models.mts`` over a verified

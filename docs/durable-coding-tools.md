@@ -267,7 +267,8 @@ wraps a port with `executable_tool(ToolRegistration(...))` itself.
   `[program, "-NoProfile", "-NonInteractive", "-ExecutionPolicy",
   "Bypass", "-Command", script]` for each program in turn, skipping one
   that cannot start (`spawn_error`), where the script is the UTF-8 output
-  prelude and the command.
+  prelude and the command. PowerShell's telemetry is off
+  (`POWERSHELL_TELEMETRY_OPTOUT=1`) unless `prepare` sets the variable.
 - **Output.** Every decoded chunk of both streams goes to the call's
   retained output as it arrives (`context.output(text, skipped)`). The
   call passes its window to the environment (`context.output_window`: the
@@ -437,8 +438,7 @@ the product cases and the SIGKILL after the intent on SQLite).
 
 ## The pinned comparison (DE33g)
 
-Two cases (a path with a leading `@`) follow Pi 1.12 instead of the pin; the
-test declares their exact observations. Phase `coding-tools-v1` runs Pi durable 1.5.0's `createCodingTools` tools
+Phase `coding-tools-v1` runs Pi durable 1.12.0's `createCodingTools` tools
 and `createPowerShellTool` and pipy's over the same 70 cases
 (`scripts/durable_reference/coding_tools_cases.py`): text reads (offsets,
 fractions, negative and huge offsets, truncation by lines and bytes, BOM,
@@ -464,12 +464,13 @@ projections (earlier DE33 decisions): a thrown error is Pi's form of
 pipy's `tool_error` result; reported and returned diagnostics form one
 list, `warn` is `warning`; an empty text result has no item; an image the
 processor re-encoded (Photon against Pillow) is compared by MIME type and
-dimensions only. Every result has at most one text block on both sides,
+dimensions only; output limits are compared as what applies, because Pi names
+its defaults for `read` and the shells and pipy leaves the fields unset. Every result has at most one text block on both sides,
 so decision 42 (several text blocks) does not reach the coding tools.
 
 ```sh
 uv run python scripts/durable_coding_tools_comparison.py \
-  --reference "$scratch/reference" --output "$scratch/coding-tools"
+  --reference "$scratch/current" --output "$scratch/coding-tools"
 uv run pytest -q tests/durable/test_coding_tools_comparison.py \
   tests/durable/test_coding_tools_phase.py
 ```

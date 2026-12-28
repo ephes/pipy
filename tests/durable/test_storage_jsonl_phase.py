@@ -32,7 +32,7 @@ def test_manifest_is_closed_and_current():
     config = m.manifest()
     assert set(config["closure"]) == m.CLOSURE
     assert set(config["sources"]) == m.SOURCES
-    assert config["reference_commit"] == m.o.PIN
+    assert config["reference_commit"] == m.current.PIN
 
 
 SRC = m.ROOT / "src"
@@ -107,9 +107,10 @@ def test_a_changed_closure_file_refuses(monkeypatch):
 
 
 def test_an_unverified_reference_refuses(tmp_path):
-    (tmp_path / "run.json").write_text(json.dumps({"status": "failed"}))
-    with pytest.raises(m.o.EvidenceError, match="Verified pinned reference"):
-        m.verified_snapshot(tmp_path)
+    """What ``test_pi_current.py`` checks refuses before Node runs anything."""
+    with pytest.raises(m.o.EvidenceError, match="Malformed reference layout"):
+        m.run(tmp_path, tmp_path / "output")
+    assert not (tmp_path / "output").exists()
 
 
 def fake(monkeypatch, tmp_path, *, captured=None, raw=None):
@@ -117,7 +118,13 @@ def fake(monkeypatch, tmp_path, *, captured=None, raw=None):
     (or the given value)."""
     snapshot = tmp_path / "reference/snapshot"
     snapshot.mkdir(parents=True)
-    monkeypatch.setattr(m, "verified_snapshot", lambda _: snapshot)
+
+    def verified(parent, reference, sources):
+        assert parent is m.o and reference == tmp_path / "reference"
+        assert sources == m.manifest()["sources"]
+        return snapshot
+
+    monkeypatch.setattr(m.current, "verified_snapshot", verified)
     monkeypatch.setattr(m.o, "verify_sources", lambda *_: None)
     seen = []
     node = m.o.contract.RUNTIME["node"]
@@ -253,9 +260,9 @@ def test_a_runtime_drift_is_invalid(monkeypatch, tmp_path):
         b"[NaN]",
         b'{"cases": {}}',
         b'{"pin": null, "node": null, "cases": null, "onNative": null}',
-        b'{"pin": "f9a26365568127461c47a07a37dcb42c140a3ac5", "node": "v26.13.0",'
+        b'{"pin": "145f6b3a1f9239e82e587ad60a17290227ae1b55", "node": "v26.13.0",'
         b' "cases": {"a": []}, "onNative": {"a": {}}}',
-        b'{"pin": "f9a26365568127461c47a07a37dcb42c140a3ac5", "node": "v26.13.0",'
+        b'{"pin": "145f6b3a1f9239e82e587ad60a17290227ae1b55", "node": "v26.13.0",'
         b' "cases": {"a": []}, "onNative": {}}',
     ],
 )

@@ -1,7 +1,7 @@
 """The DE33g cases of phase ``coding-tools-v1``.
 
 Prints the case list as JSON. ``coding_tools_capture.mts`` runs Pi durable
-1.5.0's ``createCodingTools`` tools (and ``createPowerShellTool``) over it,
+1.12.0's ``createCodingTools`` tools (and ``createPowerShellTool``) over it,
 each call over Pi's ``fakeApi`` and an in-memory fake environment, and
 prints the observations (``tests/fixtures/durable/coding-tools-v1.expected.json``);
 ``tests/durable/test_coding_tools_comparison.py`` runs pipy's tools over the

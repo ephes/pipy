@@ -1,6 +1,6 @@
 {
  "reference": {
-  "commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
+  "commit": "145f6b3a1f9239e82e587ad60a17290227ae1b55",
   "node": "v26.13.0",
   "capture": "scripts/durable_reference/coding_tools_capture.mts"
  },
@@ -56,7 +56,10 @@
       }
      ]
     },
-    "outputLimits": null,
+    "outputLimits": {
+     "maxLines": 2000,
+     "maxBytes": 51200
+    },
     "replay": "unsafe",
     "callers": null,
     "deferred": false,
@@ -135,7 +138,7 @@
    },
    {
     "name": "bash",
-    "description": "Execute a bash command in the current working directory. Returns combined stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
+    "description": "Execute a bash command in the current working directory. Returns combined stdout and stderr. The output you see is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
     "parameters": {
      "type": "object",
      "properties": {
@@ -157,11 +160,11 @@
      "properties": {
       "output": {
        "type": "string",
-       "description": "Combined stdout and stderr: the retained tail, as the model sees it"
+       "description": "Combined stdout and stderr, whole up to 1 MiB (or the tool's own byte limit, when higher). Longer output keeps its start and end around an omission marker; when the full output's file cannot be read, only its end."
       },
       "truncated": {
        "type": "boolean",
-       "description": "Whether earlier output was dropped"
+       "description": "Whether `output` omits part of the command's output"
       },
       "fullOutputPath": {
        "type": "string",
@@ -178,6 +181,8 @@
      ]
     },
     "outputLimits": {
+     "maxLines": 2000,
+     "maxBytes": 51200,
      "retain": "tail"
     },
     "replay": "unsafe",
@@ -236,7 +241,10 @@
       }
      ]
     },
-    "outputLimits": null,
+    "outputLimits": {
+     "maxLines": 2000,
+     "maxBytes": 51200
+    },
     "replay": "unsafe",
     "callers": null,
     "deferred": false,
@@ -315,7 +323,7 @@
    },
    {
     "name": "bash",
-    "description": "Execute a bash command in the current working directory. Returns combined stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
+    "description": "Execute a bash command in the current working directory. Returns combined stdout and stderr. The output you see is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
     "parameters": {
      "type": "object",
      "properties": {
@@ -337,11 +345,11 @@
      "properties": {
       "output": {
        "type": "string",
-       "description": "Combined stdout and stderr: the retained tail, as the model sees it"
+       "description": "Combined stdout and stderr, whole up to 1 MiB (or the tool's own byte limit, when higher). Longer output keeps its start and end around an omission marker; when the full output's file cannot be read, only its end."
       },
       "truncated": {
        "type": "boolean",
-       "description": "Whether earlier output was dropped"
+       "description": "Whether `output` omits part of the command's output"
       },
       "fullOutputPath": {
        "type": "string",
@@ -358,6 +366,8 @@
      ]
     },
     "outputLimits": {
+     "maxLines": 2000,
+     "maxBytes": 51200,
      "retain": "tail"
     },
     "replay": "unsafe",
@@ -368,7 +378,7 @@
   ],
   "powershell": {
    "name": "powershell",
-   "description": "Execute a PowerShell command in the current working directory. Returns combined stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
+   "description": "Execute a PowerShell command in the current working directory. Returns combined stdout and stderr. The output you see is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
    "parameters": {
     "type": "object",
     "properties": {
@@ -390,11 +400,11 @@
     "properties": {
      "output": {
       "type": "string",
-      "description": "Combined stdout and stderr: the retained tail, as the model sees it"
+      "description": "Combined stdout and stderr, whole up to 1 MiB (or the tool's own byte limit, when higher). Longer output keeps its start and end around an omission marker; when the full output's file cannot be read, only its end."
      },
      "truncated": {
       "type": "boolean",
-      "description": "Whether earlier output was dropped"
+      "description": "Whether `output` omits part of the command's output"
      },
      "fullOutputPath": {
       "type": "string",
@@ -411,6 +421,8 @@
     ]
    },
    "outputLimits": {
+    "maxLines": 2000,
+    "maxBytes": 51200,
     "retain": "tail"
    },
    "replay": "unsafe",
@@ -765,13 +777,7 @@
   },
   "read-at-path": {
    "result": {
-    "output": [
-     "at\n"
-    ],
-    "isError": false,
-    "details": null,
-    "structured": "at\n",
-    "diagnostics": []
+    "thrown": "ENOENT: no such file or directory, open '/work/@a.txt'"
    },
    "reported": [],
    "streamed": [],
@@ -893,7 +899,7 @@
      [
       "info",
       "image",
-      "Read image file [image/png]."
+      "Read image file a.png [image/png]."
      ]
     ]
    },
@@ -922,7 +928,9 @@
      }
     ],
     "isError": false,
-    "details": null,
+    "details": {
+     "imageUnsupportedByModel": "model"
+    },
     "structured": {
      "type": "image",
      "mimeType": "image/png",
@@ -937,7 +945,7 @@
      [
       "info",
       "image",
-      "Read image file [image/png]. The current model does not support images; it sees a placeholder instead."
+      "Read image file a.png [image/png]."
      ]
     ]
    },
@@ -981,7 +989,7 @@
      [
       "info",
       "image",
-      "Read image file [image/png]."
+      "Read image file a.png [image/png]."
      ]
     ]
    },
@@ -1025,7 +1033,7 @@
      [
       "info",
       "image",
-      "Read image file [image/gif]."
+      "Read image file a.gif [image/gif]."
      ]
     ]
    },
@@ -1161,7 +1169,7 @@
      [
       "info",
       "image",
-      "Read image file [image/png]."
+      "Read image file a.png [image/png]."
      ]
     ]
    },
@@ -1205,7 +1213,7 @@
      [
       "info",
       "image",
-      "Read image file [image/png]. Resized from 3000x100 to 2000x67. Multiply coordinates by 1.50 to map them to the original."
+      "Read image file long.png [image/png]. Resized from 3000x100 to 2000x67. Multiply coordinates by 1.50 to map them to the original."
      ]
     ]
    },
@@ -1249,7 +1257,7 @@
      [
       "info",
       "image",
-      "Read image file [image/png]. Converted from image/bmp to image/png."
+      "Read image file a.bmp [image/png]. Converted from image/bmp to image/png."
      ]
     ]
    },
@@ -1278,7 +1286,9 @@
      }
     ],
     "isError": false,
-    "details": null,
+    "details": {
+     "imageUnsupportedByModel": "model"
+    },
     "structured": {
      "type": "image",
      "mimeType": "image/png",
@@ -1293,7 +1303,7 @@
      [
       "info",
       "image",
-      "Read image file [image/png]. Resized from 3000x100 to 2000x67. Multiply coordinates by 1.50 to map them to the original. The current model does not support images; it sees a placeholder instead."
+      "Read image file long.png [image/png]. Resized from 3000x100 to 2000x67. Multiply coordinates by 1.50 to map them to the original."
      ]
     ]
    },
@@ -1350,9 +1360,13 @@
    "streamed": [],
    "exec": [],
    "files": {
-    "/work/a.txt": {
+    "/work/@a.txt": {
      "sha256": "d1a56fde9e6f2548350d4a07601eecbb6d2fc92024f974757ace74c2e5268a12",
      "bytes": 6
+    },
+    "/work/a.txt": {
+     "sha256": "01d09d19c2139a46aebfb577780d123d7396e97201bc7ead210a2ebff8239dee",
+     "bytes": 4
     }
    }
   },
@@ -2061,7 +2075,9 @@
       "try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\nWrite-Output 'héllo'"
      ],
      "cwd": "/work",
-     "env": {},
+     "env": {
+      "POWERSHELL_TELEMETRY_OPTOUT": "1"
+     },
      "inheritEnv": true,
      "timeout": null,
      "spill": {
@@ -2104,7 +2120,9 @@
       "try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\nGet-Date"
      ],
      "cwd": "/work",
-     "env": {},
+     "env": {
+      "POWERSHELL_TELEMETRY_OPTOUT": "1"
+     },
      "inheritEnv": true,
      "timeout": null,
      "spill": {
@@ -2124,7 +2142,9 @@
       "try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\nGet-Date"
      ],
      "cwd": "/work",
-     "env": {},
+     "env": {
+      "POWERSHELL_TELEMETRY_OPTOUT": "1"
+     },
      "inheritEnv": true,
      "timeout": null,
      "spill": {
@@ -2154,7 +2174,9 @@
       "try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\nGet-Date"
      ],
      "cwd": "/work",
-     "env": {},
+     "env": {
+      "POWERSHELL_TELEMETRY_OPTOUT": "1"
+     },
      "inheritEnv": true,
      "timeout": null,
      "spill": {
@@ -2174,7 +2196,9 @@
       "try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\nGet-Date"
      ],
      "cwd": "/work",
-     "env": {},
+     "env": {
+      "POWERSHELL_TELEMETRY_OPTOUT": "1"
+     },
      "inheritEnv": true,
      "timeout": null,
      "spill": {
@@ -2218,7 +2242,9 @@
       "try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\nexit 3"
      ],
      "cwd": "/work",
-     "env": {},
+     "env": {
+      "POWERSHELL_TELEMETRY_OPTOUT": "1"
+     },
      "inheritEnv": true,
      "timeout": null,
      "spill": {

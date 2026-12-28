@@ -1,24 +1,25 @@
 {
   "schema_version": 1,
-  "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
+  "reference_commit": "145f6b3a1f9239e82e587ad60a17290227ae1b55",
   "sources": {
-    "packages/codemode/src/types.ts": "4f1656c9ce14b2d566bf4567cee669a223ef21fc3f220fbd04a44503f8936c12",
+    "packages/codemode/src/types.ts": "f0dcea52d7397aa1b34bf62f8f6210d6ab3e3e383b6b519774df3527cd992a93",
     "packages/coding-agent/src/experimental/source-resolver.ts": "c584d52fb68860c0c6ae5dfbbcb6052fa104d6e34c7ef231b9e6eb7e0ec5b2a6",
-    "packages/durable/src/codemode/output.ts": "eab0bcbb9ee871a5c686f6b0e12ff4549d28ee15fa640b0411eb56ff7933423d",
-    "packages/durable/test/codemode.test.ts": "5b176b07a22cb794b15dd5ea17cd59cc5fd7d68521a5fbbc85da0835bff1d417"
+    "packages/durable/src/codemode/output.ts": "27e84b5339c25cd0ebfcd321ed2e0e459ec615756bf0469166d53d823a39c9db",
+    "packages/durable/test/codemode.test.ts": "6d957b35bb65ca52ac126f68bd9bc7fe1f541bc85fe1a626e95aa55f26fe7957"
   },
   "closure": {
-    "scripts/durable_codemode_output_comparison.py": "362952402cbd751ab14a947290e1ec590b0e8aabd1ad2a98d8e9a9cec095805d",
+    "scripts/durable_codemode_output_comparison.py": "b8ec59d10b93811e6df92f30c935ee49f67b6dc8f57e9101fc877f4119177929",
     "scripts/durable_pi_comparison.py": "dff7851979a327a2d8d853984923e092875a462ebbf81a65ab6940ae81fc39b7",
-    "scripts/durable_reference/codemode_output_capture.mts": "4fde41ec65ea530739f3684efc49e92998360f501adeb8c96edc84abe47f3ec3",
-    "scripts/durable_reference/codemode_output_cases.py": "b6318139607d7faa46a5881230bce69e9cf68aaab49283d2ae757db19390a104",
+    "scripts/durable_reference/codemode_output_capture.mts": "93ef185740b30d91895e3609a01d735e8858478a049b0a3db2bbda276311ff82",
+    "scripts/durable_reference/codemode_output_cases.py": "f3ea305bbbf2f92a951e72f8915c7278ae0eb7357ca4e1699149c100e611da43",
     "scripts/durable_reference_acceptance.py": "f616f596730c685c8c509df93f4e213df7ea8a446de70c9dbe583ab8a9d929a5",
     "scripts/durable_reference_contract.py": "d67d997afa327e70f60276ac16540537440f8ad4aa5ca0d5beb03726394e5bdd",
     "src/pipy_harness/native/codemode/outcome.py": "4187360fd3f518e6b89db6f451688400bfb8488b2a4a4a16dd48d334cd9bf200",
     "src/pipy_harness/native/codemode/result.py": "5562b918ef431107441615b026bcd00f7eab242639db8f81b1f4018ef598aa38",
     "src/pipy_harness/native/durable/codemode_output.py": "85c798277b765ff8105e3299f71cf167cdc823c5e728b9d1ba8a89d0171e71d9",
-    "tests/durable/test_codemode_output_comparison.py": "c8e199427e094719a996467d559a824682bda709db630809282f3e1f1371f18f",
-    "tests/durable/test_codemode_output_phase.py": "478acca3f31d481e9315d974d1101acf8dbe8940497127ceab5d8b08dde1aa52",
-    "tests/fixtures/durable/codemode-output-v1.expected.json": "e4df018b55650bb1b47d96d6ef1fa5eba529a7a62674a3b3f7ca3343a0fc0f46"
+    "tests/durable/test_codemode_output_comparison.py": "f9beaf3feeeddcc20e8397754508a38d1765646b24d158e04a14c401adecf650",
+    "tests/durable/test_codemode_output_phase.py": "1709b7ae015a88f22716ae18023c1033f419f208a8ae9dbfc11651e796e7c2c7",
+    "tests/fixtures/durable/codemode-output-v1.expected.json": "78c9ab9997f3684a11b38be72c4370ed228e341f244b2a26302e0dfa8176d7fc",
+    "scripts/durable_pi_current.py": "d4b773e99ed11bb1ffa7b15b3efe4b80886d38ddc4436160e99c949ef183a472"
   }
 }

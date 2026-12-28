@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 
-const pin = "f9a26365568127461c47a07a37dcb42c140a3ac5";
+const pin = "145f6b3a1f9239e82e587ad60a17290227ae1b55";
 const source = execFileSync("git", ["-C", process.argv[2], "show",
     pin + ":packages/durable/src/storage/jsonl/storage.ts"], { encoding: "utf8" });
 // encodeCommit is pure. Drop the backend imports from the test-only module copy,

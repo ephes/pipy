@@ -1,6 +1,6 @@
-// Captures Pi durable 1.5.0's edit core for tests/durable/test_coding_tools_edit.py (DE33b).
+// Captures Pi durable 1.12.0's edit core for tests/durable/test_coding_tools_edit.py (DE33b).
 //
-// Usage: node edit_core_capture.mts <pi checkout at f9a26365, `diff` 8.0.4 resolvable> <cases.json>
+// Usage: node edit_core_capture.mts <pi checkout at 145f6b3a, `diff` 8.0.4 resolvable> <cases.json>
 // Runs `packages/durable/src/tools/edit-diff.ts` as `edit.ts` does (and `generateUnifiedPatch` directly) and
 // `prepareEditArguments` of `edit.ts` (not exported, so its two functions are cut out of the source, their types
 // stripped), and prints the observed values as JSON.

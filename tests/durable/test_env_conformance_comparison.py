@@ -3,7 +3,7 @@
 Phase ``env-conformance-suite-v1``. The committed capture
 ``tests/fixtures/durable/env-conformance-suite-v1.expected.json`` (rerun over the
 pinned reference by ``scripts/durable_env_conformance_comparison.py``) holds
-Pi durable 1.5.0's case inventory (``createEnvConformance`` with symbolic
+Pi durable 1.12.0's case inventory (``createEnvConformance`` with symbolic
 links and listing on, in Pi's order, with each case's timeout) and the
 outcome of every case Pi registers for ``NodeExecutionEnv`` in
 ``env-node-conformance.test.ts`` on POSIX, once with the default watcher and

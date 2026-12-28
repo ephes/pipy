@@ -1,6 +1,6 @@
 """DE33c: Pi durable's ``read`` on the execution environment.
 
-Ported from Pi durable 1.5.0 (pin ``f9a26365``): ``test/tools-read-differential.test.ts``
+Ported from Pi durable 1.12.0 (pin ``145f6b3a``): ``test/tools-read-differential.test.ts``
 (the tool against the whole-file reference ``referenceRead`` over the same 400
 seeded random files, offsets and limits, and the animated PNG whose ``acTL``
 lies far beyond the header), the ``read`` cases of ``test/tools.test.ts``
@@ -371,10 +371,10 @@ def same_number(a, b) -> bool:
 
 
 def test_reads_what_pi_durables_read_gives_on_the_same_cases(tmp_path):
-    """The values Pi durable 1.5.0's own ``read`` gave on a NodeExecutionEnv
+    """The values Pi durable 1.12.0's own ``read`` gave on a NodeExecutionEnv
     for the differential's cases (``read_text_capture.mts``), case by case."""
     capture = json.loads(CAPTURE.read_text())
-    assert capture["pi"] == "durable 1.5.0 f9a26365"
+    assert capture["pi"] == "durable 1.12.0 145f6b3a"
     cases = iter(capture["cases"])
     env = LocalExecutionEnv(cwd=str(tmp_path))
     for seed in range(1, 401):
