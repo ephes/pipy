@@ -1648,8 +1648,8 @@ class TaskScheduler(TaskGraphViewing, SignalDelivery):
                     await owner.owned_wake.wait()
                     continue
                 with self._guard:
+                    # Kept: a call a gate held is reserved once per wake.
                     beside = child.task_id in owner.beside
-                    owner.beside.discard(child.task_id)
                 if not beside:
                     await self._execute(child)
                     continue

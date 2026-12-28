@@ -11,8 +11,8 @@ runs: every wake asks all handlers again (``tool_gates``).
 ``afterTool`` runs on every result the tool task writes, before the commit
 that stores it: an executed call's result (its failures included) and the
 error results the Harness writes itself (``tool_unavailable``,
-``invalid_arguments``, ``blocked``, ``interrupted``, ``restart_limit``).
-The first three have no output and one coded ``error`` diagnostic, whose
+``invalid_arguments``, ``blocked``, ``invalid_park``, ``interrupted``,
+``restart_limit``). The first four have no output and one coded ``error`` diagnostic, whose
 message the hooks read as ``ToolHookCall.message`` (DE24e2d). Each handler
 may return ``None`` (keep), a ``ProductContent`` or an
 ``AgentToolResultTransform``;

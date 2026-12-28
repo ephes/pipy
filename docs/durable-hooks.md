@@ -154,7 +154,8 @@ call has not started, and nothing of it needs a running process.
 task writes (see the open parity gap below), before the commit that stores
 its receipt: the result of an executed
 call (failures included) and the error results for `tool_unavailable`,
-`invalid_arguments`, `blocked`, `interrupted` and `restart_limit`. `call` is
+`invalid_arguments`, `blocked`, `invalid_park`, `interrupted` and
+`restart_limit`. `call` is
 a `ToolHookCall` with
 `id`, `name`, `arguments` (a fresh copy for each handler, which may hold
 values the durable JSON domain refuses, such as an integer beyond 2⁵³; for
@@ -162,7 +163,8 @@ values the durable JSON domain refuses, such as an integer beyond 2⁵³; for
 text when they are not JSON or nest beyond the parser; for refused
 `beforeTool` replacements, the replacement), `code`, which names the Harness's result
 (`None` for one the tool returned), `message`, the message of the Harness's
-diagnostic for `tool_unavailable`, `invalid_arguments` and `blocked`, whose
+diagnostic for `tool_unavailable`, `invalid_arguments`, `blocked` and
+`invalid_park`, whose
 results have no output, and for the `aborted`, `interrupted` and
 `abandoned` results of an abort (DE45c-R4; Pi carries it in the result's
 `diagnostics`;

@@ -8,6 +8,7 @@ the registry wakes it before its time.
 import asyncio
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from generation_support import admit, agent_of
@@ -15,7 +16,7 @@ from report_routes import report_routes_reset, route  # noqa: F401 - autouse
 from test_round_lane import concurrent_rig
 from test_tool_boundaries import isolated
 from test_tool_hooks import harness, hooked, model, results, tool_hooks
-from test_tool_nested import nested_definitions, tool_results
+from test_tool_nested import PLANS, nested_definitions, tool_results
 from tool_support import counts
 
 from pipy_harness.native.durable.live_tools import _status
@@ -94,17 +95,20 @@ class Chat:
     def rows(self):
         return [r.to_tree() for r in self.scheduler.inspect()]
 
+    def sleeping(self):
+        return [
+            row
+            for row in self.rows()
+            if row["kind"] == "pi.tool" and row["state"]["status"] == "sleeping"
+        ]
+
     def gated(self, *, nested=False):
         """The tool call that sleeps at its gates; the caller of a nested
         call keeps running."""
 
         def find():
             idle = nested or not self.scheduler.wake()["active"]
-            return idle and [
-                row
-                for row in self.rows()
-                if row["kind"] == "pi.tool" and row["state"]["status"] == "sleeping"
-            ]
+            return idle and self.sleeping()
 
         return waited(find, "no call sleeps")[0]
 
@@ -312,6 +316,37 @@ def test_a_nested_call_is_held_while_its_caller_waits(chat, how):
     assert chat.ran() == (0 if how == "deadline" else 1)
     (result,) = tool_results(chat.session, chat.conversation)
     assert (LATE in result.content.value) == (how == "deadline")
+
+
+def test_held_leaf_calls_run_beside_each_other_once_approved(chat, monkeypatch):
+    """Codemode's paid calls (DE38b5) overlap also after a gate held them."""
+
+    def leaves(nested_tools):
+        with ThreadPoolExecutor() as pool:
+            calls = [
+                pool.submit(nested_tools.execute, "keyed", {"x": x}, leaf=True)
+                for x in (2, 3)
+            ]
+            return [call.result() for call in calls]
+
+    monkeypatch.setitem(PLANS, "leaves", leaves)
+    both = threading.Barrier(2, timeout=10)
+    hooks = approvals([], only=nested).hooks[0].handlers.items()
+    chat.start(
+        definitions=nested_definitions(
+            chat.root,
+            "leaves",
+            hooks=hooks,
+            barrier=lambda _cut: both.wait(),
+            cut="invoke-before-effect",
+        )
+    )
+    held = waited(lambda: len(rows := chat.sleeping()) == 2 and rows)
+    for row in held:
+        chat.signal(row["id"], YES)
+    assert chat.done() == "completed"
+    (result,) = tool_results(chat.session, chat.conversation)
+    assert result.content.value.count(":False:") == 2
 
 
 def test_a_nested_call_that_cannot_wait_returns_the_error_to_its_caller(chat):

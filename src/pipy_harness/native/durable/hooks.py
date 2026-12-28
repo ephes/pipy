@@ -168,12 +168,12 @@ class ToolHookCall:
     parsed JSON value, or the raw text when it is not JSON). ``code`` tells
     ``afterTool`` the results the Harness wrote itself apart (native: Pi
     carries the code in the result): ``tool_unavailable``,
-    ``invalid_arguments``, ``blocked``, ``interrupted`` or
+    ``invalid_arguments``, ``blocked``, ``invalid_park``, ``interrupted`` or
     ``restart_limit``; ``None`` for a result the tool returned, its failures
     included. ``parent`` is the calling tool's call for a nested call,
     ``None`` for a model-issued one. ``message`` is the message of the
-    Harness's diagnostic for ``tool_unavailable``, ``invalid_arguments`` and
-    ``blocked``, whose results have no output (Pi's result carries it in
+    Harness's diagnostic for ``tool_unavailable``, ``invalid_arguments``,
+    ``blocked`` and ``invalid_park``, whose results have no output (Pi's result carries it in
     ``diagnostics``, DE24e2d), while that diagnostic applies: after a hook
     that made the result a success it is ``None`` (``code`` still names
     the Harness's result); ``None`` otherwise. ``started`` (native, Pi's
