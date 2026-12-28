@@ -83,6 +83,8 @@ if TYPE_CHECKING:
     from .tool_execution import ToolRegistration
 
 CODEMODE_TOOL_NAME = "codemode"
+# The text a script got from a schema-less tool was cut (Pi 1.8).
+NESTED_OUTPUT_TRUNCATED = "nested_output_truncated"
 CODEMODE_EXTENSION = "codemode"
 CODEMODE_SECTION = "codemode"
 # Pi ``obj({ code: str({ description: "Raw JavaScript source." }) },
@@ -250,6 +252,10 @@ class DurableCodemodeTool:
                 else source.max_output_tokens,
             )
         )
+        for message in stored.get("diagnostics", ()):
+            context.report_diagnostic(
+                severity="warning", message=message, code=NESTED_OUTPUT_TRUNCATED
+            )
         return ToolExecutionResult(
             request.tool_request_id,
             result_text(stored),

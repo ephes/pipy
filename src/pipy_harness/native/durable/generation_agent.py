@@ -357,12 +357,13 @@ def declarations(tools: Sequence[ToolDefinition]) -> list[Any]:
 
 
 def system_drafts(view: Any, prepared: PreparedAgent) -> list[dict[str, object]]:
-    """The ``pi.system`` entry drafts planned on ``view`` (Pi
-    ``planSystemEntries``)."""
-    from .prompt import plan_system_entries
+    """The ``pi.system`` entry draft planned on ``view`` (Pi
+    ``planSystemEntry``), if one is needed."""
+    from .prompt import plan_system_entry
 
     sections = prepared.sections_on(view.messages)
-    return plan_system_entries(view, sections, declarations(prepared.tools))
+    draft = plan_system_entry(view, sections, declarations(prepared.tools))
+    return [] if draft is None else [draft]
 
 
 async def append_system_entries(

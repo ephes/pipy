@@ -56,15 +56,12 @@ from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
 
 SCHEMA = {"type": "object", "properties": {"x": {"type": "integer"}}}
 PNG = png(8, 6)
-PLACEHOLDER_NOTE = (
-    " The current model does not support images; it sees a placeholder instead."
-)
 VISION = replace(generation_support.SPEC, input=("text", "image"))
 
 
-def shown(vision):
-    note = "" if vision else PLACEHOLDER_NOTE
-    return f"<harness>\n[info (image)] Read image file [image/png].{note}\n</harness>"
+# The text does not say whether the model takes images: it would stay wrong
+# after a switch to another model (Pi 1.6).
+SHOWN = "<harness>\n[info (image)] Read image file a.png [image/png].\n</harness>"
 
 
 class Look:
@@ -112,9 +109,9 @@ def test_an_image_result_settles_with_its_block_and_diagnostic(
     assert completed(rows)
     (result,) = tool_results(session, conversation)
     assert not result.is_error
-    assert result.content.value == shown(vision)
+    assert result.content.value == SHOWN
     image = ImageContent(to_base64(PNG), "image/png")
-    assert result.blocks == (image, TextContent(shown(vision)))
+    assert result.blocks == (image, TextContent(SHOWN))
     assert calls(tmp_path) == 1
     # The next provider request carries the image, or the placeholder for a
     # model without image input, and the rendered diagnostic.
@@ -123,7 +120,7 @@ def test_an_image_result_settles_with_its_block_and_diagnostic(
     assert (
         "(tool image omitted: model does not support images)" in later
     ) is not vision
-    assert json.dumps(shown(vision))[1:-1] in later
+    assert json.dumps(SHOWN)[1:-1] in later
 
 
 class Caller:
@@ -266,7 +263,7 @@ def test_a_sigkill_after_the_result_commits_keeps_it_and_does_not_run_again(
     assert read_back(tmp_path, conversation) == (conversation, first)
     (result,) = first
     assert result.blocks[0] == ImageContent(to_base64(PNG), "image/png")
-    assert result.content.value == shown(False)
+    assert result.content.value == SHOWN
     # Resume: the run continues from the stored result without the tool.
     generation, tool, _, source = setup(tmp_path, [look(tmp_path)], calls=("look",))
     session = Session(
@@ -279,4 +276,4 @@ def test_a_sigkill_after_the_result_commits_keeps_it_and_does_not_run_again(
     finally:
         session.close(timeout=10)
     assert calls(tmp_path) == 1
-    assert json.dumps(shown(False))[1:-1] in json.dumps(provider_bodies(tmp_path)[-1])
+    assert json.dumps(SHOWN)[1:-1] in json.dumps(provider_bodies(tmp_path)[-1])

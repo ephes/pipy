@@ -126,6 +126,30 @@ def _listed(agent: Agent[Any], name: str, nested: bool) -> DurableTool | None:
     return next((tool for tool in tools if tool.name == name), None)
 
 
+def unavailable_text(name: str, agent: Agent[Any] | None) -> str:
+    """What a call to a tool that did not resolve is told. For a direct call
+    ``agent`` is the phase's agent: when it offers code mode and lets only
+    scripts call the tool, the text says how to reach it, since the
+    ``codemode`` section names such tools and models call them directly (Pi
+    ``scriptOnlyHint``)."""
+    from pipy_harness.native.codemode.declarations import to_codemode_identifier
+
+    from .codemode_tool import CODEMODE_TOOL_NAME
+
+    text = f"Tool {name} is not available"
+    if (
+        agent is None
+        or _listed(agent, CODEMODE_TOOL_NAME, nested=False) is None
+        or _listed(agent, name, nested=False) is not None
+        or _listed(agent, name, nested=True) is None
+    ):
+        return text
+    return (
+        f"{text} as a direct tool call: call it from a {CODEMODE_TOOL_NAME} "
+        f"script, as `tools.{to_codemode_identifier(name)}(args)`"
+    )
+
+
 def _executable(task: _Tool, tool: DurableTool) -> _Registration | None:
     """What runs for a listed registry tool, if anything."""
     from .tool_execution import _capture

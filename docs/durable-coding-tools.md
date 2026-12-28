@@ -51,17 +51,18 @@ for a file whose content is an image):
   the structured value `{"type": "image", "data", "mimeType"}`, and an
   `image` info diagnostic. `READ_STRUCTURED_OUTPUT_SCHEMA` is Pi's
   structured output schema for `read` (text, or this image object; bridge
-  U53). The diagnostic reads `Read image file [image/png].`, followed by
-  `Converted from image/bmp to image/png.`, `Resized from 4000x1000 to
-  2000x500. Multiply coordinates by 2.00 to map them to the original.` or
-  `The current model does not support images; it sees a placeholder
-  instead.` as they apply. `read_image.as_tool_result` makes it a native
+  U53). The diagnostic reads `Read image file shots/a.png [image/png].`,
+  followed by `Converted from image/bmp to image/png.` or `Resized from
+  4000x1000 to 2000x500. Multiply coordinates by 2.00 to map them to the
+  original.` as they apply. For a model without image input, `details` is
+  `{"imageUnsupportedByModel": "<model id>"}`; the text does not say it,
+  because the stored result outlives a switch to another model. `read_image.as_tool_result` makes it a native
   tool result and reports the diagnostics through the tool context, so the
   durable projection shows them after the content:
 
   ```text
   <harness>
-  [info (image)] Read image file [image/png].
+  [info (image)] Read image file shots/a.png [image/png].
   </harness>
   ```
 

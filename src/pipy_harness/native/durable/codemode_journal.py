@@ -93,6 +93,7 @@ from dataclasses import dataclass
 from typing import Any, TypeVar, cast
 
 from pipy_harness.native.agent.content import NO_STRUCTURED_CONTENT
+from pipy_harness.native.codemode.declarations import to_codemode_identifier
 from pipy_harness.native.codemode.deterministic import (
     DeclaredTool,
     HostCall,
@@ -109,6 +110,8 @@ from pipy_harness.native.codemode.host_globals import (
 from pipy_harness.native.codemode.outcome import (
     CPU_SECONDS_MAX,
     CallStatus,
+    ErrorKind,
+    ScriptError,
     ScriptLimits,
     ScriptOutcome,
     ToolCallRecord,
@@ -143,7 +146,12 @@ from .codemode_model_tools import (
 )
 from .codemode_output import format_result, output_files
 from .env.types import ExecutionEnv
-from .tool_nested import NestedCallRefused, NestedWaitCancelled, admitted_call
+from .tool_nested import (
+    NestedCallRefused,
+    NestedWaitCancelled,
+    admitted_call,
+    listed_call,
+)
 
 Tree = dict[str, Any]
 T = TypeVar("T")
@@ -164,7 +172,7 @@ _CANCEL_POLL_SECONDS = 0.02
 # call's cancel event before the end is the script's outcome (decision 10).
 _FOREIGN_END_GRACE_SECONDS = 2.0
 
-DEADLINE_PASSED = "Script timed out: its deadline passed while it was interrupted."
+DEADLINE_PASSED = "its deadline passed while it was not running."
 LEGACY_START = "The script cannot resume: it was started by an earlier code mode."
 DIVERGED = "The script took a different path when resumed after a restart: "
 # DE36 decision 4: an unexpected error of an attempt is the call's result;
@@ -177,6 +185,11 @@ _NOT_STARTED: Any = object()
 _before_executor: Callable[[], None] | None = None
 # Pi ``ARGS_PREVIEW_CHARS``: arguments in a message are cut to this length.
 PREVIEW_CHARS = 200
+# Calls with cut text a result names (Pi ``MAX_TRUNCATION_EXAMPLES``), and
+# the length of a notice and of its spill path. Pi allows 2,048 characters
+# each; native's diagnostics share a smaller budget with the output.
+TRUNCATION_EXAMPLES = 5
+TRUNCATION_CHARS = 1024
 # Pi's cut of a call row's error text (decision 8).
 ERROR_CHARS = 500
 
@@ -287,6 +300,9 @@ class CodemodeCall:
         # ``details.calls`` (decision 8): a row per tool call, by id, and
         # when each was started or its keyed call began (monotonic s).
         self._rows: dict[int, Tree] = {}
+        # What each schema-less call with cut text says about the cut (Pi
+        # ``noteTruncation``): the script gets only the kept text.
+        self._truncated: dict[int, str] = {}
         self._row_clock: dict[int, float] = {}
         # Images each ``models.generate_images`` call returned, by call id
         # (Pi ``generatedImages``, ``countImages``; DE38b6), from its live
@@ -373,8 +389,37 @@ class CodemodeCall:
         deadline = self._start["deadline"]
         remaining = None if deadline is None else deadline - _now()
         if remaining is not None and remaining <= 0:
-            return await self._decide(stored_result(DEADLINE_PASSED, True))
+            return await self._timed_out()
         return await self._run_script(code, run_limits(limits, remaining))
+
+    async def _timed_out(self) -> Tree:
+        """End a call whose deadline passed while no worker ran with the
+        timeout, as the script's own failure (Pi ``timedOut``): the calls it
+        made are listed from their stored results, as a failed script lists
+        them (their effects are not undone). No worker starts and nothing
+        runs again; a call without a result is ``cancelled``. Every key an
+        attempt admitted is at most the last recorded count, and all are
+        read at one point, so the list is a state that existed."""
+
+        prefix = self._setup.call_id
+
+        async def read(tx: Any) -> list[Any]:
+            return [
+                (call_id, await listed_call(tx, f"c{call_id}", f"{prefix}/c{call_id}"))
+                for call_id in range(1, self._durable_issued + 1)
+            ]
+
+        for call_id, found in cast(list[Any], await self._commit(read)):
+            if found is None:
+                continue
+            name, arguments, result = found
+            call = HostCall(call_id, "tool", name, arguments)
+            self._row(call)
+            if result is not None:
+                self._returned(call, result)
+        return await self._complete(
+            ScriptOutcome(ScriptError(ErrorKind.TIMEOUT, DEADLINE_PASSED))
+        )
 
     def _found(self, found: Tree) -> None:
         """Take the pinned start and the journal as the first commit found
@@ -722,6 +767,8 @@ class CodemodeCall:
             "isError": not outcome.ok,
             "details": details,
         }
+        if self._truncated:
+            stored["diagnostics"] = _truncations(self._truncated)
         return await self._decide(
             stored, pending_writes(outcome.store_writes) if outcome.ok else None
         )
@@ -1027,6 +1074,8 @@ class CodemodeCall:
             _row_error(call.name, structured, result, outcome),
             failed=result.is_error,
         )
+        if not structured and result.truncated is not None:
+            self._truncated[call.id] = _truncation(call.name, result)
         return outcome
 
     def _deliver_replayed(self) -> None:
@@ -1485,6 +1534,27 @@ class CodemodeCall:
                 return False
             _seen("delivered", (self._journal_length, item.id))
         return True
+
+
+def _truncation(name: str, result: NestedToolResult) -> str:
+    """The notice of a call whose text was cut, with where all of it is."""
+
+    message = f"tools.{to_codemode_identifier(name)}: {result.truncated}"
+    message = _cut(message, TRUNCATION_CHARS)
+    if result.full_output is not None:
+        message += "\n" + _cut(result.full_output, TRUNCATION_CHARS)
+    return message
+
+
+def _truncations(notices: Mapping[int, str]) -> list[str]:
+    """The warnings of a stored outcome: the first calls in call order are
+    named, the others counted (Pi ``complete``)."""
+
+    named = [notices[call_id] for call_id in sorted(notices)[:TRUNCATION_EXAMPLES]]
+    omitted = len(notices) - len(named)
+    if omitted > 0:
+        named.append(f"Additional nested calls with truncated output: {omitted}.")
+    return named
 
 
 def _journal_change(

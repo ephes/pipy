@@ -50,7 +50,7 @@ from test_durable_codemode_tool import (
     runtime_paths,
     tool_of,
 )
-from test_durable_tool_search import DONE, Host, call
+from test_durable_tool_search import DONE, Host, call, entries, tool_results
 from test_tool_boundaries import isolated
 
 from pipy_harness.native.agent.content import (
@@ -350,6 +350,7 @@ class Plain:
             "text": ("plain text", False, NO_STRUCTURED_CONTENT, ()),
             "text-error": ("plain error", True, NO_STRUCTURED_CONTENT, ()),
             "long": ("0123456789", False, NO_STRUCTURED_CONTENT, ()),
+            "long-value": ("0123456789", False, {"n": 1}, ()),
             "pics": ("look", False, NO_STRUCTURED_CONTENT, (TextContent("look"), PNG)),
             "pics-error": (
                 "look",
@@ -383,6 +384,21 @@ class Typed(Plain):
 class Cut(Plain):
     name = "cut"
 
+    def invoke(self, request: Any, context: Any) -> ToolExecutionResult:
+        if request.arguments.get("spill"):
+            context.report_diagnostic(
+                severity="info", message="Full output: /tmp/cut.txt", code="full_output"
+            )
+        return super().invoke(request, context)
+
+
+class TypedCut(Typed):
+    name = "typed_cut"
+
+
+class Hidden(Plain):
+    name = "hidden"
+
 
 def before(call: Any, api: Any, context: Any) -> Any:
     if "/" in call.id and call.arguments.get("block"):
@@ -408,7 +424,12 @@ def after(call: Any, result: Any, api: Any, context: Any) -> Any:
 def mapping_registry(root: Path, reply_bytes: int | None = None) -> Registry[Any]:
     value: Registry[Any] = Registry()
     value.install(Extension("tool:echo", tools=(tool_of(Echo(root)),)))
-    for port, bound in ((Plain(), None), (Typed(), None), (Cut(), TAIL4)):
+    for port, bound in (
+        (Plain(), None),
+        (Typed(), None),
+        (Cut(), TAIL4),
+        (TypedCut(), TAIL4),
+    ):
         registration = ToolRegistration(
             port, "fixture." + port.name, "1", "safe", output_limits=bound
         )
@@ -585,6 +606,73 @@ def test_an_error_with_its_copy_past_the_reply_limit_has_no_property(session, tm
     ((kind, message, output),) = shown(result)["huge"]
     assert kind == "error" and output == "<absent>"
     assert message.startswith('Tool "plain" returned a result of ')
+
+
+# -- cut text (Pi 1.8) ----------------------------------------------------------------------
+
+
+def warnings_of(result: Any) -> str:
+    return str(result.content.value).partition("<harness>\n")[2]
+
+
+@needs_runtime
+def test_a_cut_text_is_warned_about_outside_the_script_value(session, tmp_path):
+    """Pi "reports schema-less truncation and a supplied spill path outside
+    the script value": the script keeps the cut text, the model is told."""
+    code = 'v = tools.cut({"mode": "long", "spill": True})\ntext(str(len(v)))\n'
+    result = run_live(session, tmp_path, code)
+    assert not result.is_error
+    assert "Output:\n\n4\n<harness>\n" in result.content.value
+    assert warnings_of(result) == (
+        "[warning (nested_output_truncated)] tools.cut: Output truncated to its "
+        "end\nFull output: /tmp/cut.txt\n</harness>"
+    )
+
+
+@needs_runtime
+def test_a_structured_tools_cut_preview_is_not_warned_about(session, tmp_path):
+    code = 'text(str(tools.typed_cut({"mode": "long-value"})))\n'
+    result = run_live(session, tmp_path, code)
+    assert result.content.value.endswith("Output:\n\n{'n': 1}")
+
+
+@needs_runtime
+def test_cut_texts_of_many_calls_are_counted_after_the_first_five(session, tmp_path):
+    code = (
+        'pending = [tools.cut.submit({"mode": "long"}) for _ in range(12)]\n'
+        "for each in pending:\n    each.result()\n"
+    )
+    shown = warnings_of(run_live(session, tmp_path, code))
+    assert shown.count("tools.cut: Output truncated") == 5
+    assert "Additional nested calls with truncated output: 7." in shown
+
+
+# -- a direct call of a tool only scripts may call (Pi 1.11) ---------------------------------
+
+
+@needs_runtime
+@pytest.mark.parametrize("offered", [True, False], ids=["codemode", "no-codemode"])
+def test_a_direct_call_of_a_script_only_tool_says_how_to_reach_it(
+    session, tmp_path, offered
+):
+    value = mapping_registry(tmp_path)
+    only = ToolRegistration(Hidden(), "fixture.hidden", "1", "safe")
+    value.install(
+        Extension("tool:hidden", tools=(executable_tool(only, callers=("tools",)),))
+    )
+    if not offered:
+        value.uninstall("codemode")
+    responses = [call("hidden", {}), call("absent", {}), DONE]
+    host = Host(session, tmp_path, responses, value)
+    cid = host.create()
+    host.submit(cid)
+    hidden, absent = (r.content.value for r in tool_results(entries(session, cid)))
+    hint = (
+        " as a direct tool call: call it from a codemode script, as "
+        "`tools.hidden(args)`"
+    )
+    assert f"Tool hidden is not available{hint if offered else ''}\n" in hidden
+    assert "Tool absent is not available\n" in absent
 
 
 # -- the rows ---------------------------------------------------------------------------------

@@ -465,6 +465,58 @@ def test_the_search_text_is_the_description_and_the_schema_text():
     )
 
 
+def _referring(properties, definitions):
+    schema = {"type": "object", "properties": properties, "$defs": definitions}
+    return search_text(
+        ToolDefinition("t", "Inspect records", schema, schema_mode="foreign")
+    )
+
+
+def test_the_search_text_follows_local_references():
+    """Pi ranking.test.ts "schema references in the search text" (#11803)."""
+    ref = "#/$defs/"
+    mode = {"mode": {"type": "string", "description": "reconciliation"}}
+    assert (
+        _referring(
+            {"options": {"$ref": ref + "options"}},
+            {"options": {"type": "object", "properties": mode}},
+        )
+        == "Inspect records options mode reconciliation"
+    )
+    assert (
+        _referring(
+            {"range": {"$ref": ref + "date~1range"}},
+            {"date/range": {"description": "fiscal period"}},
+        )
+        == "Inspect records range fiscal period"
+    )
+    # Recursive and shared definitions are read once.
+    children = {"children": {"type": "array", "items": {"$ref": ref + "node"}}}
+    assert (
+        _referring(
+            {
+                "root": {"$ref": ref + "node"},
+                "other": {"$ref": ref + "node"},
+                "self": {"$ref": "#"},
+            },
+            {"node": {"description": "tree node", "properties": children}},
+        )
+        == "Inspect records root tree node children other self"
+    )
+    # Unreferenced definitions, remote and missing references add nothing.
+    assert (
+        _referring(
+            {
+                "remote": {"$ref": "https://example.com/schema.json#/$defs/x"},
+                "missing": {"$ref": ref + "missing"},
+                "malformed": {"$ref": ref + "%E0%A4%A"},
+            },
+            {"unused": {"description": "reconciliation"}},
+        )
+        == "Inspect records remote missing malformed"
+    )
+
+
 # -- Pi tool-search.test.ts --------------------------------------------------------
 
 

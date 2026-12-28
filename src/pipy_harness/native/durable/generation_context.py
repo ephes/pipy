@@ -185,8 +185,9 @@ def _authorized_tools(
     ``planTools`` after a catalog change; Anthropic's native tool changes
     send it as written). No anchor may
     declare a name twice (a leading anchor's additions are sent as
-    written), and the final replay must offer exactly the authorized tools
-    in order.
+    written), and the final replay must offer exactly the authorized tools.
+    Their order may differ: a tool keeps the place the model has it in
+    (``prompt.py``), and :func:`_in_shown_order` sends them so.
     """
 
     # The names every provider projection filters out of declarations.
@@ -210,8 +211,28 @@ def _authorized_tools(
             ):
                 _fail()
     final = tuple(tool for tool in current_tools(messages) if tool.name not in hidden)
-    if final != tuple(authorized.values()):
+    if {tool.name: tool for tool in final} != authorized:
         _fail()
+
+
+def _in_shown_order(
+    request: ProviderRequest, anchors: tuple[ProviderSystemMessage, ...]
+) -> ProviderRequest:
+    """``request`` with its tools in the replay's order (Pi's
+    ``getCurrentTools``), so a provider that gets one list is sent the one
+    its prompt cache holds; tools the replay does not show follow."""
+
+    tools = {tool.name: tool for tool in request.available_tools}
+    shown = [
+        tool.name
+        for tool in current_tools(anchor.message for anchor in anchors)
+        if tool.name in tools
+    ]
+    names = dict.fromkeys((*shown, *tools))
+    ordered = tuple(tools[name] for name in names)
+    if ordered == request.available_tools:
+        return request
+    return replace(request, available_tools=ordered)
 
 
 def _with_system(
@@ -247,7 +268,7 @@ def _with_system(
     if any(anchor.position > len(history) for anchor in anchors):
         _fail()
     return replace(
-        request,
+        _in_shown_order(request, anchors),
         system_prompt=prompt + suffix,
         messages=history,
         system_messages=anchors,

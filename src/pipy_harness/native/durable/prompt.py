@@ -3,22 +3,22 @@
 Generation keeps the model's system prompt and tool set in the transcript as
 ``pi.system`` entries. Replaying their system messages in order yields the
 sections and tools in effect. Before a request, the desired sections and
-tools are compared with that replay and the entries that close the gap are
+tools are compared with that replay and the entry that closes the gap is
 planned:
 
 * after a head marker with no later ``pi.system`` entry in context, one
-  complete baseline that omits every retained earlier ``pi.system`` entry,
-  written even when it restates the replayed values;
-* otherwise, when a minimal section patch would leave a different order,
-  one entry removing every shown section and one re-adding every desired
-  section in order;
-* otherwise the minimal patch of changed values and ``None`` removals, or
-  nothing.
+  complete baseline in the desired order that omits every retained earlier
+  ``pi.system`` entry, written even when it restates the replayed values;
+* otherwise the minimal patch (Pi 1.9): changed values, new sections and
+  ``None`` removals, with the new and changed tool declarations added and the
+  gone and changed ones removed; or nothing.
 
-Tool changes ride on the last planned entry, or on one entry of their own.
-A changed declaration is removed and re-added; when replay would not yield
-the desired order, every offered tool is removed and every desired tool
-re-added in order. The planning is pure.
+A section keeps the place the model has it in, also when its value changes;
+a new one, or one that comes back, appends. A tool keeps its place unless its
+declaration changed: new and changed ones append. So the shown order may
+differ from the desired one until the next baseline: restating everything to
+restore the order would send the whole prompt or tool set again for no change
+in meaning. The planning is pure.
 """
 
 from __future__ import annotations
@@ -143,48 +143,36 @@ class _ToolChanges:
 def _plan_tools(
     offered: Sequence[AgentToolDeclaration], desired: Sequence[AgentToolDeclaration]
 ) -> _ToolChanges:
+    """pi-ai ``getToolStateChanges``: a changed declaration is a removal
+    followed by an addition; order is not compared."""
+
+    shown = {tool.name: tool for tool in offered}
     wanted = {tool.name: tool for tool in desired}
-    kept = [tool for tool in offered if wanted.get(tool.name) == tool]
-    kept_names = {tool.name for tool in kept}
-    added = [tool for tool in desired if tool.name not in kept_names]
-    replayed = [*kept, *added]
-    if any(tool.name != desired[index].name for index, tool in enumerate(replayed)):
-        return _ToolChanges(tuple(tool.name for tool in offered), tuple(desired))
     return _ToolChanges(
-        tuple(tool.name for tool in offered if tool.name not in kept_names),
-        tuple(added),
+        tuple(tool.name for tool in offered if wanted.get(tool.name) != tool),
+        tuple(tool for tool in desired if shown.get(tool.name) != tool),
     )
 
 
 def _plan_sections(
     shown: Mapping[str, str], desired: Mapping[str, str]
-) -> list[tuple[tuple[str, str | None], ...]]:
-    patched_order = [key for key in shown if key in desired] + [
-        key for key in desired if key not in shown
+) -> tuple[tuple[str, str | None], ...]:
+    patch: list[tuple[str, str | None]] = [
+        (key, desired.get(key))
+        for key, value in shown.items()
+        if desired.get(key) != value
     ]
-    if patched_order != list(desired):
-        return [
-            tuple((key, None) for key in shown),
-            tuple(desired.items()),
-        ]
-    patch: list[tuple[str, str | None]] = []
-    for key, value in shown.items():
-        following = desired.get(key)
-        if following != value:
-            patch.append((key, following))
     patch.extend((key, value) for key, value in desired.items() if key not in shown)
-    return [tuple(patch)] if patch else []
+    return tuple(patch)
 
 
 def _draft(
-    sections: tuple[tuple[str, str | None], ...] | None,
-    tools: _ToolChanges | None,
+    sections: tuple[tuple[str, str | None], ...],
+    tools: _ToolChanges,
     edits: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
     message = AgentSystemMessage(
-        sections=sections or (),
-        tools_added=() if tools is None else tools.added,
-        tools_removed=() if tools is None else tools.removed,
+        sections=sections, tools_added=tools.added, tools_removed=tools.removed
     )
     draft: dict[str, object] = {
         "kind": SYSTEM_KIND,
@@ -195,15 +183,16 @@ def _draft(
     return draft
 
 
-def plan_system_entries(
+def plan_system_entry(
     view: ContextView,
     desired: Mapping[str, str],
     tools: Sequence[AgentToolDeclaration],
-) -> list[dict[str, object]]:
-    """Pi ``planSystemEntries``: the ``pi.system`` entry drafts to append.
+) -> dict[str, object] | None:
+    """Pi ``planSystemEntry``: the ``pi.system`` entry draft to append, or
+    ``None`` when nothing needs it.
 
-    After appending them in order, replaying ``view``'s messages with theirs
-    yields ``desired`` and ``tools`` in values and order.
+    After appending it, replaying ``view``'s messages with its message yields
+    ``desired`` and ``tools`` in values.
     """
 
     names = [tool.name for tool in tools]
@@ -219,14 +208,9 @@ def plan_system_entries(
             for entry in view.entries
             if entry.to_tree()["kind"] == SYSTEM_KIND
         ]
-        return [_draft(tuple(desired.items()), _ToolChanges((), tuple(tools)), edits)]
+        return _draft(tuple(desired.items()), _ToolChanges((), tuple(tools)), edits)
     sections = _plan_sections(replay_sections(view.messages), desired)
     changes = _plan_tools(current_tools(view.messages), tools)
-    if not changes.removed and not changes.added:
-        return [_draft(patch, None) for patch in sections]
-    if not sections:
-        return [_draft(None, changes)]
-    return [
-        _draft(patch, changes if index == len(sections) - 1 else None)
-        for index, patch in enumerate(sections)
-    ]
+    if not sections and not changes.removed and not changes.added:
+        return None
+    return _draft(sections, changes)

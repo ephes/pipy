@@ -134,8 +134,9 @@ Each normal transport call receives one logical attempt allowance; an
 adapter's bounded transport fallback stays inside it (Codex: at most three
 adapter transport starts). The native
 error classifier excludes billing failures and context overflow from reissue.
-Its patterns are pi-ai's at the 1.5.0 pin (`retry.ts`, `overflow.ts`; U61
-adds Zhipu's usage-limit code `1308` and LiteLLM's
+Its patterns are pi-ai's at release 1.12.0 (`retry.ts`, `overflow.ts`; B10 in the
+[1.12 bridge](specs/2026-12-28-durable-release-1.12-bridge.md); U61 had added
+Zhipu's usage-limit code `1308` and LiteLLM's
 `ContextWindowExceededError`). pipy's error messages never carry the
 provider's prose, so the HTTP adapter runs the overflow, provider-limit and
 retry patterns over the status and the whole raw error body where it reads

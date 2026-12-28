@@ -37,6 +37,25 @@ what is ported and what is missing.
   loss could keep a commit and lose the name of the file it had just created,
   and the store then refused to open.
 - Listing a directory no longer fails when an entry is removed meanwhile.
+- A changed prompt section or tool is sent alone. Before, one change in the
+  middle, or only another order, removed and sent all sections or tools after
+  it again, which cost tokens and the provider's prompt cache.
+- More provider failures are retried, and some that a retry cannot help are
+  not, in durable and ordinary sessions. More overflow messages are recognized.
+- `read` names the image file it read (`Read image file a.png [image/png].`).
+  That the model takes no images is a detail of the result, not its text, which
+  stayed wrong after a switch to another model.
+- `tool_search` finds a tool by the parameters its schema keeps under `$defs`,
+  as many MCP servers do. A script's search within one namespace no longer
+  matches every tool through the namespace's own description.
+- Code mode warns when the text a script got from a tool was cut, and names the
+  file with the whole text.
+- When the model calls a tool directly that only scripts may call, the error
+  says how to call it from a script.
+- A script whose deadline passed while pipy was not running now lists the calls
+  it had made.
+- `ConversationTranscript` shows one gap for one run of missing entries and
+  keeps the `earlier` marker.
 
 ### Tests
 

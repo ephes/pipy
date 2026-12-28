@@ -1,8 +1,8 @@
-"""The client transcript over conversation views (DE28d, Pi 1.5 ``ConversationTranscript``).
+"""The client transcript over conversation views (DE28d, Pi ``ConversationTranscript``).
 
-Semantics adapted from Pi durable 1.5.0 ``packages/durable/src/harness/transcript.ts``
+Semantics adapted from Pi durable 1.12.0 ``packages/durable/src/harness/transcript.ts``
 (``ConversationTranscript``, ``TranscriptItem``, ``TranscriptView``,
-``EntryLoader``) and spec §9.3 at f9a26365568127461c47a07a37dcb42c140a3ac5,
+``EntryLoader``) at 145f6b3a1f9239e82e587ad60a17290227ae1b55,
 MIT Copyright (c) 2025 Mario Zechner; notice:
 tests/fixtures/durable/UPSTREAM-LICENSE.txt.
 
@@ -15,15 +15,18 @@ dropped its oldest entries keeps them here.
 
 A window whose ``before`` lies past the newest entry the client has does not
 continue it (after a stall, an overflow or a reconnect): the entries in
-between become a gap. Nothing counts entries or computes ranges from entry
-IDs, which have holes; only exclusive bounds become the inclusive bounds of an
-entry query. After a drop, a new watch with ``resume`` as its window continues
-the transcript.
+between become a gap, one per run of missing entries. An empty window only
+says that entries reach its ``before``: one past ``newest`` opens or widens the
+gap up to it, any other changes nothing (it may be an older value). Nothing
+counts entries or computes ranges from entry IDs, which have holes; only
+exclusive bounds become the inclusive bounds of an entry query. After a drop, a
+new watch with ``resume`` as its window continues the transcript.
 
 A merge costs O(items) and never re-sorts or re-fetches; a merge,
 ``load_earlier()`` or ``fill_gap()`` that adds nothing returns the previous
-``items``. Concurrent ``load_earlier()`` calls, or ``fill_gap()`` calls for one
-gap, share one load, so a placeholder that stays visible does not fetch twice.
+``items``. Concurrent ``load_earlier()`` calls, or ``fill_gap()`` calls that
+resolve to one gap start, share one load, so a placeholder that stays visible
+does not fetch twice.
 
 Python spelling, documented decisions (docs/specs/2026-12-07-durable-de28-slices.md):
 
@@ -92,6 +95,18 @@ class TranscriptEarlier:
 EARLIER: Final = TranscriptEarlier()
 
 TranscriptItem = TranscriptEntry | TranscriptGap | TranscriptEarlier
+
+
+@dataclass(slots=True, eq=False)
+class _Missing:
+    """A gap as the transcript keeps it: entries may be missing at IDs in
+    (``item.after``, ``last``]; the IDs after ``last`` and before
+    ``item.up_to`` hold none (a window's ``before`` showed it). ``item`` is
+    what ``items`` shows. ``last`` drops in place when a window shows that
+    fewer IDs may be missing while the item stays."""
+
+    item: TranscriptGap
+    last: float
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -170,8 +185,9 @@ class ConversationTranscript:
         # Every entry held, in ID order, as items, and their IDs.
         self._entries: list[TranscriptEntry] = []
         self._ids: set[int] = set()
-        # Gaps in ID order; each is an immutable item, replaced when it shrinks.
-        self._gaps: list[TranscriptGap] = []
+        # Gaps in ID order, a held entry between each two; a gap's item is
+        # replaced only when its bounds change.
+        self._gaps: list[_Missing] = []
         self._started = False
         # Exclusive lower bound of the known range: entries at or below it are
         # not loaded; ``-inf`` at the start.
@@ -183,7 +199,8 @@ class ConversationTranscript:
         self._last: ConversationView | None = None
         self._view: TranscriptView | None = None
         self._earlier: asyncio.Future[TranscriptView] | None = None
-        self._filling: dict[tuple[int, int], asyncio.Future[TranscriptView]] = {}
+        # The loads of gaps under way, by the ID the gap starts after.
+        self._filling: dict[int, asyncio.Future[TranscriptView]] = {}
 
     @property
     def newest(self) -> int | None:
@@ -218,8 +235,11 @@ class ConversationTranscript:
         self._last = view
         entries, before = view.entries, view.before
         low = _NONE if before is None else before
-        high = entries[-1].id if entries else low
-        self._cover(low, high, entries)
+        # An empty window only says that entries reach its ``before``, as of its
+        # value: past ``newest`` that is news (a gap up to it); otherwise it may
+        # be an older value, after which entries came, so it tells nothing.
+        if entries or not self._started or low > self._tail:
+            self._cover(low, entries[-1].id if entries else low, entries)
         return self._result()
 
     def load_earlier(
@@ -269,11 +289,15 @@ class ConversationTranscript:
         loop = asyncio.get_running_loop()
         if type(gap) is not TranscriptGap:
             raise TypeError("Expected a TranscriptGap")
-        current = next(
-            (g for g in self._gaps if g.after == gap.after and g.up_to == gap.up_to),
+        # The gap itself, else the one whose missing IDs meet those the stale
+        # descriptor's query would ask for.
+        current = next((g for g in self._gaps if g.item == gap), None) or next(
+            (
+                g
+                for g in self._gaps
+                if max(g.item.after, gap.after) + 1 <= min(g.last, gap.up_to - 1)
+            ),
             None,
-        ) or next(
-            (g for g in self._gaps if g.after < gap.up_to and gap.after < g.up_to), None
         )
         if current is None:
             if self._last is None:
@@ -281,37 +305,34 @@ class ConversationTranscript:
                     loop, RuntimeError("ConversationTranscript: merge a view first")
                 )
             return _done(loop, self._result())
-        # Keyed by the gap the call resolved to, so a stale descriptor and the
-        # current one share the load.
-        key = (current.after, current.up_to)
-        running = self._filling.get(key)
+        after = current.item.after
+        # A load from the same start serves this gap, also once a window shrank
+        # or widened it: its page is the gap's first either way, and what a
+        # widened gap misses past it stays a gap to load next.
+        running = self._filling.get(after)
         if running is not None:
             return running
-        filling = loop.create_task(self._fill(current, cancel))
-        self._filling[key] = filling
+        filling = loop.create_task(self._fill(after, int(current.last), cancel))
+        self._filling[after] = filling
 
         def settled(_: object) -> None:
-            if self._filling.get(key) is filling:
-                del self._filling[key]
+            if self._filling.get(after) is filling:
+                del self._filling[after]
 
         filling.add_done_callback(settled)
         return filling
 
     async def _fill(
-        self, gap: TranscriptGap, cancel: CancelView | None
+        self, after: int, last: int, cancel: CancelView | None
     ) -> TranscriptView:
-        query = {
-            "minEntryId": gap.after + 1,
-            "maxEntryId": gap.up_to - 1,
-            "order": "ascending",
-        }
+        query = {"minEntryId": after + 1, "maxEntryId": last, "order": "ascending"}
         page = await self._page(query, cancel)
         items = list(page.items)
         # No next page, or an empty one: nothing else is missing.
         if page.next is None or not items:
-            self._cover(gap.after, gap.up_to - 1, items)
+            self._cover(after, last, items)
         else:
-            self._cover(gap.after, items[-1].id, items)
+            self._cover(after, items[-1].id, items)
         return self._result()
 
     async def _page(
@@ -328,72 +349,99 @@ class ConversationTranscript:
         """Every entry with an ID in (``lo``, ``hi``] is known, ``added`` those in ID order.
 
         Hold the new ones, shrink the gaps they fill, extend the known range,
-        and open a gap where the range does not continue it.
+        and open a gap where the range does not continue it (up to ``lo``, a
+        window's ``before``, which is an entry the client lacks).
         """
         fresh = [entry for entry in added if entry.id not in self._ids]
         self._ids.update(entry.id for entry in fresh)
         held = self._entries
-        # New entries past every held one: the items grow at their end.
-        appended = not fresh or not held or fresh[0].id > held[-1].entry.id
+        past_held = not fresh or not held or fresh[0].id > held[-1].entry.id
         items = [TranscriptEntry(entry) for entry in fresh]
         if items:
-            self._entries = held + items if appended else _merge_by_id(held, items)
+            self._entries = held + items if past_held else _merge_by_id(held, items)
         rebuild = False
         if not self._started or (not held and not self._gaps and lo >= self._tail):
             # The first range, or one after an empty transcript: it is all the
-            # client knows.
-            rebuild = not self._started or lo != self._low
+            # client knows. It rebuilds the items only when the ``EARLIER``
+            # marker comes or goes; new entries are appended.
+            rebuild = not self._started or (lo == _NONE) != (self._low == _NONE)
             self._started = True
             self._low = lo
             self._tail = max(self._tail, hi)
         elif lo > self._tail:
-            # Past the newest known ID: what lies between is missing.
-            up_to = added[0].id if added else lo + 1
-            self._gaps = [*self._gaps, _gap(self._tail, up_to)]
+            self._open_gap(lo, added)
             self._tail = hi
             rebuild = True
-        elif hi != _NONE and hi < self._low:
-            # Below the oldest known ID: what lies between is missing.
-            up_to = next(
-                (item.entry.id for item in held if item.entry.id > hi), self._low + 1
-            )
-            self._gaps = [_gap(hi, up_to), *self._gaps]
+        elif hi < self._low:
+            # Below the oldest known ID: entries up to it are missing.
+            up_to = held[0].entry.id if held else self._low + 1
+            self._gaps = [_missing(hi, self._low, up_to), *self._gaps]
             self._low = lo
             rebuild = True
         else:
-            gaps = self._subtract(lo, hi)
-            if gaps is not self._gaps:
-                self._gaps = gaps
-                rebuild = True
-            if lo < self._low:
-                self._low = lo
-                rebuild = True
-            if hi > self._tail:
-                self._tail = hi
-        if rebuild or not appended:
+            rebuild = self._join(lo, hi)
+        # New entries past every held one lie past every gap, or fill one, which
+        # changes the gaps: the items grow at their end.
+        if rebuild or not past_held:
             self._items = self._build()
         elif items:
             self._items = self._items + tuple(items)
 
-    def _subtract(self, lo: float, hi: float) -> list[TranscriptGap]:
-        """The gaps without (``lo``, ``hi``]; the same list when none changes."""
+    def _open_gap(self, lo: float, added: Sequence[EntryRecord]) -> None:
+        """Past the newest known ID: entries up to ``lo`` are missing. A gap
+        ending at the newest known ID (an empty window's ``before``, no entry
+        held after it) widens: one run of missing entries, one gap."""
+        up_to = added[0].id if added else lo + 1
+        trailing = self._gaps[-1] if self._gaps else None
+        if trailing is not None and trailing.last == self._tail:
+            widened = _missing(trailing.item.after, lo, up_to)
+            self._gaps = [*self._gaps[:-1], widened]
+        else:
+            self._gaps = [*self._gaps, _missing(self._tail, lo, up_to)]
+
+    def _join(self, lo: float, hi: float) -> bool:
+        """A range that meets the known one; whether the items must be rebuilt."""
+        gaps = self._subtract(lo, hi)
+        rebuild = gaps is not self._gaps
+        self._gaps = gaps
+        if lo < self._low:
+            # A lower start changes the items only at the transcript's start,
+            # where the marker goes; new entries are merged in either way.
+            rebuild = rebuild or lo == _NONE
+            self._low = lo
+        self._tail = max(self._tail, hi)
+        return rebuild
+
+    def _subtract(self, lo: float, hi: float) -> list[_Missing]:
+        """The gaps without (``lo``, ``hi``]; a gap whose item stays keeps it,
+        and the same list when no item changes."""
         if hi <= lo:
             return self._gaps
         changed = False
-        gaps: list[TranscriptGap] = []
+        gaps: list[_Missing] = []
         for gap in self._gaps:
-            # Missing: IDs in (after, up_to); known now: IDs in (lo, hi].
-            if hi <= gap.after or lo + 1 >= gap.up_to:
+            if hi <= gap.item.after or lo >= gap.last:
+                gaps.append(gap)
+                continue
+            # What stays missing below the range, shown up to the first entry
+            # held past it (right after it without one); and what stays above.
+            up_to: float | None = None
+            if lo > gap.item.after:
+                up_to = next(
+                    (i.entry.id for i in self._entries if i.entry.id > lo), lo + 1
+                )
+            if up_to == gap.item.up_to and hi >= gap.last:
+                # The range only shows that the IDs after ``lo`` hold none (a
+                # window whose ``before`` lies in the gap, its first entry the
+                # one the gap shows up to): the item stays.
+                gap.last = lo
                 gaps.append(gap)
                 continue
             changed = True
-            if lo > gap.after:
-                first_known = next(
-                    (i.entry.id for i in self._entries if i.entry.id > lo), lo + 1
-                )
-                gaps.append(_gap(gap.after, min(gap.up_to, first_known)))
-            if hi + 1 < gap.up_to:
-                gaps.append(_gap(hi, gap.up_to))
+            if up_to is not None:
+                gaps.append(_missing(gap.item.after, lo, up_to))
+            if hi < gap.last:
+                gaps.append(_missing(hi, gap.last, gap.item.up_to))
         return gaps if changed else self._gaps
 
     def _build(self) -> tuple[TranscriptItem, ...]:
@@ -402,11 +450,11 @@ class ConversationTranscript:
         items: list[TranscriptItem] = [] if self._low == _NONE else [EARLIER]
         gaps, at = self._gaps, 0
         for item in self._entries:
-            while at < len(gaps) and gaps[at].after < item.entry.id:
-                items.append(gaps[at])
+            while at < len(gaps) and gaps[at].item.after < item.entry.id:
+                items.append(gaps[at].item)
                 at += 1
             items.append(item)
-        items.extend(gaps[at:])
+        items.extend(gap.item for gap in gaps[at:])
         return tuple(items)
 
     def _result(self) -> TranscriptView:
@@ -425,8 +473,9 @@ class ConversationTranscript:
         return self._view
 
 
-def _gap(after: float, up_to: float) -> TranscriptGap:
-    return TranscriptGap(int(after), int(up_to))
+def _missing(after: float, last: float, up_to: float) -> _Missing:
+    """A gap missing entries at IDs in (``after``, ``last``], shown up to ``up_to``."""
+    return _Missing(TranscriptGap(int(after), int(up_to)), last)
 
 
 def _merge_by_id(

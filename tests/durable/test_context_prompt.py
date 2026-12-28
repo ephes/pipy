@@ -32,7 +32,7 @@ from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.prompt import (
     PromptInput,
     PromptSection,
-    plan_system_entries,
+    plan_system_entry,
     render_sections,
     replay_sections,
 )
@@ -61,19 +61,24 @@ class Conversation:
     def context(self) -> Any:
         return read_session_context(self.session, self.cid)
 
+    def shown(self) -> dict[str, str]:
+        return replay_sections(self.context().messages)
+
+    def offered(self) -> list[str]:
+        return [tool.name for tool in current_tools(self.context().messages)]
+
     def plan(
         self, desired: dict[str, str], tools: tuple[AgentToolDeclaration, ...] = ()
     ) -> list[dict[str, Any]]:
-        drafts = plan_system_entries(self.context(), desired, tools)
-
-        def commit(tx: Any) -> None:
-            for draft in drafts:
-                tx.append_entry(self.cid, draft)
-
-        self.session.commit(commit)
+        draft = plan_system_entry(self.context(), desired, tools)
+        drafts = [] if draft is None else [draft]
+        for each in drafts:
+            self.append(each)
         view = self.context()
-        assert list(replay_sections(view.messages).items()) == list(desired.items())
-        assert current_tools(view.messages) == tools
+        assert replay_sections(view.messages) == desired
+        assert {tool.name: tool for tool in current_tools(view.messages)} == {
+            tool.name: tool for tool in tools
+        }
         if view.entries:
             self.reads.append((self.cid, view.entries[-1].id))
         return drafts
@@ -194,23 +199,27 @@ def test_minimal_value_patches_removals_and_additions(
     assert summarize(c.plan({})) == [{"sections": {"a": None, "c": None, "d": None}}]
 
 
-def test_order_only_changes_and_readditions_take_two_entries(
-    conversation: Conversation, tmp_path: Path
+def test_an_order_alone_sends_nothing_and_a_section_that_returns_comes_last(
+    conversation: Conversation,
 ) -> None:
+    """Pi 1.9: a shown section keeps its place until the next baseline."""
     c = conversation
     c.plan({"a": "1", "b": "2"})
-    assert summarize(c.plan({"b": "2", "a": "1"})) == [
-        {"sections": {"a": None, "b": None}},
-        {"sections": {"b": "2", "a": "1"}},
+    assert c.plan({"b": "2", "a": "1"}) == []
+    assert summarize(c.plan({"b": "2", "n": "9", "a": "10"})) == [
+        {"sections": {"a": "10", "n": "9"}}
     ]
-    readded = Conversation(c.session, c.storage, c.reads)
-    readded.plan({"a": "1", "b": "2", "c": "3"})
-    assert summarize(readded.plan({"a": "1", "c": "3"})) == [{"sections": {"b": None}}]
-    # Patching would append `b` after `c`.
-    assert summarize(readded.plan({"a": "1", "b": "2", "c": "3"})) == [
-        {"sections": {"a": None, "c": None}},
-        {"sections": {"a": "1", "b": "2", "c": "3"}},
+    assert list(c.shown()) == ["a", "b", "n"]
+    assert summarize(c.plan({"b": "2", "a": "10"})) == [{"sections": {"n": None}}]
+    assert summarize(c.plan({"a": "10"})) == [{"sections": {"b": None}}]
+    assert summarize(c.plan({"b": "2", "a": "10"})) == [{"sections": {"b": "2"}}]
+    assert list(c.shown()) == ["a", "b"]
+    # The baseline after a head marker has the desired order.
+    c.marker("self")
+    assert summarize(c.plan({"b": "2", "a": "10"})) == [
+        {"sections": {"b": "2", "a": "10"}}
     ]
+    assert list(c.shown()) == ["b", "a"]
 
 
 def test_rebaseline_after_a_head_omits_retained_deltas_on_both_sides(
@@ -264,7 +273,7 @@ def declaration(name: str, description: str | None = None) -> AgentToolDeclarati
     )
 
 
-def test_tool_adds_removals_replacements_and_order_rewrites(
+def test_tool_adds_removals_and_replacements(
     conversation: Conversation,
 ) -> None:
     c = conversation
@@ -276,18 +285,19 @@ def test_tool_adds_removals_replacements_and_order_rewrites(
     # A changed declaration at the end is removed and re-added in place.
     c2 = declaration("c", "changed")
     assert tool_changes(c.plan({}, (a, c2))) == [{"removed": ["c"], "added": ["c"]}]
-    # A changed declaration in the middle would move to the end.
+    # A changed declaration in the middle moves to the end; the others stay.
     a2 = declaration("a", "changed")
-    assert tool_changes(c.plan({}, (a2, c2))) == [
-        {"removed": ["a", "c"], "added": ["a", "c"]}
-    ]
-    assert tool_changes(c.plan({}, (c2, a2))) == [
-        {"removed": ["a", "c"], "added": ["c", "a"]}
-    ]
-    assert tool_changes(c.plan({}, ())) == [{"removed": ["c", "a"]}]
+    assert tool_changes(c.plan({}, (a2, c2))) == [{"removed": ["a"], "added": ["a"]}]
+    assert c.offered() == ["c", "a"]
+    # Another order alone sends nothing (Pi 1.9).
+    assert c.plan({}, (a2, c2)) == c.plan({}, (c2, a2)) == []
+    # A new tool before the shown ones is added after them.
+    assert tool_changes(c.plan({}, (b, a2, c2))) == [{"added": ["b"]}]
+    assert c.offered() == ["c", "a", "b"]
+    assert tool_changes(c.plan({}, ())) == [{"removed": ["c", "a", "b"]}]
 
 
-def test_tool_changes_ride_on_the_last_section_entry_and_redeclare_after_a_head(
+def test_tool_changes_ride_on_the_section_entry_and_redeclare_after_a_head(
     conversation: Conversation,
 ) -> None:
     c = conversation
@@ -295,9 +305,8 @@ def test_tool_changes_ride_on_the_last_section_entry_and_redeclare_after_a_head(
     assert tool_changes(c.plan({"x": "1", "y": "2"}, (a,))) == [
         {"added": ["a"], "sections": {"x": "1", "y": "2"}}
     ]
-    assert tool_changes(c.plan({"y": "2", "x": "1"}, (a, b))) == [
-        {"sections": {"x": None, "y": None}},
-        {"added": ["b"], "sections": {"y": "2", "x": "1"}},
+    assert tool_changes(c.plan({"y": "20", "x": "1"}, (b, a))) == [
+        {"added": ["b"], "sections": {"y": "20"}}
     ]
     c.marker("self")
     assert tool_changes(c.plan({"y": "2", "x": "1"}, (a, b))) == [
@@ -309,7 +318,7 @@ def test_duplicate_tool_names_refuse() -> None:
     from pipy_harness.native.durable.context import EMPTY_VIEW
 
     with pytest.raises(ValueError, match="unique"):
-        plan_system_entries(EMPTY_VIEW, {}, (declaration("a"), declaration("a")))
+        plan_system_entry(EMPTY_VIEW, {}, (declaration("a"), declaration("a")))
 
 
 def test_render_sections_in_order_with_tags_omissions_and_failures() -> None:
@@ -374,7 +383,7 @@ def test_a_post_head_baseline_omits_only_pi_system_entries_as_in_pi(
 ) -> None:
     """Pi parity boundary: other kinds' system state survives the baseline.
 
-    Pi ``planSystemEntries`` omits only ``pi.system`` entries. A host entry's
+    Pi ``planSystemEntry`` omits only ``pi.system`` entries. A host entry's
     section and tool, removed by a retained ``pi.system`` delta, come back
     once the baseline omits that delta; replay then differs from the desired
     state. Native keeps Pi's plan (DE20 owner question).
@@ -406,14 +415,10 @@ def test_a_post_head_baseline_omits_only_pi_system_entries_as_in_pi(
     c.marker(host)
     view = c.context()
     assert replay_sections(view.messages) == {}
-    drafts = plan_system_entries(view, {}, ())
-    assert summarize(drafts)[0]["omit"] == [view.entries[-1].id]
-
-    def commit(tx: Any) -> None:
-        for draft in drafts:
-            tx.append_entry(c.cid, draft)
-
-    c.session.commit(commit)
+    draft = plan_system_entry(view, {}, ())
+    assert draft is not None
+    assert summarize([draft])[0]["omit"] == [view.entries[-1].id]
+    c.session.commit(lambda tx: tx.append_entry(c.cid, draft))
     after = c.context()
     c.reads.append((c.cid, after.entries[-1].id))
     assert replay_sections(after.messages) == {"x": "host"}

@@ -137,7 +137,9 @@ def reference_read(data: bytes, path: str, offset, limit) -> ReadResult:
             output=(ImageContent(encoded, mime_type),),
             structured={"type": "image", "data": encoded, "mimeType": mime_type},
             diagnostics=(
-                ToolDiagnostic("info", f"Read image file [{mime_type}].", "image"),
+                ToolDiagnostic(
+                    "info", f"Read image file {path} [{mime_type}].", "image"
+                ),
             ),
         )
     all_lines = text_decode(data).split("\n")
@@ -602,7 +604,7 @@ def test_returns_images_by_content_as_one_image_block(tmp_path):
     result = read_file(env, "image.txt")
     assert result.output == (ImageContent(data, "image/png"),)
     assert not result.is_error
-    assert messages(result) == "Read image file [image/png]."
+    assert messages(result) == "Read image file image.txt [image/png]."
 
 
 def test_the_image_branch_asks_for_the_model_only_for_an_image(tmp_path):
@@ -612,16 +614,14 @@ def test_the_image_branch_asks_for_the_model_only_for_an_image(tmp_path):
 
     def model():
         asked.append("model")
-        return ImageModel(vision=False)
+        return ImageModel("text-only")
 
     read_file(env, "t.txt", model=model)
     assert asked == []
     result = read_file(env, "a.png", model=model)
     assert asked == ["model"]
-    assert messages(result) == (
-        "Read image file [image/png]. The current model does not support images; "
-        "it sees a placeholder instead."
-    )
+    assert messages(result) == "Read image file a.png [image/png]."
+    assert result.details == {"imageUnsupportedByModel": "text-only"}
 
 
 def test_a_missing_file_is_the_environments_error(tmp_path):

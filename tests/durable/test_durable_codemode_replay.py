@@ -57,7 +57,6 @@ from pipy_harness.native.durable.codemode_docs import (
     stored_result,
 )
 from pipy_harness.native.durable.codemode_journal import (
-    DEADLINE_PASSED,
     DIVERGED,
     LEGACY_START,
     CodemodeCall,
@@ -815,8 +814,19 @@ def test_a_rerun_after_a_pinned_wall_deadline_is_the_stored_refusal(rig, tmp_pat
         first_limits=ScriptLimits(wall_seconds=600.0),
     )
     result = rig.run(THREE, port)
-    assert result.content.value == DEADLINE_PASSED
+    # Pi 1.11 "timedOut": the script's own failure, with the call it made.
+    text = result.content.value
+    assert result.is_error and text.startswith("Script failed\nWall time ")
+    assert text.endswith(
+        "Script error:\nScript timed out: its deadline passed while it was not "
+        "running.\n\nTool calls made before the failure (they are not undone): "
+        "echo (ok)"
+    ), text
+    ((details),) = port.details("rerun")
+    ((row),) = details["calls"]
+    assert (row["id"], row["name"], row["args"]) == (1, "echo", '{"v":1}')
     assert port.of("rerun", "fingerprint") == []
+    assert runs(tmp_path) == ["1"]
 
 
 @needs_runtime

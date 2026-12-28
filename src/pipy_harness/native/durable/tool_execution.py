@@ -84,7 +84,13 @@ from .tool_progress_values import (
     initial_progress,
     progress,
 )
-from .tool_resolution import Unavailable, callable_infos, current_support, resolve
+from .tool_resolution import (
+    Unavailable,
+    callable_infos,
+    current_support,
+    resolve,
+    unavailable_text,
+)
 from .tool_stops import BUDGET_CODE, budget_text, over_budget
 from .tool_structured import (
     CommittedExecutor,
@@ -769,7 +775,12 @@ class _Tool:
         if type(key) is not str:
             refuse()
         text, code = (
-            (f"Tool {call.tool_name} is not available", "tool_unavailable")
+            (
+                unavailable_text(
+                    call.tool_name, None if is_nested(record) else hooks.agent
+                ),
+                "tool_unavailable",
+            )
             if budget is None
             else (budget_text(budget), BUDGET_CODE)
         )

@@ -351,12 +351,30 @@ def test_namespaces_match_by_name_or_identifier():
             record, "search_tools", {"query": "search", "namespace": "dev_radius"}
         )
     ] == ["mcp__dev_radius__search"]
-    # An empty namespace is a namespace no tool has (Pi: any string filters).
-    assert discover(record, "search_tools", {"query": "search", "namespace": ""}) == []
+    # An empty namespace is none (Pi 1.9 ``searchTools``).
+    found = discover(record, "search_tools", {"query": "search", "namespace": ""})
+    assert len(found) == 1
     assert (
         len(discover(record, "search_tools", {"query": "search", "namespace": None}))
         == 1
     )
+
+
+def test_a_namespaces_own_words_do_not_match_all_its_tools():
+    """Pi 1.9: every tool of the namespace shares its text, so within the
+    namespace it decides nothing."""
+    space = CodemodeNamespace(
+        name="github", prefix="mcp__github__", instructions="Work with repositories."
+    )
+    tools = [
+        tool("mcp__github__get_me", "Get the user."),
+        tool("mcp__github__list", "List repositories."),
+    ]
+    record = discovery_record(tools, [space])
+    query = {"query": "repositories"}
+    assert len(discover(record, "search_tools", query)) == 2
+    within = discover(record, "search_tools", {**query, "namespace": "github"})
+    assert [each["name"] for each in within] == ["mcp__github__list"]
 
 
 def test_search_limits_and_the_namespace_text():

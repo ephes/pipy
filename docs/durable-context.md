@@ -72,30 +72,32 @@ In Pi, generation keeps the model's system prompt and tool set in
 calls it when it has an agent source (DE21c). Replaying their system messages in order gives the sections and
 tools in effect: a section value is set in place, `None` deletes it and a
 re-addition appends it; tool removals and additions follow
-`getCurrentTools`. `prompt.py` follows Pi 1.5.0 `harness/prompt.ts`.
+`getCurrentTools`. `prompt.py` follows Pi 1.12.0 `harness/prompt.ts`.
 
 `render_sections(sections, shown, report, cancelled)` renders the desired
 sections in order. A section returning `None` is omitted. Tagged text (the
 default) is wrapped as `<key>\n…\n</key>`. A section that raises keeps its
 shown text, if any, and is reported; after cancellation the error propagates.
 
-`plan_system_entries(view, desired, tools)` returns the `pi.system` drafts to
-append so that replay yields `desired` and `tools` in values and order. The
+`plan_system_entry(view, desired, tools)` returns the `pi.system` draft to
+append so that replay yields `desired` and `tools` in values, or `None`. The
 exception is a declaration by another kind's system message, which can
 reappear after a post-head baseline (see below):
 
 - After a head marker with no later `pi.system` entry in context: one
-  complete baseline with every section and tool, which omits every retained
-  earlier `pi.system` entry. It is written even when replay already matches.
-- Otherwise, when the minimal section patch would leave a different order:
-  one entry removing every shown section, then one re-adding every desired
-  section in order.
-- Otherwise the minimal patch of changed values and removals, or nothing.
+  complete baseline with every section and tool in the desired order, which
+  omits every retained earlier `pi.system` entry. It is written even when
+  replay already matches.
+- Otherwise the minimal patch of changed values, new sections and removals,
+  with the changed tools, or nothing.
 
-A changed tool declaration is removed and re-added. When replay would not
-give the desired tool order, every offered tool is removed and every desired
-tool re-added in order. Tool changes ride on the last planned entry or on an
-entry of their own. Duplicate tool names refuse. Native system messages have
+A changed tool declaration is removed and re-added. A section keeps the place
+the model has it in, also when its text changes, and a tool keeps its place
+unless its declaration changed; anything new, or back after a removal, comes
+last. So the order may differ from the agent's until the next baseline, and an
+order alone sends nothing (Pi 1.9). Up to 1.5 such a case sent the whole prompt
+or every tool again. The request lists its tools in the shown order.
+Duplicate tool names refuse. Native system messages have
 no timestamp; Pi's planned entries carry the caller's.
 
 As in Pi, the post-head baseline omits only `pi.system` entries. A section or

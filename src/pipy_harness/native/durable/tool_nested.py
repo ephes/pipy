@@ -102,6 +102,23 @@ def returned(
     tree, outcome = read_native_tool_output(stored["output"])
     message = project_tool_output(tree, outcome)
     disposition, messages = _script_error(tree, message.is_error)
+    limits = tree.get("limits")
+    # Version 1 is a text within the bound, projected whole.
+    bounded = (
+        None
+        if tree["version"] == 1
+        else bound_text(outcome.result.content.value, limits)
+    )
+    notes = {
+        item.code: item.message
+        for item in reversed(diagnostics(tree.get("diagnostics", []), harness=True))
+    }
+    if bounded is not None and bounded.truncated:
+        # A cut by native's own bound has no stored diagnostic.
+        head = limits is not None and limits["retain"] == "head"
+        notes.setdefault(
+            "truncated", f"Output truncated to its {'beginning' if head else 'end'}"
+        )
     return NestedToolResult(
         message.content.value,
         is_error=message.is_error,
@@ -115,10 +132,11 @@ def returned(
         error_messages=messages,
         # Pi ``textOf``: the text without images (a result with blocks
         # stores their text joined), bounded as the model reads it.
-        # Version 1 is a text within the bound, projected whole.
         script_text=outcome.result.content.value
-        if tree["version"] == 1
-        else bound_text(outcome.result.content.value, tree.get("limits")).content,
+        if bounded is None
+        else bounded.content,
+        truncated=notes.get("truncated"),
+        full_output=notes.get("full_output"),
         # Pi ``nestedResult.usage``: the call's own spend, already charged
         # under its name when it settled (DE38b4).
         usage=message.usage,
@@ -573,6 +591,32 @@ async def admitted_call(
         "name": call["name"],
         "arguments": copy_json(call["arguments"]),
     }
+
+
+async def listed_call(
+    tx: Any, key: str, call_id: str
+) -> tuple[str, Tree, NestedToolResult | None] | None:
+    """The call ``call_id`` admitted under ``key`` below the task of ``tx``,
+    for a caller that lists what it made without running again: its name,
+    its arguments and its stored result (``None`` when it has none), or
+    ``None`` when the key holds no such call. Reads only."""
+    stored = await tx.peek_doc(NESTED_CALL_DOC, key=key)
+    if stored is None:
+        return None
+    state = stored.thaw()
+    try:
+        task_id = _pointer(state, call_id)
+        if task_id is None:
+            return None
+        row = await _key_call(tx._tx, task_id, tx._task_id, key, call_id, None, None)
+        call = row["input"]["call"]
+        result = _key_result(cast(Tree, state), task_id, call_id, call["name"])
+    except NestedCallRefused:
+        return None
+    arguments = cast(Tree, copy_json(call["arguments"]))
+    if result is None:
+        return call["name"], arguments, None
+    return call["name"], arguments, returned(result, call_id, arguments, None)
 
 
 # One check of a key document for the replay's read, the admission (and so

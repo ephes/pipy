@@ -36,6 +36,7 @@ from tool_support import CountedWire, database
 
 from pipy_harness.native.agent.content import ImageContent, TextContent
 from pipy_harness.native.agent.request import snapshot_provider_request
+from pipy_harness.native.agent.tool_details import NO_TOOL_DETAILS
 from pipy_harness.native.durable.agent import AgentChange, ModelRef, configure
 from pipy_harness.native.durable.coding_tools.image_processor import to_base64
 from pipy_harness.native.durable.coding_tools.read import create_read_tool
@@ -55,9 +56,6 @@ from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
 
 SPEC = generation_support.SPEC
 VISION = replace(SPEC, input=("text", "image"))
-PLACEHOLDER = (
-    " The current model does not support images; it sees a placeholder instead."
-)
 LINES = "\n".join(f"Line {i + 1}" for i in range(2500))
 
 
@@ -248,16 +246,20 @@ def test_without_an_environment_the_read_is_an_error_result(tmp_path, monkeypatc
 
 
 @pytest.mark.parametrize(
-    ("spec", "agent_model", "note"),
+    ("spec", "agent_model", "details"),
     [
-        (SPEC, ModelRef("openai", "gpt-test"), PLACEHOLDER),
-        (VISION, ModelRef("openai", "gpt-test"), ""),
-        (SPEC, None, ""),
+        (
+            SPEC,
+            ModelRef("openai", "gpt-test"),
+            {"imageUnsupportedByModel": "gpt-test"},
+        ),
+        (VISION, ModelRef("openai", "gpt-test"), NO_TOOL_DETAILS),
+        (SPEC, None, NO_TOOL_DETAILS),
     ],
     ids=["text-only", "vision", "no-agent-model"],
 )
-def test_the_image_note_follows_the_agents_model(
-    session, tmp_path, monkeypatch, spec, agent_model, note
+def test_the_image_details_follow_the_agents_model(
+    session, tmp_path, monkeypatch, spec, agent_model, details
 ):
     """Pi ``imageModel``: the conversation's agent model, resolved through
     ``api.models``; an agent without a model takes images within the
@@ -275,7 +277,8 @@ def test_the_image_note_follows_the_agents_model(
     )
     assert completed(rows)
     (result,) = tool_results(session, conversation)
-    text = f"<harness>\n[info (image)] Read image file [image/png].{note}\n</harness>"
+    text = "<harness>\n[info (image)] Read image file a.png [image/png].\n</harness>"
+    assert result.details == details
     assert result.blocks == (
         ImageContent(to_base64(image), "image/png"),
         TextContent(text),
@@ -311,7 +314,7 @@ def test_without_an_agent_source_the_image_takes_the_defaults(session, tmp_path)
     scheduler = drain(session, [generation, task], None)
     assert completed([r.to_tree() for r in scheduler.inspect()])
     (result,) = tool_results(session, conversation)
-    text = "<harness>\n[info (image)] Read image file [image/png].\n</harness>"
+    text = "<harness>\n[info (image)] Read image file a.png [image/png].\n</harness>"
     assert result.blocks == (
         ImageContent(to_base64(image), "image/png"),
         TextContent(text),

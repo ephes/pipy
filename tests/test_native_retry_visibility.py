@@ -92,6 +92,30 @@ def _failure(message: str) -> AgentFailure:
         "Request timed out",
         "Processing failed. You can retry your request.",
         "websocket closed",
+        # Pi 1.12's additions, from its ``retry.test.ts``.
+        "Codex error: websocket_connection_limit_reached",
+        "waited 73.4s in queue, reaching this model's admission ceiling of 60s",
+        "Throttling error: Too many tokens per day",
+        "Your request rate increased too quickly",
+        "525 status code (no body)",
+        "The upstream provider is temporarily unavailable. Try again shortly.",
+        '{"type":"error","error":{"type":"api_error","message":"Please try again."}}',
+        "upstream_error: upstream SSE stream failed",
+        "Connection closed.",
+        "read ECONNRESET",
+        "connect ETIMEDOUT 140.82.113.3:443",
+        "write EPIPE",
+        "Connection reset by peer",
+        "schema_enforcement_failed",
+        "Provider finish_reason: error",
+        "Provider stopped with: MALFORMED_RESPONSE",
+        "Provider returned an empty response",
+        "The model stopped before completing the response.",
+        "Claude Code's stream from Anthropic was cut short after the reply had begun",
+        "The provider ended the response before it was complete.",
+        "The connection to the provider was reset. Retry shortly.",
+        "The provider reported a failure while generating the response.",
+        "Unable to process request. Repeat the request later.",
     ],
 )
 def test_pi_retryable_patterns(text: str) -> None:
@@ -106,6 +130,14 @@ def test_pi_retryable_patterns(text: str) -> None:
         "429 insufficient_quota",
         "Rate limit: billing hard limit",
         "Codex error: bad_request",
+        "connection limit reached",
+        "Invalid value EXECONNRESET",
+        "Invalid key ERR_EPIPE_ID",
+        "Provider unavailable for this model",
+        "The provider is unavailable in your region",
+        "429 You have reached your monthly Gemini allowance. rate limit exceeded",
+        "429 Monthly Google AI Ultra allowance reached",
+        "429 Gemini 3 is not available on the Google AI Ultra plan",
     ],
 )
 def test_pi_non_retryable_patterns(text: str) -> None:
@@ -123,10 +155,19 @@ def test_pi_non_retryable_patterns(text: str) -> None:
         # Pi's non-overflow exclusion keeps throttling retryable.
         ("ThrottlingException: rate limit, too many tokens", "bedrock", False),
         ("OpenAI API request failed with HTTP status 503.", "openai", False),
+        ("400: decoded body exceeds 50331648 bytes", "opencode", True),
+        ("413 request_too_large", "anthropic", True),
+        ("Unknown field my_request_too_large_id", "anthropic", False),
     ],
 )
 def test_pi_context_overflow_patterns(text: str, provider: str, overflow: bool) -> None:
     assert is_context_overflow_error_text(text, provider) is overflow
+
+
+def test_an_echoed_body_is_classified_in_linear_time() -> None:
+    started = time.process_time()
+    assert not is_retryable_error_text("reached your monthly " * 50_000)
+    assert time.process_time() - started < 5
 
 
 # -- network failures from the shared JSON transport ---------------------------

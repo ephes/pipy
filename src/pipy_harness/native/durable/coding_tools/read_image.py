@@ -1,13 +1,14 @@
 """``read``'s image result (DE33a).
 
-Ported from Pi durable 1.5.0 ``src/tools/read.ts`` (pin ``f9a26365``):
+Ported from Pi durable ``src/tools/read.ts`` (1.12.0 bridge, B16):
 ``readImage``, ``imageModel`` and ``imageError``. The result is one image
 block, given as output and as structured output (code mode's value of
 ``read``, bridge U53), and what happened to the image is an ``image`` info
 diagnostic; a refusal is an error result without output and with an
 ``unsupported_image`` error diagnostic. A model without image input gets
-the image too (the provider request shows it a placeholder), and the
-diagnostic says so.
+the image too: the provider request shows it a placeholder, decided per
+request, and ``details`` names the model for UIs, so the stored result stays
+right after a switch to a model with image input.
 
 Native tool results have no diagnostics field: ``as_tool_result`` reports
 the diagnostics through the tool context, which the durable projection
@@ -87,10 +88,10 @@ class ReadResult:
 
 @dataclass(frozen=True, slots=True)
 class ImageModel:
-    """What the conversation's model takes (Pi ``ImageModel``): whether
-    images, and within which limits."""
+    """What the conversation's model takes (Pi ``ImageModel``): its image
+    limits, and its id if it has no image input."""
 
-    vision: bool = True
+    unsupported_by: str | None = None
     limits: ImageLimits = field(default=DEFAULT_IMAGE_LIMITS)
 
     @classmethod
@@ -102,7 +103,7 @@ class ImageModel:
 
         if spec is None:
             return cls()
-        return cls("image" in tuple(spec.input), DEFAULT_IMAGE_LIMITS)
+        return cls(None if "image" in tuple(spec.input) else spec.model_id)
 
 
 def read_description_formats(processor: ImageProcessor | object | None) -> str:
@@ -174,15 +175,14 @@ def read_image(
                 f"{limits.max_width}x{limits.max_height}, {unshrinkable}"
             )
         data, shown_type = to_base64(raw), mime_type
-    if not model.vision:
-        notes.append(
-            "The current model does not support images; it sees a placeholder instead."
-        )
-    message = " ".join([f"Read image file [{shown_type}].", *notes])
+    message = " ".join([f"Read image file {path} [{shown_type}].", *notes])
     return ReadResult(
         output=(ImageContent(data, shown_type),),
         structured={"type": "image", "data": data, "mimeType": shown_type},
         diagnostics=(ToolDiagnostic("info", message, code="image"),),
+        details=None
+        if model.unsupported_by is None
+        else {"imageUnsupportedByModel": model.unsupported_by},
     )
 
 

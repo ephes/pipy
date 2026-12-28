@@ -777,7 +777,9 @@ class NestedToolResult:
     ``nestedResult.usage``), ``None`` when it reported none. The durable
     route has already charged it to the conversation under the nested
     tool's name when the call settled; it is never part of the calling
-    tool's own spend.
+    tool's own spend. ``truncated`` is the diagnostic that says a durable
+    call's text was cut (code ``truncated``) and ``full_output`` the one
+    naming where the whole text is; ``None`` without one.
     """
 
     content: str
@@ -793,6 +795,8 @@ class NestedToolResult:
     disposition: Literal["ok", "error", "harness"] | None = None
     error_messages: tuple[str, ...] = ()
     script_text: str | None = None
+    truncated: str | None = None
+    full_output: str | None = None
     usage: AgentMessageUsage | None = None
 
     def __post_init__(self) -> None:

@@ -2476,6 +2476,19 @@ What a script gets for `tools.<name>(args)` follows Pi's `outcomeOf`:
   script's own outcome takes the rows once: they are its failure's call
   summary and its `details`, beside `fullOutputPath` when its output was
   cut (DE37c, as Pi's `complete`).
+- **Cut text** (Pi 1.8). When a schema-less tool's text was cut, the script
+  gets the kept part and the model a `nested_output_truncated` warning after the
+  result: the tool, what was dropped and the file with the whole text, if the
+  tool named one. The first five calls are named, the others counted. A
+  structured tool's cut preview is not reported, since the script got the value.
+- **A deadline that passed while nothing ran** (Pi 1.11). The call ends as a
+  failed script with `Script timed out: its deadline passed while it was not
+  running.` and lists the calls it had made from their stored results. No worker
+  starts; a call without a result is `cancelled`.
+
+A direct call of a tool only scripts may call fails `tool_unavailable`. While
+the model is offered `codemode`, the text says to call it from a script (Pi
+1.11).
 
 Live and replayed calls map alike: the nested call's stored output records
 the Harness's reason (`rejection` for a nested call's call-phase rejection

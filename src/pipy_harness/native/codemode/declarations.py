@@ -51,6 +51,7 @@ __all__ = [
     "render_tool_output_type",
     "render_tool_sample",
     "render_tool_signature",
+    "resolve_schema_ref",
     "schema_to_type",
     "to_codemode_identifier",
 ]
@@ -281,7 +282,7 @@ def _union(types: Sequence[str]) -> str:
     return " | ".join(unique) if unique else _NEVER
 
 
-def _resolve_ref(ref: str, root: object) -> object | None:
+def resolve_schema_ref(ref: str, root: object) -> object | None:
     """The schema a local reference names, or ``None``."""
 
     if ref != "#" and not ref.startswith("#/"):
@@ -318,7 +319,7 @@ def _to_type(schema: object, context: _Context) -> str:
 def _referenced_type(ref: str, context: _Context) -> str:
     if ref in context.resolving or context.expansions >= _MAX_REF_EXPANSIONS:
         return _UNKNOWN
-    target = _resolve_ref(ref, context.root)
+    target = resolve_schema_ref(ref, context.root)
     if target is None:
         return _UNKNOWN
     context.expansions += 1

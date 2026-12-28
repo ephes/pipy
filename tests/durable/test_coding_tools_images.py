@@ -63,7 +63,9 @@ def read(name, data, *, images=None, input=("text", "image"), limits=None, sourc
     source = source or CountingSource(data)
     mime_type = detect_supported_image_mime_type_of(source)
     assert mime_type is not None
-    model = ImageModel(vision="image" in input, limits=limits or DEFAULT_IMAGE_LIMITS)
+    model = ImageModel(
+        None if "image" in input else "faux-1", limits or DEFAULT_IMAGE_LIMITS
+    )
     return read_image(source, name, mime_type, images, model)
 
 
@@ -189,7 +191,7 @@ def test_returns_a_supported_image_within_the_limits_as_it_is():
         output=(ImageContent(to_base64(data), "image/png"),),
         structured={"type": "image", "data": to_base64(data), "mimeType": "image/png"},
         diagnostics=(
-            ToolDiagnostic("info", "Read image file [image/png].", code="image"),
+            ToolDiagnostic("info", "Read image file a.png [image/png].", code="image"),
         ),
     )
     tiny = only_image(read("a.gif", gif()))
@@ -241,21 +243,22 @@ def test_refuses_a_format_that_needs_converting():
     ]
 
 
-def test_says_when_the_model_sees_a_placeholder_instead_of_the_image():
+def test_names_a_model_without_image_input_in_the_details_only():
+    """Pi "keeps the model's lack of image input out of the result text": the
+    text would stay wrong after a switch to a model that takes images."""
     result = read("a.png", png(4, 4), input=("text",))
     assert len(result.output) == 1
-    assert messages(result) == [
-        "Read image file [image/png]. The current model does not support images; "
-        "it sees a placeholder instead."
-    ]
+    assert messages(result) == ["Read image file a.png [image/png]."]
+    assert result.details == {"imageUnsupportedByModel": "faux-1"}
+    assert read("a.png", png(4, 4)).details is None
 
 
 def test_the_image_model_of_a_native_model():
-    assert ImageModel.of(None) == ImageModel(True, DEFAULT_IMAGE_LIMITS)
-    text_only = SimpleNamespace(input=("text",))
-    assert ImageModel.of(text_only) == ImageModel(False, DEFAULT_IMAGE_LIMITS)
-    vision = SimpleNamespace(input=("text", "image"))
-    assert ImageModel.of(vision).vision is True
+    assert ImageModel.of(None) == ImageModel(None, DEFAULT_IMAGE_LIMITS)
+    text_only = SimpleNamespace(input=("text",), model_id="m")
+    assert ImageModel.of(text_only) == ImageModel("m", DEFAULT_IMAGE_LIMITS)
+    vision = SimpleNamespace(input=("text", "image"), model_id="m")
+    assert ImageModel.of(vision).unsupported_by is None
 
 
 @needs_pillow
@@ -282,7 +285,7 @@ def test_passes_an_image_that_needs_no_change_through_untouched():
     data = png(8, 6)
     result = read("a.png", data, images=processor())
     assert result.output == (ImageContent(to_base64(data), "image/png"),)
-    assert messages(result) == ["Read image file [image/png]."]
+    assert messages(result) == ["Read image file a.png [image/png]."]
     assert only_image(read("a.gif", gif(), images=processor())).mime_type == "image/gif"
 
 
@@ -292,7 +295,7 @@ def test_scales_an_image_down_and_says_how_to_map_coordinates_back():
     block = only_image(result)
     assert decoded(block.data)[:2] == (2000, 500)
     assert messages(result) == [
-        f"Read image file [{block.mime_type}]. Resized from 4000x1000 to 2000x500. "
+        f"Read image file wide.png [{block.mime_type}]. Resized from 4000x1000 to 2000x500. "
         "Multiply coordinates by 2.00 to map them to the original."
     ]
 
@@ -303,7 +306,7 @@ def test_reencodes_a_png_too_large_as_jpeg_and_shrinks_it_when_that_is_not_enoug
     block = only_image(result)
     assert block.mime_type == "image/jpeg"
     assert messages(result) == [
-        "Read image file [image/jpeg]. Converted from image/png to image/jpeg."
+        "Read image file big.png [image/jpeg]. Converted from image/png to image/jpeg."
     ]
     assert len(block.data) <= DEFAULT_IMAGE_LIMITS.max_bytes
     assert decoded(block.data)[:2] == (1100, 1100)
@@ -342,7 +345,7 @@ def test_converts_a_format_providers_do_not_take_inline_to_png():
     result = read("a.bmp", bmp(4, 4), images=processor())
     assert only_image(result).mime_type == "image/png"
     assert messages(result) == [
-        "Read image file [image/png]. Converted from image/bmp to image/png."
+        "Read image file a.bmp [image/png]. Converted from image/bmp to image/png."
     ]
 
 

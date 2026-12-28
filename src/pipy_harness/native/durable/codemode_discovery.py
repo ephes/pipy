@@ -396,11 +396,13 @@ def _search_tools(record: Mapping[str, Json], args: Mapping[str, Json]) -> Json:
     documents: list[SearchDocument] = []
     for tool in tools:
         own = next((n for n in namespaces if tool["name"] in n["tools"]), None)
-        if wanted is not None and (own is None or not _names(own, wanted)):
+        if wanted and (own is None or not _names(own, wanted)):
             continue
+        # Within one namespace its text is left out: every candidate shares
+        # it, so its words would match every tool (Pi ``searchCatalog``).
         text = (
             ""
-            if own is None
+            if own is None or wanted
             else " ".join(
                 [own["name"], own.get("description", ""), own.get("instructions", "")]
             )

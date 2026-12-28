@@ -1,7 +1,8 @@
-"""DE28d: the pure client transcript (Pi 1.5 ``ConversationTranscript``).
+"""DE28d: the pure client transcript (Pi ``ConversationTranscript``).
 
 Ported from Pi durable 1.5.0 (f9a26365) ``conversation-transcript.test.ts``,
-every case of the two pure ``describe`` blocks. The walkthrough over a Harness
+every case of the two pure ``describe`` blocks, and from Pi 1.12.0
+(145f6b3a) the cases of one gap per run of missing entries. The walkthrough over a Harness
 ("follows the walkthrough") runs over a real Session in
 ``test_conversation_watch.py``, with the conversation watch it needs.
 """
@@ -386,11 +387,8 @@ def test_treats_an_empty_page_with_a_next_cursor_as_the_end_of_the_range():
         gap = gap_of(view)
         assert gap is not None
         view = await helper.fill_gap(gap)
-        # The first page held every missing entry; the next one is empty and
-        # closes the gap.
-        gap = gap_of(view)
-        assert gap is not None
-        view = await helper.fill_gap(gap)
+        # The first page held every missing entry, up to the last one the
+        # window's ``before`` showed missing (Pi 1.12).
         assert gap_of(view) is None
         await helper.load_earlier()
         view = await helper.load_earlier()
@@ -469,3 +467,149 @@ def _now(inner, query, limit, cancel):
     except StopIteration as done:
         return done.value
     raise AssertionError("the test loader never suspends")
+
+
+# -- one gap per run of missing entries (Pi 1.12) --------------------------------------
+
+
+def notes(*of: int) -> list[EntryRecord]:
+    return [EntryRecord({"id": i, "conversationId": 1, "kind": "note"}) for i in of]
+
+
+def at(before: int | None, *of: int) -> ConversationView:
+    """The view of a window: entries of ``of`` after ``before``."""
+    return ConversationView(CONVERSATION, tuple(notes(*of)), before, NO_DOCS)
+
+
+class Gated(Loader):
+    """A loader whose loads wait for ``gate`` and keep their queries."""
+
+    def __init__(self, entries):
+        super().__init__(entries)
+        self.gate = asyncio.Event()
+        self.queries: list[Any] = []
+
+    async def __call__(self, query, limit, cancel):
+        self.queries.append(query)
+        await self.gate.wait()
+        return await super().__call__(query, limit, cancel)
+
+
+def test_an_empty_window_at_or_before_newest_is_nothing():
+    """It may be an older value; no ``EARLIER`` marker is lost to it."""
+
+    async def body():
+        helper = ConversationTranscript(Loader(notes(7, 8, 9)), page_size=1)
+        view = helper.merge(at(9))
+        assert helper.merge(at(8)) is view
+        assert shape(view) == ["earlier"]
+        assert shape(await helper.load_earlier()) == ["earlier", 9]
+        assert shape(await helper.load_earlier()) == ["earlier", 8, 9]
+        assert shape(await helper.load_earlier()) == [7, 8, 9]
+        other = ConversationTranscript(Loader(notes(1, 2, 3)))
+        view = other.merge(at(2, 3))
+        assert other.merge(at(None)) is view
+        assert shape(await other.load_earlier()) == [1, 2, 3]
+
+    run(body)
+
+
+def test_a_window_past_a_gap_that_ends_at_newest_widens_it():
+    helper = ConversationTranscript(Loader([]))
+    helper.merge(at(4, 5, 6))
+    helper.merge(at(10))
+    assert shape(helper.merge(at(20))) == ["earlier", 5, 6, "gap 6..21"]
+    assert shape(helper.merge(at(30, 31))) == ["earlier", 5, 6, "gap 6..31", 31]
+
+
+def test_a_stale_descriptor_never_loads_a_neighbouring_gap():
+    async def body():
+        load = Gated(notes(*range(1, 10)))
+        load.gate.set()
+        helper = ConversationTranscript(load)
+        helper.merge(at(None, 1))
+        stale = gap_of(helper.merge(at(3)))
+        assert stale is not None
+        assert shape(helper.merge(at(5, 6))) == [1, "gap 1..6", 6]
+        view = helper.merge(at(8, 9))
+        assert shape(view) == [1, "gap 1..6", 6, "gap 6..9", 9]
+        filled = await helper.fill_gap(stale)
+        assert shape(filled) == [1, 2, 3, 4, 5, 6, "gap 6..9", 9]
+        assert await helper.fill_gap(stale) is filled
+        assert load.queries == [
+            {"minEntryId": 2, "maxEntryId": 5, "order": "ascending"}
+        ]
+
+    run(body)
+
+
+def test_a_window_showing_the_last_missing_entry_closes_a_gap_over_a_hole():
+    helper = ConversationTranscript(Loader([]))
+    helper.merge(at(None, 1))
+    assert shape(helper.merge(at(2, 4))) == [1, "gap 1..4", 4]
+    filled = helper.merge(at(1, 2))
+    assert shape(filled) == [1, 2, 4]
+    assert helper.merge(at(2, 4)).items is filled.items
+
+
+def test_a_window_that_narrows_a_gap_keeps_its_item():
+    async def body():
+        load = Gated(notes(13, 14, 16, 17))
+        load.gate.set()
+        helper = ConversationTranscript(load, page_size=1)
+        helper.merge(at(16, 17))
+        assert shape(await helper.load_earlier()) == ["earlier", 16, 17]
+        old = helper.merge(at(None, 13))
+        assert shape(old) == [13, "gap 13..16", 16, 17]
+        # 15 is no entry: nothing shown changes, and it is not asked for.
+        refined = helper.merge(at(14, 16, 17))
+        assert refined is old
+        gap = gap_of(refined)
+        assert gap is not None
+        assert shape(await helper.fill_gap(gap)) == [13, 14, 16, 17]
+        assert load.queries[-1] == {
+            "minEntryId": 14,
+            "maxEntryId": 14,
+            "order": "ascending",
+        }
+
+    run(body)
+
+
+def test_a_widened_gap_shares_the_load_under_way():
+    """What its page leaves missing loads next."""
+
+    async def body():
+        load = Gated(notes(1, 2, 3, 4, 5))
+        helper = ConversationTranscript(load, page_size=2)
+        helper.merge(at(None, 1))
+        first = gap_of(helper.merge(at(3)))
+        assert first is not None
+        loading = helper.fill_gap(first)
+        widened = gap_of(helper.merge(at(5)))
+        assert widened == TranscriptGap(1, 6)
+        assert helper.fill_gap(widened) is loading
+        load.gate.set()
+        assert shape(await loading) == [1, 2, 3, "gap 3..6"]
+        assert shape(await helper.fill_gap(widened)) == [1, 2, 3, 4, 5]
+        assert [(q["minEntryId"], q["maxEntryId"]) for q in load.queries] == [
+            (2, 3),
+            (4, 5),
+        ]
+
+    run(body)
+
+
+def test_no_gap_of_ids_a_window_showed_empty_after_a_late_page():
+    async def body():
+        load = Gated(notes(9, 10, 11, 19, 20))
+        helper = ConversationTranscript(load, page_size=2)
+        helper.merge(at(None, 9))
+        gap = gap_of(helper.merge(at(19, 20)))
+        assert gap is not None
+        loading = helper.fill_gap(gap)
+        assert shape(helper.merge(at(11, 19, 20))) == [9, "gap 9..19", 19, 20]
+        load.gate.set()
+        assert shape(await loading) == [9, 10, 11, 19, 20]
+
+    run(body)

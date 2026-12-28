@@ -30,8 +30,8 @@ What the projection maps, each a declared difference of an earlier slice:
   their bytes (decision 2): for cases with a processor whose image is not
   the file's own, only the MIME type and the dimensions are compared.
 
-``SINCE_THE_PIN`` declares, with their exact observation, the cases where
-pipy follows a later Pi than the pinned 1.5.0 (docs/specs/
+``SINCE_THE_PIN`` and ``_image_is_named`` declare, with their exact
+observation, the cases where pipy follows a later Pi than the pinned 1.5.0 (docs/specs/
 2026-12-28-durable-release-1.12-bridge.md). They leave when the pin moves.
 """
 
@@ -358,6 +358,7 @@ class _ToolApi:
 @dataclass(frozen=True)
 class _Spec:
     input: tuple[str, ...]
+    model_id: str = "model"
 
 
 class Models:
@@ -527,6 +528,19 @@ def _at_is_a_name_written(found) -> None:
     files["/work/a.txt"] = {"sha256": sha(b"old\n"), "bytes": 4}
 
 
+def _image_is_named(found, file, model) -> None:
+    """B16, Pi 1.11 and 1.6: the diagnostic names the file, and a model
+    without image input is named in the details, not in the text."""
+    note = " The current model does not support images; it sees a placeholder instead."
+    ((severity, code, message),) = found["result"]["diagnostics"]
+    assert message.endswith(note) is ("image" not in model["input"])
+    if message.endswith(note):
+        found["result"]["details"] = {"imageUnsupportedByModel": "model"}
+    message = message.removesuffix(note)
+    message = message.replace("Read image file [", f"Read image file {file} [")
+    found["result"]["diagnostics"] = [[severity, code, message]]
+
+
 SINCE_THE_PIN = {
     "read-at-path": _at_is_a_name_read,
     "write-overwrite-at": _at_is_a_name_written,
@@ -536,6 +550,12 @@ SINCE_THE_PIN = {
 def expected_observation(name) -> dict[str, Any]:
     """The pinned Pi's observation, or what a later Pi changed about it."""
     found = pi_observation(name)
+    result = found["result"]
+    if any(code == "image" for _, code, _ in result.get("diagnostics", ())):
+        case = BY_NAME[name]
+        model = case.get("model") or {"input": ["text", "image"]}
+        _image_is_named(found, case["args"]["path"], model)
+        assert found != pi_observation(name)
     if name in SINCE_THE_PIN:
         SINCE_THE_PIN[name](found)
         assert found != pi_observation(name)

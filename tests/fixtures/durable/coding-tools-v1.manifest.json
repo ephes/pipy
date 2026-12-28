@@ -45,12 +45,12 @@
     "src/pipy_harness/native/durable/coding_tools/path_utils.py": "cf77093c7aeb06c3e03c22f8d9de32033ef321ff3a809436bca2dcaaef61a902",
     "src/pipy_harness/native/durable/coding_tools/pillow_images.py": "e0186be7421529a8b0f314c03eb1985a0340b14db33f669fa8be55043ff96653",
     "src/pipy_harness/native/durable/coding_tools/read.py": "b0e75b397b3ad46bc23e295e454d79710e613000a3efdcd6e40a5081712e2a26",
-    "src/pipy_harness/native/durable/coding_tools/read_image.py": "b27e3d1996796c7e22d81555f8400571d3d32856260a198793647384b2a9936b",
+    "src/pipy_harness/native/durable/coding_tools/read_image.py": "0703e60082895f9e8f996b01704d6101acff9d297995aa4284c8d76376bce9f2",
     "src/pipy_harness/native/durable/coding_tools/truncate.py": "a661af3b89d0b200435b4c4248dacb8fe7d8320d01d2ed74f07e73e9ddd3db4d",
     "src/pipy_harness/native/durable/env/line_scan.py": "94c3422c5982b36d5480cfb69ff76b5de2ada1fdf00d8574af459c9155e29012",
     "src/pipy_harness/native/durable/tool_adapters.py": "8c8aed0ac6b3d02e3a42dfa17f87e5a49b04d6d72cfbe6e1117978cb19dd985b",
     "src/pipy_harness/native/tools/edit_diff.py": "31c843233119c151fd2d5c9c0d045d1d87bd7bf5816e44bdcb40cf5c4266324e",
-    "tests/durable/test_coding_tools_comparison.py": "ade9cb6cec4ae6c02d9600c47a22be5ea8ed6d3102722840207ef2952b210c7f",
+    "tests/durable/test_coding_tools_comparison.py": "fb7b6a355dcbea8719537448c32c782f2b164eca6a10394cce19520580ceead8",
     "tests/durable/test_coding_tools_phase.py": "c036ea3714d2747559becbb8addc459936f0453a8405a8ca989080697e0c1947",
     "tests/fixtures/durable/coding-tools-v1.expected.json": "e885332a6651fb23595540f483218d28e9fe333ae52ea245be2eb76c12be80f7"
   }

@@ -1,6 +1,6 @@
 """The durable ``tool_search`` tool and ``tool-search`` extension (DE34b).
 
-Pi durable 1.5.0 (pin ``f9a26365``) ``src/tool-search/tool-search.ts``, a
+Pi durable ``src/tool-search/tool-search.ts`` (1.12.0 bridge, B17), a
 copy of the coding agent's tool: the model searches the deferred tools it is
 not offered yet (``api.agent().deferred``, the agent the call's tool phase
 resolved) with the DE34a ranker, and the matches are loaded with the
@@ -30,6 +30,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from pipy_harness.native.agent.system_messages import tool_declaration
+from pipy_harness.native.codemode.declarations import resolve_schema_ref
 from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
 
 from .registry import Extension
@@ -93,12 +94,22 @@ NO_MATCH = "No matching tools found."
 _LINE_BREAK = re.compile(r"\r?\n")
 
 
-def _schema_text(schema: object, parts: list[str]) -> None:
-    """Schema descriptions and property names, recursively (Pi
-    ``schemaText``)."""
+def _schema_text(
+    schema: object, root: object, parts: list[str], seen: set[int]
+) -> None:
+    """Schema descriptions and property names, recursively, following local
+    ``$ref``s into ``root`` (Pi ``schemaText``). ``seen`` holds the
+    subschemas already reached through a reference, so recursive and shared
+    definitions are read once; a definition nothing refers to is not read."""
 
     if type(schema) is not dict:
         return
+    ref = schema.get("$ref")
+    if type(ref) is str:
+        target = resolve_schema_ref(ref, root)
+        if type(target) is dict and id(target) not in seen:
+            seen.add(id(target))
+            _schema_text(target, root, parts, seen)
     description = schema.get("description")
     if type(description) is str:
         parts.append(description)
@@ -106,21 +117,23 @@ def _schema_text(schema: object, parts: list[str]) -> None:
     if type(properties) is dict:
         for name, value in properties.items():
             parts.append(name)
-            _schema_text(value, parts)
-    _schema_text(schema.get("items"), parts)
+            _schema_text(value, root, parts, seen)
+    _schema_text(schema.get("items"), root, parts, seen)
     for key in ("anyOf", "oneOf", "allOf"):
         variants = schema.get(key)
         if type(variants) is list:
             for variant in variants:
-                _schema_text(variant, parts)
+                _schema_text(variant, root, parts, seen)
 
 
 def search_text(definition: ToolDefinition) -> str:
     """A tool's search text: its description and its parameters' names and
-    descriptions; the ranker reads the name (Pi ``searchText``)."""
+    descriptions, following local ``$ref``s; the ranker reads the name (Pi
+    ``toolSearchText``)."""
 
     parts = [definition.description]
-    _schema_text(definition.input_schema, parts)
+    schema = definition.input_schema
+    _schema_text(schema, schema, parts, {id(schema)})
     return " ".join(part for part in parts if js_trim(part) != "")
 
 

@@ -277,8 +277,8 @@ one conversation: pure (no Session, no thread), owned by one event loop.
   `items`). `items` is the whole transcript the client has, in entry ID
   order: `TranscriptEntry(entry)` items, a `TranscriptGap(after, up_to)`
   where a window did not continue the transcript (after a stall, an
-  overflow or a reconnect: the entries strictly between are missing), and
-  `EARLIER` first while older entries exist. Entries a window dropped stay;
+  overflow or a reconnect: the entries strictly between are missing; one run
+  of missing entries is one gap), and `EARLIER` first while older entries exist. Entries a window dropped stay;
   a merge that adds nothing returns the previous `items` (and the previous
   view when `docs` did not change either).
 - **`load_earlier(cancel=None)`** and **`fill_gap(gap, cancel=None)`** load
