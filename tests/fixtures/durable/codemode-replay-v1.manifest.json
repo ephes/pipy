@@ -27,7 +27,7 @@
     "tests/durable/test_codemode_replay_stress.py": "c67d0e8881ec5c0a6b95d43c367637ef588d2bbf74c9a41547ff02279289aede",
     "tests/durable/test_durable_codemode_release.py": "baca883f114fba756c52f0c0a9f2d7c72eaf682d4670185b99534b3c2202dd1b",
     "tests/durable/test_durable_codemode_replay.py": "17326a5716794c0ab9b793f93e741551b4f5b94f6b4c579107bbb94f7ef28618",
-    "tests/fixtures/durable/codemode-replay-v1.expected.json": "b8f266330f88f1e96043e4136e0eb84c5e48c4a755096c36306e3d84d11281fd",
+    "tests/fixtures/durable/codemode-replay-v1.expected.json": "aa12a0cf7b2f1beefc980397e489d18ab61f1901c46610c20e6e50e74a6f2ac4",
     "tests/durable/test_codemode_journal_fixture.py": "aa301a4aa070ee5eafe7667e2dc521cae7641e1d786830cf4cf7a62de2a48175",
     "tests/durable/test_durable_codemode_divergence.py": "4d4c726ee685229c65c314b8e4f10c7adff7c86443e6f8ec9b94c1a1816a2b6a",
     "tests/durable/test_durable_codemode_tool.py": "5fae461aaf67a14f38f9f572b10647e35e42a5302065611e7a39e62e7a69d1d7",

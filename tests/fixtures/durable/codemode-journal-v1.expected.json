@@ -41,6 +41,10 @@
             },
             {
               "name": "describe_namespace"
+            },
+            {
+              "name": "api",
+              "spread": true
             }
           ],
           "maxOutputTokens": 10000,
@@ -55,7 +59,7 @@
             "cpu_margin_seconds": 5.0
           },
           "store": {},
-          "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456"
+          "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 0ca6743f49c7ad29, deterministic 1, memory 268435456"
         }
       },
       "journal": {
@@ -148,6 +152,10 @@
             },
             {
               "name": "describe_namespace"
+            },
+            {
+              "name": "api",
+              "spread": true
             }
           ],
           "maxOutputTokens": 10000,
@@ -162,7 +170,7 @@
             "cpu_margin_seconds": 5.0
           },
           "store": {},
-          "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456"
+          "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 0ca6743f49c7ad29, deterministic 1, memory 268435456"
         }
       },
       "journal": {
@@ -265,6 +273,10 @@
             },
             {
               "name": "describe_namespace"
+            },
+            {
+              "name": "api",
+              "spread": true
             }
           ],
           "maxOutputTokens": 10000,
@@ -279,7 +291,7 @@
             "cpu_margin_seconds": 5.0
           },
           "store": {},
-          "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456"
+          "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 0ca6743f49c7ad29, deterministic 1, memory 268435456"
         }
       },
       "journal": {
@@ -382,6 +394,10 @@
             },
             {
               "name": "describe_namespace"
+            },
+            {
+              "name": "api",
+              "spread": true
             }
           ],
           "maxOutputTokens": 10000,
@@ -396,7 +412,7 @@
             "cpu_margin_seconds": 5.0
           },
           "store": {},
-          "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456"
+          "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 0ca6743f49c7ad29, deterministic 1, memory 268435456"
         },
         "result": {
           "output": [
@@ -504,6 +520,10 @@
           },
           {
             "name": "describe_namespace"
+          },
+          {
+            "name": "api",
+            "spread": true
           }
         ],
         "maxOutputTokens": 10000,
@@ -518,7 +538,7 @@
           "cpu_margin_seconds": 5.0
         },
         "store": {},
-        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456"
+        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 0ca6743f49c7ad29, deterministic 1, memory 268435456"
       },
       "calls": [
         [
@@ -655,6 +675,10 @@
           },
           {
             "name": "describe_namespace"
+          },
+          {
+            "name": "api",
+            "spread": true
           }
         ],
         "maxOutputTokens": 10000,
@@ -669,7 +693,7 @@
           "cpu_margin_seconds": 5.0
         },
         "store": {},
-        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456"
+        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 0ca6743f49c7ad29, deterministic 1, memory 268435456"
       },
       "calls": [
         [
@@ -807,6 +831,10 @@
           },
           {
             "name": "describe_namespace"
+          },
+          {
+            "name": "api",
+            "spread": true
           }
         ],
         "maxOutputTokens": 10000,
@@ -821,7 +849,7 @@
           "cpu_margin_seconds": 5.0
         },
         "store": {},
-        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456"
+        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 0ca6743f49c7ad29, deterministic 1, memory 268435456"
       },
       "calls": [
         [
@@ -1039,6 +1067,10 @@
           },
           {
             "name": "describe_namespace"
+          },
+          {
+            "name": "api",
+            "spread": true
           }
         ],
         "maxOutputTokens": 50,
@@ -1053,7 +1085,7 @@
           "cpu_margin_seconds": 5.0
         },
         "store": {},
-        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456"
+        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 0ca6743f49c7ad29, deterministic 1, memory 268435456"
       },
       "calls": [],
       "idles": [],
@@ -1118,6 +1150,10 @@
           },
           {
             "name": "describe_namespace"
+          },
+          {
+            "name": "api",
+            "spread": true
           }
         ],
         "maxOutputTokens": 10000,
@@ -1132,7 +1168,7 @@
           "cpu_margin_seconds": 5.0
         },
         "store": {},
-        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456"
+        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 0ca6743f49c7ad29, deterministic 1, memory 268435456"
       },
       "calls": [
         [
@@ -1301,6 +1337,10 @@
           },
           {
             "name": "describe_namespace"
+          },
+          {
+            "name": "api",
+            "spread": true
           }
         ],
         "maxOutputTokens": 10000,
@@ -1315,7 +1355,7 @@
           "cpu_margin_seconds": 5.0
         },
         "store": {},
-        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456"
+        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 0ca6743f49c7ad29, deterministic 1, memory 268435456"
       },
       "calls": [
         [
@@ -1452,6 +1492,10 @@
           },
           {
             "name": "describe_namespace"
+          },
+          {
+            "name": "api",
+            "spread": true
           }
         ],
         "maxOutputTokens": 50,
@@ -1466,7 +1510,7 @@
           "cpu_margin_seconds": 5.0
         },
         "store": {},
-        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456"
+        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 0ca6743f49c7ad29, deterministic 1, memory 268435456"
       },
       "calls": [
         [
@@ -1547,7 +1591,7 @@
       }
     },
     "probes": {
-      "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 17dca929dd8cdc86, deterministic 1, memory 268435456",
+      "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 0ca6743f49c7ad29, deterministic 1, memory 268435456",
       "calls": [
         [
           1,
@@ -1664,43 +1708,43 @@
           ],
           [
             19,
-            4,
-            6,
+            12,
             15,
-            5,
             25,
-            13,
-            3,
-            0,
-            26,
+            17,
             31,
             21,
-            17,
-            20,
-            10,
-            24,
-            16,
-            18,
-            7,
-            11,
-            9,
-            29,
-            27,
-            12,
-            2,
-            14,
-            23,
             1,
-            8,
             22,
+            27,
+            0,
+            23,
+            28,
+            5,
+            29,
+            8,
+            7,
+            2,
+            24,
+            11,
+            18,
+            20,
+            16,
+            6,
             30,
-            28
+            14,
+            4,
+            10,
+            13,
+            26,
+            3,
+            9
           ],
           [
-            480,
-            3856,
-            3760,
-            464
+            2672,
+            560,
+            896,
+            3984
           ]
         ],
         "imports": [
@@ -1820,37 +1864,37 @@
           0.9236890487612223,
           [
             19,
-            4,
-            6,
+            12,
             15,
-            5,
             25,
-            13,
-            3,
-            0,
-            26,
+            17,
             31,
             21,
-            17,
-            20,
-            10,
-            24,
-            16,
-            18,
-            7,
-            11,
-            9,
-            29,
-            27,
-            12,
-            2,
-            14,
-            23,
             1,
-            8,
             22,
+            27,
+            0,
+            23,
+            28,
+            5,
+            29,
+            8,
+            7,
+            2,
+            24,
+            11,
+            18,
+            20,
+            16,
+            6,
             30,
-            28
+            14,
+            4,
+            10,
+            13,
+            26,
+            3,
+            9
           ]
         ]
       }

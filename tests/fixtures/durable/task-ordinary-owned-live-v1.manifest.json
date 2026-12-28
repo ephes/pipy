@@ -3,7 +3,7 @@
   "phase": "task-ordinary-owned-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_migration": "816a90b47fd722c63c672050f595cbbb2cd4ad2755806f081c1a6e27ab5a6d9c"
+    "orphan_missing_migration": "0572e1277092b6dbb0c0e7c3b3890f1c20603d946d17b12b74d6e836ae912837"
   },
   "closure": {
     "CHANGELOG.md": "5569d0462bb4c76f7fb23498e1096b7ddef683770a1002f48b0f13eb8651855f",
@@ -603,7 +603,7 @@
     "tests/durable/test_auth_material.py": "94ce3884bf9ee734e8024e19301b7ff0e371bc8f68890fe0538241eb66a3adcc",
     "tests/durable/test_c2_historical_joins.py": "3c1366dc87d7efa7f05bca51c8aef99d4307a07bbc8037acd6e9ea615a64ebda",
     "tests/durable/test_checkpoint_codec.py": "eb475fbed0dd0805e20f33aaea69a1dbcae7e929a8e23ea7ecea097de43c73d9",
-    "tests/durable/test_checkpoint_comparison.py": "de98dd6fdbf301986f90037d821410c07009b390b3c36b627a58308895b906ef",
+    "tests/durable/test_checkpoint_comparison.py": "ef679f8831dcef443509166e9b2ddafdeff8df35db30285b9e7c811d9cdbfaa0",
     "tests/durable/test_checkpoint_sqlite.py": "15d40a06328e504771468e8fb9b37c0fd0ca3fe7b86bdc622e30fe71fee2449d",
     "tests/durable/test_cli_boundary.py": "3fb8ddadbfe8383f7e4da09ebb87c273b1224489aef6911046aa9208c202676e",
     "tests/durable/test_cli_documentation.py": "fa04b8813dec56c999618fdf1e204afb48e6ffd365cbf299cc74a43a340aa3d8",

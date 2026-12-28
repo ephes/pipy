@@ -31,7 +31,7 @@
     "src/pipy_harness/native/durable/tool_nested.py": "2cf2e3484ee4263b98a72c58dba37aa23fee81db487ea713071709e1e441da19",
     "tests/durable/test_codemode_journal_fixture.py": "aa301a4aa070ee5eafe7667e2dc521cae7641e1d786830cf4cf7a62de2a48175",
     "tests/durable/test_durable_codemode_tool.py": "5fae461aaf67a14f38f9f572b10647e35e42a5302065611e7a39e62e7a69d1d7",
-    "tests/fixtures/durable/codemode-journal-v1.expected.json": "4ae073977f081f723b071879353f5c14a7e7fefc05424860db7523c64b087a2e"
+    "tests/fixtures/durable/codemode-journal-v1.expected.json": "62606c4e1301c8c1427c60e925ad0eb9ed5af5e1b8b1d1c0a7d506cf7ebce1ae"
   },
   "declared_differences": [
     {

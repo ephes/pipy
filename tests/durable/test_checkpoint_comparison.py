@@ -350,8 +350,8 @@ def test_fresh_attest_accepts_the_runs_lazy_producer_imports(tmp_path):
     # equality refused it.
     producer, pure = _fresh_native_maps(tmp_path)
     for name in (
-        "src/pipy_harness/native/durable/inbox.py",
-        "src/pipy_harness/native/durable/fork_context.py",
+        "src/pipy_harness/native/durable/compaction.py",
+        "src/pipy_harness/native/durable/compaction_task.py",
     ):
         assert name in producer and name not in pure, name
     m.check_native_modules(producer, pure, m.CLOSURE, "Canonical checkpoint")

@@ -3,7 +3,7 @@
   "phase": "inspection-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "completed": "97a28a67f9afb9010d17bda274c1628df188c7d9c5ba59e415e740d07de4477b"
+    "completed": "728f8e1d176ef6ebb5bbf5f1cccbb384447d3addd7f3a087f0ac5e32859d75c6"
   },
   "closure": {
     "CHANGELOG.md": "5569d0462bb4c76f7fb23498e1096b7ddef683770a1002f48b0f13eb8651855f",
@@ -501,7 +501,7 @@
     "tests/durable/task_support.py": "4f0921533de8627e35d17b7a7c48e1e067888b7c1fd4cbca85600e1e53fe1483",
     "tests/durable/test_auth_material.py": "94ce3884bf9ee734e8024e19301b7ff0e371bc8f68890fe0538241eb66a3adcc",
     "tests/durable/test_checkpoint_codec.py": "eb475fbed0dd0805e20f33aaea69a1dbcae7e929a8e23ea7ecea097de43c73d9",
-    "tests/durable/test_checkpoint_comparison.py": "de98dd6fdbf301986f90037d821410c07009b390b3c36b627a58308895b906ef",
+    "tests/durable/test_checkpoint_comparison.py": "ef679f8831dcef443509166e9b2ddafdeff8df35db30285b9e7c811d9cdbfaa0",
     "tests/durable/test_checkpoint_sqlite.py": "15d40a06328e504771468e8fb9b37c0fd0ca3fe7b86bdc622e30fe71fee2449d",
     "tests/durable/test_completed_comparison.py": "06da129c4acb50993eb584d61da9d7f9f2b11e798966b69aa4e882a74a3c8f5e",
     "tests/durable/test_completed_projection.py": "c7c33291687a83ee36f1eb346a37f64ccf14ecf3377921a36e3f6f41a78e1908",
