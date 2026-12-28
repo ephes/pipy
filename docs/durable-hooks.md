@@ -75,7 +75,8 @@ before a recovered request is dispatched ("The generation reads an agent
 source the scheduler is not bound to"). A tool task on a scheduler without a source whose running
 `pi.generation` reads an agent faults before it runs anything ("The running
 pi.generation reads an agent the scheduler is not bound to"), so recovery
-never skips hooks. Without an agent source on either side no hook runs.
+never skips hooks. Without an agent source on either side no hook runs, except those the tool
+task itself brings: a product session's fits the images of its caller's tools.
 
 The scheduler takes the registry snapshot of each `pi.generation` and
 `pi.tool` phase as the phase starts (before its first read; other kinds,

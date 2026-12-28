@@ -52,6 +52,7 @@ import contextlib
 import threading
 import uuid
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, Never
@@ -218,6 +219,14 @@ def sdk_catalog(
 
     if settings is None:
         settings = SettingsManager.for_workspace(workspace, project_trusted=False)
+    if tools is not None:
+        resize = settings.get_image_auto_resize
+        tools = {
+            name: each
+            if each.auto_resize is not None
+            else replace(each, auto_resize=resize)
+            for name, each in tools.items()
+        }
     catalog = bind_catalog(
         workspace,
         settings,

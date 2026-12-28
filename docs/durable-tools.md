@@ -2173,12 +2173,11 @@ Differences from Pi: the limits are Pi's defaults, because pipy's models
 declare none; the notes are text behind the image, not a diagnostic;
 with `images.autoResize: false` a PNG, JPEG, GIF or WebP image is stored
 unchecked and only other formats are converted; and without Pillow (the
-`images` extra) images are stored as they come. Hooks need an agent: a product
-session that has only the built-in tools and an SDK caller's own `tools`, no
-extension, MCP, tool search or code mode, runs none, so there the caller's tool
-must return an image a provider takes. `fit_images()` in
-`native/durable/fit_images.py` does that. An embedding host with its own
-registry installs `fit_images_extension()` itself. Tests:
+`images` extra) images are stored as they come. In a product session with only
+the built-in tools and an SDK caller's own `tools`, no agent selects hooks, so
+the tool task runs this one itself for the caller's tools, under the same
+setting. The built-in `read` always resizes in a durable session. An embedding
+host with its own registry installs `fit_images_extension()` itself. Tests:
 `tests/durable/test_fit_images.py`.
 
 ## Image transport (DE38b3)

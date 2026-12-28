@@ -347,9 +347,16 @@ def _is(left: str, right: str) -> bool:
 
 def agent_hooks(agent: Agent[Any], task_name: str) -> list[tuple[str, object]]:
     """Handlers of the selected extensions' hooks for a task, in order."""
+    return extension_hooks(agent.extensions, task_name)
+
+
+def extension_hooks(
+    extensions: Iterable[Extension[Any]], task_name: str
+) -> list[tuple[str, object]]:
+    """Handlers of ``extensions``' hooks for a task, in order."""
     return [
         (extension.name, hook.handlers)
-        for extension in agent.extensions
+        for extension in extensions
         for hook in extension.hooks
         if _is(hook.task, task_name)
     ]

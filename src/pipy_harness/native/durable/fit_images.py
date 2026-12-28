@@ -19,7 +19,7 @@ Pillow (an optional extra) images stay as they are.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from pipy_harness.native.agent.content import (
@@ -81,10 +81,13 @@ def fit_images(
 
 def fit_images_extension(
     auto_resize: Callable[[], bool] = lambda: True,
+    only: Mapping[str, Callable[[], bool] | None] | None = None,
 ) -> Extension[Any]:
     """An ``afterTool`` hook that fits the images of every result the model
     gets. Install it last: hooks before it see the images unfitted. Nested
-    calls' results go to the calling program and stay as they are."""
+    calls' results go to the calling program and stay as they are, and so do
+    with ``only`` those of the tools it does not name; its values are each
+    named tool's own ``auto_resize``."""
 
     async def after_tool(
         call: ToolHookCall, result: AgentToolResultMessage, _api: object, _ctx: object
@@ -94,11 +97,12 @@ def fit_images_extension(
         blocks = result.blocks
         if (
             call.parent is not None
+            or (only is not None and call.name not in only)
             or not any(isinstance(block, ImageContent) for block in blocks)
             or not pillow_available()
         ):
             return None
-        resize = auto_resize()
+        resize = ((only or {}).get(call.name) or auto_resize)()
         fitted = await owned_call(lambda: fit_images(blocks, auto_resize=resize))
         if fitted is None:
             return None

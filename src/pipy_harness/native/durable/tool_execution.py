@@ -54,7 +54,7 @@ from .hooks import (
 )
 from .phase_telemetry import resolved_tool
 from .recovery_catalog import HEADER, RecoveryCatalog
-from .registry import WrapTool
+from .registry import Extension, WrapTool
 from .reports import ReportFrom
 from .scheduler import TaskContext, TaskRuntime, TaskTx
 from .task_signal import TaskSignal
@@ -264,6 +264,10 @@ class ToolRegistration:
     # nested call acted on, for a caller that lists its calls. Default: the
     # port's own ``subject``. Not part of the descriptor.
     subject: Subject | None = None
+    # Whether the images of the tool's results are resized, read at each
+    # result (``None``: always; ``images.autoResize``), where no agent brings
+    # the hook that fits them (B38). Not part of the descriptor.
+    auto_resize: Callable[[], bool] | None = None
 
 
 def builtin_registrations() -> Mapping[str, ToolRegistration]:
@@ -426,6 +430,8 @@ def _capture(name: str, raw: ToolRegistration) -> _Registration:
     if limits is not None and type(limits) is not OutputLimits:
         refuse()
     if raw.on_receipt is not None and not callable(raw.on_receipt):
+        refuse()
+    if raw.auto_resize is not None and not callable(raw.auto_resize):
         refuse()
     own = raw.port.port if type(raw.port) is _RegistryPort else raw.port
     subject = raw.subject or getattr(own, "subject", None)
@@ -682,12 +688,14 @@ class _Tool:
     registrations: Mapping[str, _Registration]
     workspace: Path
     catalog: RecoveryCatalog | None = None
+    # Extensions whose hooks run when no agent selects any (B38).
+    own: tuple[Extension[Any], ...] = ()
 
     async def _hooks(self, runtime: TaskRuntime, context: TaskContext) -> HookRunner:
         """The phase's hooks, from the scheduler's agent source (DE23b); the
         registry snapshot is taken once at the phase's start."""
         source = scheduler_source(runtime)
-        return await phase_hooks(source, runtime, context, TOOL_NAME)
+        return await phase_hooks(source, runtime, context, TOOL_NAME, self.own)
 
     def _parent(self, hooks: HookRunner, record: Tree) -> None:
         """A nested call's hooks see its caller's call (Pi ``readCall``)."""
@@ -1901,6 +1909,7 @@ def _capture_tool(
     registrations: Mapping[str, ToolRegistration],
     *,
     workspace_root: Path,
+    own: tuple[Extension[Any], ...] = (),
 ) -> _Tool:
     """Fixed current model-callable registry; live reload belongs to DE21/23."""
     if (
@@ -1913,7 +1922,7 @@ def _capture_tool(
         owned = MappingProxyType(
             {name: _capture(name, raw) for name, raw in registrations.items()}
         )
-        return _Tool(owned, workspace_root)
+        return _Tool(owned, workspace_root, own=own)
     except (TypeError, ValueError):
         refuse()
 

@@ -41,7 +41,7 @@ from typing import TYPE_CHECKING, Any
 
 from pipy_harness.exit_signals import TerminationExit
 
-from .agent import Agent, agent_hooks
+from .agent import Agent, agent_hooks, extension_hooks
 from .generation_transport import WorkerExit, exit_text
 from .records import OMITTED, EntryRecord
 from .scheduler import UnsupportedTaskExecution
@@ -50,6 +50,7 @@ from .storage import Cursor, Page
 
 if TYPE_CHECKING:
     from .generation_agent import AgentSource
+    from .registry import Extension
     from .scheduler import TaskContext, TaskRuntime
 
 # Every hook Pi defines for a built-in task (``types.ts``): 1.5's, and 1.11's
@@ -121,9 +122,15 @@ def select_hooks(agent: Agent[Any], task_name: str) -> tuple[SelectedHooks, ...]
     name is accepted for it.
     """
 
+    return _checked(agent_hooks(agent, task_name), task_name)
+
+
+def _checked(
+    found: list[tuple[str, object]], task_name: str
+) -> tuple[SelectedHooks, ...]:
     adapted = ADAPTED_HOOKS.get(task_name, frozenset())
     selected = []
-    for extension, handlers in agent_hooks(agent, task_name):
+    for extension, handlers in found:
         if type(handlers) not in (dict, MappingProxyType) or any(
             type(name) is not str or not callable(handler)
             for name, handler in handlers.items()  # type: ignore[attr-defined]
@@ -338,17 +345,23 @@ async def phase_hooks(
     runtime: TaskRuntime,
     context: TaskContext,
     task_name: str,
+    own: tuple[Extension[Any], ...] = (),
 ) -> HookRunner:
     """Resolve the conversation's agent for one phase and check its hooks.
 
     The registry snapshot and settings are taken once, and ``pi.agent`` is
-    read in one commit that writes nothing. Without an agent source no hook
-    runs. Raises :class:`UnadaptedHook` before the phase does anything else.
+    read in one commit that writes nothing. Without an agent source only the
+    hooks of ``own`` run, the task's own extensions. Raises
+    :class:`UnadaptedHook` before the phase does anything else.
     """
 
-    if source is None:
+    if source is None and not own:
         return HookRunner(runtime, context, (), _ignore)
     from .scheduler_reports import phase_sink
+
+    if source is None:
+        selected = _checked(extension_hooks(own, task_name), task_name)
+        return HookRunner(runtime, context, selected, phase_sink(runtime))
 
     agent, inputs = await _resolve(source, runtime)
     return HookRunner(
@@ -401,7 +414,8 @@ def scheduler_source(runtime: TaskRuntime) -> AgentSource | None:
     A scheduler has at most one agent source, as Pi's Harness has one
     registry; tool tasks take their hooks from it, whatever definition of
     ``pi.generation`` the scheduler runs (a host may wrap its phases). A
-    scheduler without one runs no tool hooks, and refuses when its
+    scheduler without one runs only the hooks its tool task itself brings
+    (:func:`phase_hooks`'s ``own``), and refuses when its
     ``pi.generation`` says it reads an agent (its support descriptor), so a
     tool task never silently skips hooks its generation's agent selects.
     """

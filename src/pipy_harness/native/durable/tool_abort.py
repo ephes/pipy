@@ -102,7 +102,9 @@ async def abort_tool_task(
     runner = None
     resolved = True
     if _hooks_may_run(runtime, record):
-        runner = await phase_hooks(source, runtime, context, TOOL_NAME)
+        runner = await phase_hooks(
+            source, runtime, context, TOOL_NAME, () if driver is None else driver.own
+        )
         if is_nested(record):
             value = record["input"]
             runner.parent = ToolHookParent(value["parent"], value["parentCallId"])

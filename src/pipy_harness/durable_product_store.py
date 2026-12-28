@@ -29,6 +29,7 @@ from pipy_harness.native.tools.base import ToolDefinition
 
 from .native.durable.bash_guard import BackgroundBashJob
 from .native.durable.canonical_codec import decode_canonical, encode_canonical
+from .native.durable.fit_images import fit_images_extension
 from .native.durable.generation import check_seed_anchors
 from .native.durable.inspection_read import entries, tasks
 from .native.durable.inspection_values import InspectionError
@@ -104,11 +105,20 @@ def tool_definition(
 ) -> _Tool:
     try:
         # DE24e2b: the agent registry's executable tools join the catalog.
+        registrations = catalog_registrations(
+            builtin_registrations() if tools is None else tools, agent
+        )
+        # Without an agent no registry brings the hook that fits images (B38).
+        # The built-in tools stay out: ``read`` fits its own images.
+        callers = {
+            name: each.auto_resize
+            for name, each in registrations.items()
+            if not each.implementation.startswith("pipy.native.")
+        }
         return _capture_tool(
-            catalog_registrations(
-                builtin_registrations() if tools is None else tools, agent
-            ),
+            registrations,
             workspace_root=workspace,
+            own=(fit_images_extension(only=callers),) if callers else (),
         )
     except Exception:  # noqa: BLE001 - private registration payloads stay private
         raise UnsupportedDurableCapability from None
