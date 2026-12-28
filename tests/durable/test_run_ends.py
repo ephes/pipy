@@ -19,6 +19,7 @@ from test_compaction_overflow import overflow
 from test_inbox_boundaries import Script, queue, state
 from test_product_abort import marked
 from test_product_after_run import agent_source, assistants, live_failure, until
+from test_product_hold_cases import NONCE, handed_over, reopen
 from test_product_session import isolated, profile, tools  # noqa: F401
 from tool_support import CountedWire
 
@@ -27,6 +28,7 @@ from pipy_harness.native.durable.agent import AgentChange, configure
 from pipy_harness.native.durable.generation_agent import AgentSource
 from pipy_harness.native.durable.generation_run_end import run_end_task
 from pipy_harness.native.durable.registry import Extension, Hook, Registry
+from pipy_harness.sdk import DurableRunSelection
 
 
 def watcher(name, handler):
@@ -47,7 +49,7 @@ def noting(ends):
     return observe
 
 
-def product(tmp_path, wire, agent, registry=None, reports=None, reopen=False):
+def product(tmp_path, wire, agent, registry=None, reports=None, again=False):
     options = {
         "workspace": tmp_path,
         "profile": profile(tmp_path, wire),
@@ -55,7 +57,7 @@ def product(tmp_path, wire, agent, registry=None, reports=None, reopen=False):
         "agent": agent,
     }
     path = tmp_path / "product.sqlite"
-    if reopen:
+    if again:
         return api.open_durable_product_session(path, **options)
     if reports is None:
         return api.create_durable_product_session(path, **options)
@@ -102,14 +104,14 @@ def test_an_answered_run_ends_once_before_the_queued_run_starts(tmp_path):
             )
         ]
         assert requests == [1, 2]
-        again = []
+        later = []
         async with await product(
-            tmp_path, wire, agent_with(watcher("status", noting(again))), reopen=True
+            tmp_path, wire, agent_with(watcher("status", noting(later))), again=True
         ) as p:
             await p.submit("second")
             await p.resume()
-            await until(lambda: again)
-        assert len(again) == 1 and again[0]["taskId"] not in [e["taskId"] for e in ends]
+            await until(lambda: later)
+        assert len(later) == 1 and later[0]["taskId"] not in [e["taskId"] for e in ends]
 
     go(scenario)
 
@@ -316,6 +318,55 @@ def test_failing_and_hanging_hooks_are_reported_or_left_and_others_run(tmp_path)
         assert cancelled == [True]
         assert [(r.kind, r.extension, r.conversation_id) for r in reports] == [
             ("extension_error", name, cid) for name in ("throws", "rejects", "leaves")
+        ]
+
+    go(scenario)
+
+
+def test_a_retry_ends_only_a_run_it_was_handed_active(tmp_path):
+    wire = Wire()
+    ends = []
+
+    async def scenario():
+        path, run_id, retry = await handed_over(tmp_path, wire)
+        agent = agent_with(watcher("status", noting(ends)))
+        async with await reopen(path, wire, agent) as p:
+            await p.resume(DurableRunSelection(retry, NONCE))
+            await until(lambda: ends)
+            seen = await state(p)
+        assert run_id != retry and seen["runs"][run_id]["active"] is False
+        (end,) = ends
+        assert (end["kind"], end["reason"]) == ("answered", "answer")
+        assert end["taskId"] == retry
+        assert end["last"] == end["answer"] == assistants(seen)[-1]
+        assert end["first"] == seen["runs"][run_id]["first"]
+
+    go(scenario)
+
+
+def test_a_retry_of_an_ended_run_calls_no_hook(tmp_path):
+    wire = Wire(failure=True)
+    ends = []
+
+    async def scenario():
+        async with await product(
+            tmp_path, wire, agent_with(watcher("status", noting(ends)))
+        ) as p:
+            await p.submit("first")
+            failed = await p.resume()
+            await until(lambda: ends)
+            retry = await p.authorize_retry(failed.task_id, nonce=NONCE)
+            wire.failure = False
+            await p.resume(DurableRunSelection(retry.new_task_id, NONCE))
+            seen = await state(p)
+            again = await p.submit("second")
+            await p.resume()
+            await until(lambda: len(ends) == 2)
+        (attempt,) = seen["runs"][failed.task_id]["attempts"]
+        assert attempt["status"] == "done"
+        assert [e["taskId"] for e in ends] == [
+            failed.task_id,
+            again.generation_task_id,
         ]
 
     go(scenario)

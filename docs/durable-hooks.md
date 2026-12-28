@@ -283,6 +283,10 @@ Extension("status", hooks=(Hook("pi.generation", {"onRunEnd": on_run_end}),))
   the hook. After a crash right behind that commit nobody does, and a
   reopened store never repeats a call. A host that must not miss an end reads
   the submissions.
+- **Retries.** A run ends once. An operator retry of a run that already ended
+  calls no `onRunEnd`, although its generation runs the other hooks; its
+  outcome is in the run's `attempts`. A retry that was handed a run still
+  active ends that run and calls the hook with its own `taskId`.
 - `api` has `conversation_id`, `now()`, `entry`, `entries`, `snapshot` and
   `snapshot_as_of` (committed reads). No task runs the hook, so there is no
   `task_id` and no `memo`.
