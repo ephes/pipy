@@ -241,6 +241,35 @@ def test_a_delivery_after_the_deadline_closes_and_expires_the_key():
         session.close()
 
 
+def test_a_key_delivered_late_is_kept_when_another_already_ended_the_sleep(owner):
+    """The sleep ended with ``a`` before its deadline, only its task has not
+    run yet: ``b`` is stored for the next sleep (Pi would lose it)."""
+
+    async def start(_record, runtime, _context):
+        await runtime.commit(lambda *_: sleep("a", "b", until=2000, phase="second"))
+
+    async def second(record, runtime, _context):
+        assert record["state"]["wake"] == WOKE
+        await runtime.commit(lambda *_: sleep("b", phase="done"))
+
+    async def done(_record, runtime, _context):
+        state = await runtime.read_signal(ANSWER, "b")
+        await runtime.commit(lambda *_: complete(state.value))
+
+    late = task("test.late", start=start, second=second, done=done)
+    id = admit(owner, late)
+    scheduler = opened(owner, late, now=lambda: 1000.0, on_wake=lambda _wake: None)
+    scheduler.resume()
+    until_status(owner, id, "sleeping")
+    asyncio.run(scheduler.apause())
+    # The Session's own clock is long past the deadline of 2000 ms.
+    memos = {"pi.signal.test.answer/a": {"version": 1, "value": {"text": "a"}}}
+    owner.commit(lambda tx: tx.set_task({**row_in(tx, id), "memos": memos}))
+    sent = owner.commit(lambda tx: tx.signal(id, ANSWER, "b", {"text": "b"}))
+    assert sent == "delivered"
+    assert result(scheduler, id)["result"] == {"text": "b"}
+
+
 @pytest.mark.parametrize("first", ["consumed", "expired"])
 def test_a_key_that_served_a_wait_serves_no_other(owner, first):
     until = 1 if first == "expired" else None
@@ -439,6 +468,11 @@ def test_a_woken_task_keeps_its_wake_until_another_checkpoint(tmp_path):
         {"status": "sleeping", "checkpoint": {}},
         {"status": "sleeping", "checkpoint": {}, "signals": []},
         {"status": "sleeping", "checkpoint": {}, "signals": [{"signal": "a"}]},
+        {
+            "status": "sleeping",
+            "checkpoint": {},
+            "signals": [{"signal": "a", "key": ""}],
+        },
         {"status": "pending", "checkpoint": {}, "wake": {"reason": "signal"}},
         {"status": "running", "checkpoint": {}, "wake": {"reason": "tasks"}},
         {"status": "waiting", "checkpoint": {}, "on": [], "policy": "first"},
@@ -558,7 +592,12 @@ def test_a_task_to_notify_that_is_gone_fails_nothing(host):
 
     async def main():
         written = await conversation.asubmit(draft)
-        for bad in ({"taskId": 0, "key": "k"}, {"taskId": 1}, None, "x"):
+        for bad in (
+            {"taskId": 0, "key": "k"},
+            {"taskId": 1},
+            {"taskId": 1, "key": ""},
+            None,
+        ):
             with pytest.raises(DurableProductError):
                 await conversation.asubmit({**draft, "notify": bad})
         return await written.astatus()

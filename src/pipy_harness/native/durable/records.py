@@ -215,7 +215,14 @@ def task_state(value: object) -> str:
 def signal_key(value: object) -> None:
     item = shape(value, {"signal", "key"})
     text(item["signal"])
-    text(item["key"])
+    _delivery_key(item["key"])
+
+
+def _delivery_key(value: object) -> None:
+    """No delivery takes an empty key, so nothing may wait for one."""
+    text(value)
+    if not value:
+        raise RecordError("Expected a non-empty signal key")
 
 
 def wake_reason(value: object) -> None:
@@ -339,7 +346,7 @@ def submission_notify(value: object) -> None:
     """Pi ``SubmissionNotify``: the task and key a settlement signals."""
     item = shape(value, {"taskId", "key"})
     safe_integer(item["taskId"])
-    text(item["key"])
+    _delivery_key(item["key"])
 
 
 def scope(value: object) -> None:

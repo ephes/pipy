@@ -914,7 +914,8 @@ same inside a commit, before its first table write. The result is:
 
 - The first listed key that holds a value ends the sleep. Each key serves one
   wait. If `until` comes first, the listed keys that hold nothing expire, and a
-  later delivery is `closed`.
+  later delivery is `closed`. If a value came first, a later one for another
+  listed key is kept for the next sleep, even past `until` (Pi expires it).
 - A sleep that has neither `until` nor signals, or lists a key that served a
   wait, is refused.
 - `task["state"]["wake"]` says why a task runs again: `time`, `expired`,

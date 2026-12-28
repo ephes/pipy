@@ -164,10 +164,13 @@ def deliver(
     memos = row.get("memos", {})
     if name in memos:
         return ("closed" if "expired" in memos[name] else "duplicate"), None
+    # Unlike Pi, not once another key holds a value: that sleep ended with a
+    # signal, not at its deadline, and a later sleep may wait for this key.
     if (
         state["status"] == "sleeping"
         and state.get("until", now + 1) <= now
         and any(listed == name for _, listed in _listed(state))
+        and _ready_key(state, memos) is None
     ):
         return "closed", {**row, "memos": {**memos, name: {"expired": True}}}
     memo = {"version": token.version, "value": owned}
