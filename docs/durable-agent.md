@@ -159,8 +159,8 @@ generation faults before any provider request:
    are the agent's model-offered tools that the task's seed authorizes with
    the same model-visible declaration (registry metadata such as a prompt
    snippet or schema mode does not matter; the request keeps the seed's
-   definition), in the
-   agent's order. The seed is the construction-time authority: a
+   definition). Tools the transcript already shows keep the order it shows
+   them in; the others follow in the agent's order. The seed is the construction-time authority: a
    configuration can narrow a request but never offer a tool the seed does
    not authorize.
 4. **`pi.system` entries.** The planned entries (DE20b) are appended in a
@@ -186,8 +186,8 @@ generation faults before any provider request:
    as Pi's planner does (a deliberate Pi-parity choice): an application
    entry in range that carries a system message keeps its tool declarations.
    When those list offered tools in another order than the agent, the
-   replayed order differs from the offer and the generation faults before
-   the provider (the baseline entry stays committed). An agent that yields no
+   request sends the tools in the order the entries show them; tools they
+   do not show follow in the agent's order. An agent that yields no
    system messages sends an empty prompt, never the seed's.
    The agent path reads, renders and appends on a linked operator retry's
    run cut (DE19c), ready for when product stores (the only ones with runs)

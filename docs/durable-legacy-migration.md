@@ -670,10 +670,9 @@ completes).
 
 Limits (DE44r):
 
-1. Where the agent's patch differs from the ordinary loop's: Pi's
-   planner re-sends every section in order when a section is added before
-   existing ones (the ordinary loop appends it, so its prompt then lists
-   it last), and re-declares every tool when the desired order differs.
+1. The agent's patch sends only the sections and tools that changed, as
+   the ordinary loop's does: a new section follows the ones already sent
+   and a different desired order changes nothing.
 2. Placement: the agent's row follows the turn's user message, the
    ordinary loop's precedes it. A model that takes system messages in
    mid-conversation (`supportsMidConvoSystemMessages`) sees the update on

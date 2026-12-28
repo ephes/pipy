@@ -605,9 +605,9 @@ def test_a_read_image_shown_with_image_is_saved_and_labelled(
 def test_a_deadline_that_passed_while_interrupted_writes_no_output(
     rig, tmp_path, monkeypatch, kind
 ):
-    """Decision 12: the stored refusal is the text alone, without a header,
-    a worker, a new call or an output directory; the same rerun that
-    completes records its directory."""
+    """Decision 12: the deadline's result is the script's own failure with
+    the call it had made, without a worker, a new call or an output
+    directory; the same rerun that completes records its directory."""
     import test_durable_codemode_replay as replay
 
     temp = env_root(tmp_path, monkeypatch)
@@ -645,17 +645,14 @@ def test_a_deadline_that_passed_while_interrupted_writes_no_output(
             ("echo", "ok"),
         ]
         return
-    # Decided before the rerun's worker: no rows, no output file.
-    assert details == {"calls": []}
-    assert stored == {
-        "output": [
-            {
-                "type": "text",
-                "text": "Script timed out: its deadline passed while it was interrupted.",
-            }
-        ],
-        "isError": True,
-    }
+    # Decided before the rerun's worker: the first call's row, no output file.
+    assert [(row["name"], row["status"]) for row in details["calls"]] == [
+        ("echo", "ok")
+    ]
+    assert "fullOutputPath" not in details
+    text = "".join(block["text"] for block in stored["output"])
+    assert "Script timed out: its deadline passed while it was not running." in text
+    assert stored["isError"] is True
     assert result.is_error
     assert found == [None]
     assert list(temp.iterdir()) == []

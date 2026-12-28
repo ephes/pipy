@@ -397,7 +397,9 @@ class CodemodeCall:
         timeout, as the script's own failure (Pi ``timedOut``): the calls it
         made are listed from their stored results, as a failed script lists
         them (their effects are not undone). No worker starts and nothing
-        runs again; a call without a result is ``cancelled``. Every key an
+        runs again; a call without a result is ``cancelled``. A call refused
+        for its arguments alone has no nested call and is not listed: its
+        journal entry keeps no arguments to show. Every key an
         attempt admitted is at most the last recorded count, and all are
         read at one point, so the list is a state that existed."""
 

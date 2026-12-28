@@ -689,15 +689,14 @@ def test_a_context_moving_during_the_last_render_ends_retryable(session, tmp_pat
 
 
 @pytest.mark.parametrize("reordered", [True, False])
-def test_a_baseline_keeps_an_application_system_message_and_stops(
+def test_a_baseline_keeps_an_application_system_messages_tool_order(
     session, tmp_path, reordered
 ):
     """Decision 2 (Pi parity): after a head marker with no ``pi.system``
     entry, the baseline omits only ``pi.system`` entries. An application
     entry in range that declares the tools in another order keeps its
-    declarations, so the replayed order differs from the agent's offer and
-    the generation stops before the provider, as Pi's planner would. The
-    same agent offering the application entry's order answers."""
+    declarations, and the request offers the tools in the order they show
+    (Pi 1.12 ``planTools``: an order difference sends nothing again)."""
 
     from pipy_harness.native.durable.canonical_codec import encode_canonical
 
@@ -724,17 +723,9 @@ def test_a_baseline_keeps_an_application_system_message_and_stops(
     scheduler = run_idle(session, [rig.generation, rig.tool])
     record = next(r.to_tree() for r in scheduler.inspect() if r.id == task)
     kinds = [row["kind"] for row in entries(session, conversation)]
-    if not reordered:
-        assert record["state"]["outcome"]["status"] == "completed", record
-        assert wire_tools(rig.wire) == ["read", "bash"]
-        return
-    assert rig.wire.calls == []
-    assert record["state"]["outcome"] == {
-        "status": "faulted",
-        "error": {"message": "Durable generation is incompatible"},
-    }
-    # The baseline was committed (one commit before the request checkpoint).
-    assert kinds == ["pi.user", "app.note", "summary", "pi.system"]
+    assert record["state"]["outcome"]["status"] == "completed", record
+    assert wire_tools(rig.wire) == ["read", "bash"]
+    assert kinds == ["pi.user", "app.note", "summary", "pi.system", "pi.assistant"]
 
 
 class Reloading(MultiRound):

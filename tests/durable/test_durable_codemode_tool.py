@@ -775,15 +775,20 @@ def test_a_rerun_refuses_another_module_version_and_a_passed_deadline(
     else:
         deadline = run["start"]["deadline"]
         monkeypatch.setattr(codemode_journal, "_now", lambda: deadline)
-        expected = "Script timed out: its deadline passed while it was interrupted."
+        expected = "Script timed out: its deadline passed while it was not running."
     observed = Observed()
     monkeypatch.setattr(codemode_journal, "_observe", observed)
     result, keys = resume(tmp_path, TIMED)
     assert result.is_error
-    assert result.content.value == expected
+    if refusal == "deadline":
+        # Pi 1.12 ``timedOut``: the script's own failure, in its layout.
+        assert expected in result.content.value
+        assert "No tool calls were made." in result.content.value
+    else:
+        assert result.content.value == expected
     assert keys == []
     (stored,) = observed.of("result")
-    # A refusal's outcome has its rows too: no call was made (DE37b).
+    # Its outcome has its rows too: no call was made (DE37b).
     assert stored["details"] == {"calls": []}
 
 
