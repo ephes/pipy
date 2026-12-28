@@ -1462,7 +1462,7 @@ class _Generation:
                 # DE25c: a held product run ends; its inputs stay done.
                 from .product_hold import end_held
 
-                await end_held(self, tx, current, boundary=False)
+                await end_held(self, tx, current, boundary=False, cut="aborted")
             if frame is not None:
                 await _convert_partial(tx, frame)
             if phase in ("tools", "blocked"):

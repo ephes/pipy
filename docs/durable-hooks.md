@@ -44,7 +44,7 @@ or skipped silently, in a fresh run or in recovery.
 
 | Task | Adapted | Refused (not adapted yet) |
 | --- | --- | --- |
-| `pi.generation` | `beforeProviderRequest`, `onYield`, `afterRun`; pipy's own `prepareRequest` and `providerHeaders` ([DE44ze](#provider-request-and-header-hooks-de44ze)) | `beforeRequest`, `afterResponse`, `afterTools` |
+| `pi.generation` | `beforeProviderRequest`, `onYield`, `afterRun`, `onRunEnd` ([run ends](#seeing-every-run-end-onrunend)); pipy's own `prepareRequest` and `providerHeaders` ([DE44ze](#provider-request-and-header-hooks-de44ze)) | `beforeRequest`, `afterResponse`, `afterTools` |
 | `pi.tool` | `beforeTool`, `afterTool` | none |
 | `pi.compaction` | `beforeCompact` (DE29d, see [compaction](durable-compaction.md#hooks-retries-and-recovery-de29d)); pipy's own `providerHeaders` (DE44ze) | none |
 
@@ -240,6 +240,58 @@ of terminate results ends holds the same way, with `reason`
 `"terminate"`, the round's tool-calling answer as `answer` and its newest
 result as `last` (DE25b1, [round settlement](durable-tools.md#round-settlement-de25b1));
 a run the turn limit ends does not run `afterRun`. [Comparison](specs/2026-12-02-durable-de22-slices.md#de22d2-acceptance-and-pi-comparison)
+
+## Seeing every run end (`onRunEnd`)
+
+`onRunEnd(end, api, context)` (Pi 1.11) observes each run's end, however it
+ended. It suits state a host keeps in memory per run, such as a status line
+or a timer that stops with the run:
+
+```python
+def on_run_end(end, api, context):
+    status.pop(api.conversation_id, None)
+
+Extension("status", hooks=(Hook("pi.generation", {"onRunEnd": on_run_end}),))
+```
+
+`end` is a fresh dict per handler. Read the run's history with
+`api.entries({"minEntryId": end["first"], "maxEntryId": end["last"]}, limit)`.
+
+| Key | `kind: "answered"` | `kind: "unanswered"` |
+| --- | --- | --- |
+| `taskId` | The generation whose commit ended the run | same |
+| `reason` | `"answer"`, or `"terminate"` for a round whose calls all asked to end the run | `runFailure`'s reason (`model_error`, `turn_limit`, `aborted`, `faulted`, `reset`, …) |
+| `detail` | – | `runFailure`'s detail, if any |
+| `first` | The run's first entry | The run's first entry, if it has one |
+| `answer` | The answer's entry | – |
+| `last` | The answer, or the terminating round's newest result (or its handoff's reset) | The conversation's newest entry when the run ended, without what the ending commit placed for a later run |
+| `cut` | Only when the `afterRun` tasks the run waited for did not finish: `aborted`, `faulted` or `restart_limit` | – |
+
+- **When.** Once the commit that ends the run is stored and has left the
+  Session line, before a run that commit started sends its request. A run
+  held for its `afterRun` tasks ends when they do, not at its answer. A
+  continuation or a tool round ends no run.
+- **Never awaited.** The handlers of the extensions the conversation selected
+  at that commit are started in extension order, from the registry and
+  settings of that moment. An async handler runs on; it delays no run and no
+  later handler. When the Session closes, `context.signal` is set and the
+  handler's task is cancelled. Close waits only for a handler that ignores
+  its cancellation.
+- **Failures** are reported as `extension_error` with the extension and the
+  conversation, and change nothing.
+- **Not stored, not repeated.** Only the process that stored the end calls
+  the hook. After a crash right behind that commit nobody does, and a
+  reopened store never repeats a call. A host that must not miss an end reads
+  the submissions.
+- `api` has `conversation_id`, `now()`, `entry`, `entries`, `snapshot` and
+  `snapshot_as_of` (committed reads). No task runs the hook, so there is no
+  `task_id` and no `memo`.
+
+Differences from Pi: `api.models` is missing, as in `HookApi`. A caller that
+waits for the run on another thread may continue before the hook is called;
+Pi calls it first. Generations without a product run (no `pipy.run` document)
+end no run, and neither does the open that settles a run an old store had
+left without an end. Code: `src/pipy_harness/native/durable/run_ends.py`.
 
 ## Continuations (`onYield`, DE25c2)
 

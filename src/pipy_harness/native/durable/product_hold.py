@@ -35,6 +35,7 @@ from .submissions import (
 
 if TYPE_CHECKING:
     from .generation import _Generation
+    from .run_ends import RunCut
     from .scheduler import TaskTx
 
 Tree = dict[str, Any]
@@ -100,11 +101,16 @@ async def held_run(tx: TaskTx, current: Tree) -> Any:
 
 
 async def end_held(
-    driver: _Generation, tx: TaskTx, current: Tree, *, boundary: bool
+    driver: _Generation,
+    tx: TaskTx,
+    current: Tree,
+    *,
+    boundary: bool,
+    cut: RunCut | None = None,
 ) -> None:
     """End the held run: with ``boundary`` (Pi ``endAnsweredRun``) the final
     boundary places what it selects and its users start the next run;
-    without (cut off, aborted) the queue stays. Neither records a run
+    without (``cut`` says why: cut off, aborted) the queue stays. Neither records a run
     failure: the run answered. A generation without a product catalog
     ends only a child run it holds (DE31c)."""
     from .conversation_inputs import child_run
@@ -115,6 +121,7 @@ async def end_held(
     if run is None:
         return
     from .inbox import apply_boundary, prepare_boundary, queue_modes
+    from .run_ends import held_ended
 
     cid = current["conversationId"]
     # Only the run's own generation applies the final boundary; a retry's
@@ -125,6 +132,7 @@ async def end_held(
         else None
     )
     run["active"] = False
+    held_ended(tx._tx, cid, run, cut)
     if prepared is not None:
         placed = await apply_boundary(tx._tx, prepared, "final")
         if placed.users:

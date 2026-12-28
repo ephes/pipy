@@ -226,7 +226,11 @@ async def settle_round(
             from .submissions import record_attempt
 
             await record_attempt(
-                tx._tx, cid, settlement.retried, answer=settlement.assistant
+                tx._tx,
+                cid,
+                settlement.retried,
+                answer=settlement.assistant,
+                last=settlement.last,
             )
     elif settlement.failure is not None:
         from .submissions import end_failed_run

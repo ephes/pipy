@@ -238,7 +238,7 @@ def failing_ending(monkeypatch):
     original = product_hold.end_held
     calls = []
 
-    async def end_held(driver, tx, current, *, boundary):
+    async def end_held(driver, tx, current, *, boundary, cut=None):
         calls.append(boundary)
         if len(calls) == 1:
             raise RuntimeError("synthetic ending failure")

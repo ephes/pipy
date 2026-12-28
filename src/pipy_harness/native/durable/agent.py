@@ -390,9 +390,11 @@ def _unique(names: Iterable[str]) -> list[str]:
     return kept
 
 
-def _select(
+def select_extensions(
     stored: object, snapshot: RegistrySnapshot[ToolT], settings: Settings
 ) -> tuple[Extension[ToolT], ...]:
+    """The installed extensions ``pi.agent``'s stored selection names (Pi
+    ``selectExtensions``)."""
     if _is_list(stored):
         selected = list(cast(Sequence[str], stored))
     else:
@@ -525,7 +527,7 @@ def resolve_agent(
     its extension's name."""
 
     stored = state or {}
-    extensions = _select(stored.get("extensions"), snapshot, settings)
+    extensions = select_extensions(stored.get("extensions"), snapshot, settings)
     composed, sections = _compose(extensions, snapshot, report)
 
     def by(caller: Caller) -> Callable[[Routed[ToolT]], bool]:

@@ -74,7 +74,7 @@ features. **State** is `open`, `landed`, `present` (pipy already behaved so) or
 | B31 | Tools that park; nested calls without waiting (1.6) | open |
 | B32 | Gates: a `beforeTool` hook holds a call for an answer (1.6) | open |
 | B33 | Tasks started by `afterTools` and `onYield` hooks (1.6) | open |
-| B34 | `onRunEnd` hook (1.11) | open |
+| B34 | `onRunEnd` hook (1.11) | landed; [what differs](../durable-hooks.md#seeing-every-run-end-onrunend) |
 | B35 | Code mode: `api()`, short section and description, any spelling of a tool name, namespaces from extensions (1.6, 1.9) | open; one package, because each change of the guest or the start record ends scripts in flight |
 | B36 | A tool's `subject` in nested results and code mode rows (1.11) | open |
 | B37 | Code mode parks (1.11) and pending namespaces (1.10) | open, after B31. pipy's MCP tools never arrive mid-session today |

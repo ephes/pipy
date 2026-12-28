@@ -65,6 +65,8 @@ what is ported and what is missing.
   (`AgentChange(compaction=...)`), also per model.
 - The status of a waiting compaction retry says since when it waits
   (`from`), and the key of an untagged prompt section may be any text.
+- An extension's `onRunEnd` hook sees every end of a durable run: with or
+  without an answer, why, and from which entry to which.
 - `ConversationTranscript` shows one gap for one run of missing entries and
   keeps the `earlier` marker.
 

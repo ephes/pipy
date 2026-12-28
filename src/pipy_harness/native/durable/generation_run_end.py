@@ -31,6 +31,7 @@ from .tasks import Task, define_task
 if TYPE_CHECKING:
     from .generation import _Generation
     from .hooks import HookRunner
+    from .run_ends import RunCut
     from .scheduler import TaskContext, TaskRuntime, TaskTx
 
 Tree = dict[str, Any]
@@ -321,11 +322,11 @@ async def _end_answered(
     checkpoint: Tree,
     answer: int,
     *,
-    boundary: bool = True,
+    cut: RunCut | None = None,
     on_end: Callable[[TaskTx], None] | None = None,
 ) -> None:
     """Pi ``endAnsweredRun``: the generation completes with its answer; a
-    held product run ends, at the final boundary unless cut off. ``on_end``
+    held product run ends, at the final boundary unless ``cut`` off. ``on_end``
     sees the ending commit's transaction (its DE39b report)."""
     from .product_hold import end_held
 
@@ -333,7 +334,7 @@ async def _end_answered(
         _same(current, checkpoint)
         if on_end is not None:
             on_end(tx)
-        await end_held(driver, tx, current, boundary=boundary)
+        await end_held(driver, tx, current, boundary=cut is None, cut=cut)
         return _completed(answer)
 
     await runtime.commit(ended)
@@ -363,7 +364,7 @@ async def _end_cut_off(
         interrupted(tx, runtime, text, "restart_limit", restarts)
 
     await _end_answered(
-        driver, runtime, checkpoint, answer, boundary=False, on_end=report
+        driver, runtime, checkpoint, answer, cut="restart_limit", on_end=report
     )
 
 

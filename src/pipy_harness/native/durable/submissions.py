@@ -314,24 +314,31 @@ async def end_run(
     detail: str | None = None,
     settlement: Tree | None = None,
     end: int | None = None,
+    last: int | None = None,
 ) -> None:
     """Pi endRun: settle every input; without an answer record runFailure.
 
     The inputs settle ``unanswered`` with the reason and detail unless an
     explicit ``settlement`` replaces them, as Pi's RunEnd does. ``end`` is
     the run's newest entry, before anything the ending commit places for
-    others: a retry's context stops there (DE19c).
+    others: a retry's context stops there (DE19c). A retry's ending passes
+    it as ``last``, which only the ``onRunEnd`` hooks read.
     """
+    from . import run_ends
+
+    last = end if last is None else last
     if end is not None:
         run["end"] = end
     if answer is not None:
         for sid in list(run["inputs"]):
             tx.settle_submission(sid, {"status": "done", "answer": answer})
         run["active"] = False
+        run_ends.answered(tx, cid, run, answer, last)
         return
     assert reason is not None
     live = await tx.doc(LIVE, conversation_id=cid)
     end_unanswered(tx, run, live, reason, detail, settlement)
+    run_ends.unanswered(tx, cid, run, reason, detail, last)
 
 
 def end_unanswered(
@@ -468,7 +475,12 @@ async def end_failed_run(
         return
     cid = failure.conversation_id
     if failure.held:
+        from .run_ends import held_ended
+
         failure.run["active"] = False
+        held_ended(
+            tx, cid, failure.run, "aborted" if reason == "aborted" else "faulted"
+        )
         return
     if failure.attempt is not None:
         await record_attempt(
@@ -565,6 +577,7 @@ async def record_attempt(
     detail: str | None = None,
     settlement: Tree | None = None,
     end: bool = True,
+    last: int | None = None,
 ) -> None:
     """Record a retry generation's outcome as an attempt on its run (DE19c).
 
@@ -599,6 +612,7 @@ async def record_attempt(
             reason=reason,
             detail=detail,
             settlement=settlement,
+            last=last,
         )
 
 

@@ -60,6 +60,7 @@ from .records import (
 )
 from .reports import Report, ReportFrom, safe_now
 from .restart_policy import RestartPolicy
+from .run_ends import RunEnds
 from .scheduler_finalize import finalize_owned
 from .scheduler_graph import (
     ChainMirror,
@@ -740,6 +741,7 @@ class TaskScheduler(TaskGraphViewing):
         self._phases = phase_telemetry.PhaseTracer(session._telemetry)
         self._timers = ForegroundTimers(self._loop, set_timer, self._timer_error)
         self._kept = KeptContexts(self, context_retention_ms)
+        self._run_ends = RunEnds(self)
         self._on_wake = on_wake
         self._resume_requested = False
         self._last_wake: Wake | None = None  # phase-loop owned
@@ -769,6 +771,7 @@ class TaskScheduler(TaskGraphViewing):
                 session._phase_loop = self._loop
                 session._internal_listeners.add(self._observe)
                 session._close_listeners.add(self._phases.seal)
+                session._close_listeners.add(self._run_ends.closing)
         if refused:
             self._loop.close()
             raise RuntimeError("Session already has an invocation owner or is closing")

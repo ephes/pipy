@@ -51,7 +51,8 @@ if TYPE_CHECKING:
     from .generation_agent import AgentSource
     from .scheduler import TaskContext, TaskRuntime
 
-# Every hook Pi 1.5 defines for a built-in task (``types.ts``).
+# Every hook Pi defines for a built-in task (``types.ts``): 1.5's, and 1.11's
+# ``onRunEnd``.
 PI_HOOKS: Mapping[str, frozenset[str]] = MappingProxyType(
     {
         "pi.generation": frozenset(
@@ -62,6 +63,7 @@ PI_HOOKS: Mapping[str, frozenset[str]] = MappingProxyType(
                 "onYield",
                 "afterTools",
                 "afterRun",
+                "onRunEnd",
             }
         ),
         "pi.tool": frozenset({"beforeTool", "afterTool"}),
@@ -73,7 +75,9 @@ PI_HOOKS: Mapping[str, frozenset[str]] = MappingProxyType(
 # native, not Pi's (DE44ze, the ordinary routes' provider-request events):
 # ``prepareRequest`` (``pi.generation``) decides the request a prepare
 # commits, ``providerHeaders`` (``pi.generation``, ``pi.compaction``) gives
-# the header callback each HTTP request runs (``generation_request``).
+# the header callback each HTTP request runs (``generation_request``). No phase
+# runs ``onRunEnd``: the scheduler calls it once a run's end is stored
+# (``run_ends``).
 ADAPTED_HOOKS: Mapping[str, frozenset[str]] = MappingProxyType(
     {
         "pi.generation": frozenset(
@@ -81,6 +85,7 @@ ADAPTED_HOOKS: Mapping[str, frozenset[str]] = MappingProxyType(
                 "beforeProviderRequest",
                 "onYield",
                 "afterRun",
+                "onRunEnd",
                 "prepareRequest",
                 "providerHeaders",
             }
