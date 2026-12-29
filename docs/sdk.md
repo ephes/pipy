@@ -379,6 +379,136 @@ reads them: `AgentUserMessage(ProductContent("What is this?"),
 `custom_provider_profile` whose model answers from a script, as above. No catalog
 row or HTTP client is needed.
 
+## Reading a conversation
+
+`watch = await session.observe_completed()` gives the committed conversation as
+`watch.snapshot`. `watch.start(listener)` takes an `async` function and awaits it
+with the newest snapshot after a change; a slow listener does not get those in
+between. `completed()` and the `completed` field of the result
+of `resume()` are the same kind of snapshot. These functions read one:
+
+<!-- tests/durable/test_sdk_reading.py runs this block -->
+```python
+from pipy_harness.sdk import (
+    AgentAssistantMessage,
+    AgentToolResultMessage,
+    AgentUserMessage,
+)
+
+
+def history(snapshot):
+    lines = []
+    for entry in snapshot.messages:
+        message = entry.decode()
+        text = message.content.value
+        if isinstance(message, AgentUserMessage):
+            lines.append(("user", text))
+        elif isinstance(message, AgentToolResultMessage):
+            details = message.details if isinstance(message.details, dict) else None
+            lines.append(("tool", text, details))
+        elif isinstance(message, AgentAssistantMessage):
+            if text:
+                lines.append(("attempt" if entry.intermediate else "model", text))
+            if message.error_message:
+                lines.append(("error", message.error_message))
+    return lines
+
+
+def running(snapshot):
+    return {
+        slot.call_id: slot.progress.details.thaw()
+        for slot in snapshot.tools
+        if slot.progress is not None and slot.progress.details is not None
+    }
+
+
+def problem(result):
+    if result.status == "held":
+        return result.inspection.reason or "held"
+    messages = result.completed.messages
+    if result.inspection.outcome == "failed" and messages:
+        last = messages[-1].decode()
+        if isinstance(last, AgentAssistantMessage) and last.error_message:
+            return last.error_message
+    if result.inspection.outcome == "completed":
+        return None
+    return result.inspection.outcome or result.inspection.reason
+```
+
+A program may rely on the following fields. The classes that carry them and are
+not in `pipy_harness.sdk` need no import.
+
+**Messages.** `decode()` of an entry in `snapshot.messages` returns an
+`AgentUserMessage`, `AgentAssistantMessage` or `AgentToolResultMessage`, a new
+object on each call. The `messages` of the request that
+[your own model](#your-own-tools-and-models) gets hold the same three classes.
+
+| Field | On | Value |
+| --- | --- | --- |
+| `intermediate` | the entry, not the message | `True` for what the model said in an attempt that is not the run's answer: it failed and pipy sent the request again or tried to compact the conversation for it, or a crash, `close()` or an abort cut it off. `False` for every other message. |
+| `content.value` | all three | The text, a `str`. It is empty for an answer that only calls tools and for one that failed before any text. In a tool result it can end with a `<harness>` block with pipy's own notes. |
+| `details` | `AgentToolResultMessage` only | The JSON value the tool returned as `details`, else the last one it reported; `None` is JSON `null`. `NO_TOOL_DETAILS` if there is none, `LEGACY_TOOL_DETAILS_NONE` in old records that do not tell. For a call that never ran or ended without a result pipy can write `{"code": "..."}` itself. The providers of catalog models never send it. |
+| `error_message` | `AgentAssistantMessage` only | Why the model's answer failed, a `str`; `None` for an answer that did not, and for one that was cut off (`intermediate`). |
+
+**Progress of tools.** `context.report_details(value)`, on the context a tool's
+`invoke(request, context)` gets, replaces the details of the running call and
+returns once they are stored. The value is plain JSON: `dict` with `str` keys,
+`list`, `str`, `bool`, `None` and numbers a double holds exactly;
+`NO_TOOL_DETAILS` clears it. All that is stored of a running call, its output
+included, has to fit 512 KiB of JSON with non-ASCII characters escaped, and
+32,768 values and keys. Any other value raises `ValueError`, and
+the call then ends as failed even if the tool catches that. After the call was
+aborted it raises `RuntimeError`.
+
+`snapshot.tools` is a tuple with one slot for each call of the tool round that
+is open, in the order of the calls, and empty otherwise:
+
+| Field of a slot | Value |
+| --- | --- |
+| `call_id`, `name` | The model's ID of the call and the tool's name. |
+| `status` | `"pending"`, `"running"`, `"sleeping"`, `"waiting"` (for calls it made itself) or `"done"`. |
+| `entry_id` | The `entry_id` of the result among `snapshot.messages`, once there is one, else `None`. A result appears there only after those of all earlier calls of the round. |
+| `progress` | `None` before the call starts and once it is done. |
+| `progress.details` | `None` if the call reported none; otherwise `progress.details.thaw()` returns a new copy of the value, which can itself be `None`. |
+
+**Runs that did not complete.** `resume()` returns a result whose `status` is
+`"terminal"` or `"held"`. Its `inspection` says more:
+
+| `inspection.outcome` | Meaning |
+| --- | --- |
+| `"completed"` | The run came to its end. A queued reset can still have left an input without an answer; the status of its submission tells. |
+| `"failed"` | The model failed, and the last message is an `AgentAssistantMessage` with the `error_message`. Or the request could not be sent or was cut off too often; then that message is missing or tells of an earlier attempt. |
+| `"aborted"` | The run was aborted. An answer it cut off is `intermediate`, or missing if nothing of it was stored yet. |
+| `"faulted"` | An exception, for example from your own model's `complete()`. The history does not hold its text. |
+| `"orphaned"` | The code for the stored work is gone. |
+| `None` | The run has not ended: it is held. |
+
+The exact cause of a run that left its input without an answer is on the
+submission: `(await session.submission_status(submission_id)).to_tree()` has the
+`status` `"unanswered"`, a `reason` such as `"model_error"` or `"interrupted"`
+and mostly a `detail` with the text.
+
+`inspection.reason` does not explain a failure. It is `None` for a run that
+ended, and for a held run it says what holds it:
+
+- `"definition_missing"`, `"stored_version_newer"`,
+  `"definition_version_mismatch"`, `"migration_required"`,
+  `"migration_failed"`, `"unsupported_phase"`, `"unsupported_format"`,
+  `"unsupported_graph"` or `"incompatible"`: this pipy cannot go on with the
+  stored work. `"incompatible"` with the outcome `None` can also stand on a run
+  that ended, when its records contradict each other.
+- `"uncertain"`, `"invalid_result"`, `"receipt_held_needs_repair"` or
+  `"retained_terminate"`: stored work waits for a decision
+  ([adjudication](durable-adjudication.md)).
+- `"abort_requested"`: an abort is under way.
+- `None`: one of the run's tool calls is held; `await session.inspect()` lists
+  it with its own reason.
+
+A `resume()` that cannot start raises `DurableProductError` instead, for example
+with the `code` `"no_input"` before the conversation's first input. Later, with
+nothing new to do, it returns the last run's result again, with the same
+`task_id`.
+
 ## Normal tool result values
 
 Both native normal result paths preserve [tool details](tool-details.md) as

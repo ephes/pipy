@@ -57,6 +57,8 @@ def test_sdk_exports_expected_surface() -> None:
         "ProviderPort",
         "create_product_session",
         "open_product_session",
+        "AgentAssistantMessage",
+        "AgentToolResultMessage",
         "AgentUserMessage",
         "GenerationRetry",
         "HarnessStatus",

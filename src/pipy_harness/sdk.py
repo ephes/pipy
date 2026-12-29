@@ -45,7 +45,11 @@ from pipy_harness.durable_sync_api import (
 from pipy_harness.durable_viewer import DurableViewer, open_durable_viewer
 from pipy_harness.native.agent import AgentEvent, AgentEventSink
 from pipy_harness.native.agent.content import ImageContent, ProductContent
-from pipy_harness.native.agent.messages import AgentUserMessage
+from pipy_harness.native.agent.messages import (
+    AgentAssistantMessage,
+    AgentToolResultMessage,
+    AgentUserMessage,
+)
 from pipy_harness.native.agent.nested_record import NestedCallEvidence, NestedCallRecord
 from pipy_harness.native.agent.tool_details import (
     LEGACY_TOOL_DETAILS_NONE,
@@ -126,6 +130,8 @@ __all__ = [
     "ProviderPort",
     "create_product_session",
     "open_product_session",
+    "AgentAssistantMessage",
+    "AgentToolResultMessage",
     "AgentUserMessage",
     "GenerationRetry",
     "HarnessStatus",

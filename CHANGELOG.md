@@ -143,6 +143,11 @@ what is ported and what is missing.
   provides itself. `catalog_provider_profile` runs one on a model of pipy's
   catalog with pipy's own login, also on a model newer than the catalog. The
   [SDK guide](docs/sdk.md#your-own-tools-and-models) has a complete example.
+- `pipy_harness.sdk` also has `AgentAssistantMessage` and
+  `AgentToolResultMessage`, so a program tells the messages of a conversation
+  apart with `isinstance`. The SDK guide now says
+  [which fields a program may read](docs/sdk.md#reading-a-conversation) from the
+  history, the progress of running tools and a run that did not complete.
 
 ### Tests
 

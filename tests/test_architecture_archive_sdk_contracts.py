@@ -139,6 +139,8 @@ def test_sdk_surface_is_product_only() -> None:
         "ProviderPort",
         "create_product_session",
         "open_product_session",
+        "AgentAssistantMessage",
+        "AgentToolResultMessage",
         "AgentUserMessage",
         "GenerationRetry",
         "HarnessStatus",

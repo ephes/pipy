@@ -3,10 +3,10 @@
   "phase": "product-session-v1",
   "reference_commit": "145f6b3a1f9239e82e587ad60a17290227ae1b55",
   "parents": {
-    "inspection": "80dcf748e25d278d44327325e016feb26390522f6c71c10a868753522cc03ee2"
+    "inspection": "c2b296be0ee64e02566a7ee047d638ca9a67cbcf9081aabf3590a5e691cd447c"
   },
   "closure": {
-    "CHANGELOG.md": "5b5987051fa05ea107583eaf7792af58c3735b760ddc174489660ed5132cc286",
+    "CHANGELOG.md": "6839934d2ca7fe9a4d02eaf34787e94ea027dc1fc6bb00cc590e3aa755cb3d3f",
     "docs/architecture.md": "d60e045d0c1f7e30b6fcd42f8a765e07f8239bcfd33411b3db5b4eb3720f241d",
     "docs/backlog.md": "48d5366f4ab8cb92fb107b5993600ff126cf61d2c8586b5ad772878a0271a6fb",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -23,7 +23,7 @@
     "docs/durable-tools.md": "631ca977aef36426b73916fccd2db197d2d863c017f592aaf1979eacd88124da",
     "docs/harness-spec.md": "dcf581bda4270936c16e6fe869172f88c231f8bc3f677f8428361694f78bbe52",
     "docs/providers.md": "acb39846f7f53efe987cd1825103d929091ad9fd380d47c7d08b6cbc49a27100",
-    "docs/sdk.md": "40cc5fe5434d356f093dfcecb40272195adb6cfb4d983232b9af14119ffb9c92",
+    "docs/sdk.md": "f2f7b17e79f1584ddd309482b18fce65a118de258769350335fee44806bc5d2c",
     "docs/session-storage.md": "3d1e84c7ba8e5584f900ee251eeb3625aad1c725c36b17a28515ac32f3ae0055",
     "docs/specs/2026-10-19-durable-execution-evidence.md": "88b7cdf546e7554f2d75100dbe5df78b316c3fea422cc1b02bec9ebdfa777172",
     "docs/specs/2026-10-19-durable-execution-plan.md": "1ac631b02f5ece4ce4e1ba755e090f1e9e99a68ceb9868bb446bea0cd4e74a2c",
@@ -492,7 +492,7 @@
     "src/pipy_harness/native/workspace_context.py": "197d665df431188e66022ea420ef5e258a210057d82b1125f1e55b6c512e2e4c",
     "src/pipy_harness/product_api.py": "5328b56a49af1d71c6803812351810036a638ff12e44ef572d17147cb84f5bf8",
     "src/pipy_harness/runner.py": "70256d14ce10daad4794b14b41ec9ae98e5e917f38238155c42bbcc02b7402df",
-    "src/pipy_harness/sdk.py": "2a1b6dbf091a3a043c1010723e0ad1b7d34d02458065475dde1b8b59983fe044",
+    "src/pipy_harness/sdk.py": "8f1542c21fc6e55b85ac838605a048f09b228437d90b167be2e5e7a345a657df",
     "src/pipy_harness/status.py": "ea8b5163d9ce7ccac7a82911b8a0e72518da2a737ae83a1fb8f0ec867b34faee",
     "src/pipy_session/__init__.py": "d2836074a93c271d1060263f65d76ba3a774815c99434b13d3bcf0de3e8a0e66",
     "src/pipy_session/auto_capture.py": "e73dbff9e5f52f8a30cc9cf435999d9b6c1adeb7471a72b91d5e868e7a44d4a4",
@@ -605,7 +605,7 @@
     "tests/fixtures/durable/storage-sqlite-v1.input.json": "53abc2cf3b18fd75aadcd715d205e6c3c2181686189340ec648a3f24691d71e6",
     "tests/fixtures/durable/storage-sqlite-workload-v1.input.json": "79d43012e682e94f15ad6ff6adef292a5bf63835d6522db7391c19842ace6111",
     "tests/fixtures/durable/tools-input-v1.json": "995899e5da50d4d7f1d6be22b95a7d14db33e5d6e9f78b4ea9bafc2b075a9cdf",
-    "tests/test_architecture_archive_sdk_contracts.py": "228fa26844208b91bcf5cce27daa37727c19ead90f476d0637fa7241eed96f43",
+    "tests/test_architecture_archive_sdk_contracts.py": "55f5dd11a6a8156d1541139719e23b7e2749d662e6675a3c90679b567dc73458",
     "tests/test_native_anthropic_prompt_cache.py": "6d08de7387a24f71f3a2e07c655c2b86bd6f7c5ecee625d972b828f9e5742622",
     "tests/test_native_anthropic_provider.py": "6175cde1810f632d5cc22e21a2b16eea8d87f00d94c3fc6c0ddefb7c1e078502",
     "tests/test_native_auth_store.py": "db7efa20cd0e28567b04dbf696055e6fa49b068069ba62271cdfb35d14103e94",
@@ -617,7 +617,7 @@
     "tests/test_native_openai_responses_fixtures.py": "ce2121fe51a4bfb2a63fd67697151f6df92cd44b07cc1fe8ae2f78ec504c5a01",
     "tests/test_native_provider_construction.py": "bd26dafa1b5213f7dedd70b03523d666d7210b76f1f902916fa6bb7db1a2169d",
     "tests/test_native_session_extension_generation.py": "d95ce22ff2d2027ff3000d980c31bd71466854898273d3985ab58c6bfafce55e",
-    "tests/test_sdk.py": "624e6af066712783ba41dddc432d37c5411ad49a84763e95ea917935ee476305",
+    "tests/test_sdk.py": "b31a898430dfc4fb9bc8518929e978e0a1ad11dfdf316bed31326a99fe12b1ee",
     "zensical.toml": "286c1037788d6f955c939eb24d9ee1467c0904571fb63b8f47aa322c687271a7",
     "docs/evidence/de14b3-definition-publication.md": "8728c98e034a584f0cc6f55983e1c82ce13632af04b7f2b27687905e2fe641d3",
     "docs/specs/de14b3-definition-publication.md": "48e41f17f1851c1c93fad592af347a3758a8ddbdd9145b93e93cad69bb06a695",

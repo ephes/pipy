@@ -3,10 +3,10 @@
   "phase": "tool-execution-b-v1",
   "reference_commit": "145f6b3a1f9239e82e587ad60a17290227ae1b55",
   "parents": {
-    "generation": "e1eb0db0980c79c5f1467f63a613990917ce664bc67774a61112a56cc9a6a2ef"
+    "generation": "fb3a99c9adccded9bf9957eff20b216f7534d646706bf12519386c1566036a76"
   },
   "closure": {
-    "CHANGELOG.md": "5b5987051fa05ea107583eaf7792af58c3735b760ddc174489660ed5132cc286",
+    "CHANGELOG.md": "6839934d2ca7fe9a4d02eaf34787e94ea027dc1fc6bb00cc590e3aa755cb3d3f",
     "docs/architecture.md": "d60e045d0c1f7e30b6fcd42f8a765e07f8239bcfd33411b3db5b4eb3720f241d",
     "docs/backlog.md": "48d5366f4ab8cb92fb107b5993600ff126cf61d2c8586b5ad772878a0271a6fb",
     "docs/durable-canonical-codec.md": "7e016596798068ea59717bf64c4a90da4ec97272f6ec3888edb1f523ea163353",
@@ -475,7 +475,7 @@
     "src/pipy_harness/native/workspace_context.py": "197d665df431188e66022ea420ef5e258a210057d82b1125f1e55b6c512e2e4c",
     "src/pipy_harness/product_api.py": "5328b56a49af1d71c6803812351810036a638ff12e44ef572d17147cb84f5bf8",
     "src/pipy_harness/runner.py": "70256d14ce10daad4794b14b41ec9ae98e5e917f38238155c42bbcc02b7402df",
-    "src/pipy_harness/sdk.py": "2a1b6dbf091a3a043c1010723e0ad1b7d34d02458065475dde1b8b59983fe044",
+    "src/pipy_harness/sdk.py": "8f1542c21fc6e55b85ac838605a048f09b228437d90b167be2e5e7a345a657df",
     "src/pipy_harness/status.py": "ea8b5163d9ce7ccac7a82911b8a0e72518da2a737ae83a1fb8f0ec867b34faee",
     "src/pipy_session/__init__.py": "d2836074a93c271d1060263f65d76ba3a774815c99434b13d3bcf0de3e8a0e66",
     "src/pipy_session/auto_capture.py": "e73dbff9e5f52f8a30cc9cf435999d9b6c1adeb7471a72b91d5e868e7a44d4a4",
