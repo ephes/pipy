@@ -45,7 +45,9 @@ async def run(profile: DurableProviderProfile) -> None:
 `DurableProviderProfile` takes an exact `NativeModelSpec` plus explicit absolute
 `auth_path`, detached `env` and the existing native construction options, pricing
 and optional host HTTP client. It captures values without resolving credentials;
-it does not accept an arbitrary live ProviderPort. Supply supported tool
+it does not accept an arbitrary live ProviderPort. Two functions build a profile
+without a `NativeModelSpec`: see
+[your own tools and models](#your-own-tools-and-models). Supply supported tool
 registrations through `tools`, or use the fixed native built-ins. An optional
 canonical `request_template` contains configuration and advertised tools, with
 empty user/history fields and no caller-selected session ID or live callback.
@@ -224,6 +226,158 @@ lease ([read-only viewer](durable-viewer.md)). `commit(callback)` runs the
 same async host-commit callback as the async session (below) on the loop
 thread.
 The synchronous `create_product_session` below is unchanged.
+
+## Your own tools and models
+
+An embedding program imports everything for its own tools and models from
+`pipy_harness.sdk`. This program runs offline: its model asks for its tool,
+answers, and a second session on the same store goes on with the conversation.
+
+<!-- tests/durable/test_sdk_providers.py runs this block -->
+```python
+import asyncio
+import json
+import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
+
+from pipy_harness.sdk import (
+    AgentUserMessage,
+    GenerationRetry,
+    HarnessStatus,
+    ProviderResult,
+    ProviderToolCall,
+    ToolDefinition,
+    ToolExecutionResult,
+    ToolRegistration,
+    create_durable_product_session,
+    custom_provider_profile,
+    open_durable_product_session,
+)
+
+
+class Weather:
+    definition = ToolDefinition(
+        "weather",
+        "Tells the weather in a city.",
+        {
+            "type": "object",
+            "properties": {"city": {"type": "string"}},
+            "required": ["city"],
+            "additionalProperties": False,
+        },
+    )
+
+    def invoke(self, request, context):
+        return ToolExecutionResult(
+            request.tool_request_id,
+            f"sunny in {request.arguments['city']}",
+            provider_correlation_id=request.provider_correlation_id,
+        )
+
+
+class Model:
+    name, model_id, supports_tool_calls = "example", "example-1", True
+
+    def complete(
+        self, request, *, stream_sink=None, reasoning_sink=None, cancel_token=None
+    ):
+        started, last = datetime.now(UTC), request.messages[-1]
+        text, calls = None, ()
+        if isinstance(last, AgentUserMessage):
+            city = json.dumps({"city": last.content.value})
+            calls = (ProviderToolCall(f"call-{len(request.messages)}", "weather", city),)
+        else:
+            text = f"It is {last.content.value}."
+        return ProviderResult(
+            HarnessStatus.SUCCEEDED, self.name, self.model_id, started,
+            datetime.now(UTC), final_text=text, tool_calls=calls,
+        )
+
+
+async def main(folder: Path) -> list[str]:
+    store = folder / "conversation.sqlite"
+    options = {
+        "workspace": folder,
+        "profile": custom_provider_profile(
+            "example", "example-1", Model,
+            context_window=200_000,
+            retry=GenerationRetry(enabled=True, max_retries=5, base_delay_ms=1000),
+        ),
+        "tools": {"weather": ToolRegistration(Weather(), "example.weather", "1", replay="safe")},
+    }
+    async with await create_durable_product_session(store, **options) as session:
+        await session.submit("Berlin", request_id="first")
+        await session.resume()
+    async with await open_durable_product_session(store, **options) as session:
+        await session.submit("Hamburg", request_id="second")
+        result = await session.resume()
+    return [message.decode().content.value for message in result.completed.messages]
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        print("\n".join(asyncio.run(main(Path(folder).resolve()))))
+```
+
+**Tools.** `ToolRegistration(tool, implementation, revision, replay=...)` binds
+a tool. The implementation name and the revision are stored, so give a tool that
+behaves differently a new revision. `replay="safe"` lets a call that a crash cut
+off run again; the default `"unsafe"` ends it as interrupted
+([durable tools](durable-tools.md)).
+
+**Your own model.** `custom_provider_profile(provider, model, factory)` returns
+the `DurableProviderProfile` of a model the program provides. `factory` takes no
+arguments and returns a `ProviderPort`: an object with `name`, `model_id`,
+`supports_tool_calls` and `complete()`. pipy calls it for every attempt, on a
+worker thread. A request that a crash cut off is sent again, and near the end of
+`context_window` a request may ask for a summary. The answer is a
+`ProviderResult` with the same provider and model; `HarnessStatus.FAILED` with
+`error_type` and `error_message` reports a failure, `ABORTED` a cancelled
+request. An exception from `complete()` ends the run without another attempt, so
+return a failure instead. `GenerationRetry` says how often a request is sent
+again, and after which delay, when a crash cut it off or its failure is
+transient: the message reads like an overload, a rate limit, a timeout or a lost
+connection, or the result carries `metadata={"retryable": True}`. A failure that
+reads like a context overflow is compacted and sent again once where that is
+possible. Exhausted quota or billing is never sent again, and any other failure
+ends the run at once. The store keeps the two names: reopen it with a
+profile of the same names. Such a model takes text only. The factory stays
+registered until the process ends, so reuse a profile rather than build one for
+each request. These profiles are for the durable factories;
+`create_product_session` and `open_product_session` refuse them.
+
+**A model of pipy's catalog.** `catalog_provider_profile(provider, model,
+env=...)` uses the built-in catalog, the user's `models.json` and the login
+`pipy` itself uses. API keys are read from `env` only, never from the process's
+own environment, so an `env` without keys leaves the stored login and keys in
+`models.json`. That file is found through `PIPY_CONFIG_HOME` or
+`XDG_CONFIG_HOME` in `env`, else in the home directory of the running process;
+the login through the process's own `PIPY_AUTH_DIR`, else its home directory.
+`like="..."` names a model of the same provider whose settings serve a newer one
+the catalog does not list yet; `thinking` is the thinking level (`off`,
+`minimal`, `low`, `medium`, `high`, `xhigh` or `max`). An unknown model or level
+raises `ValueError`.
+
+```python
+import os
+from pipy_harness.sdk import catalog_provider_profile
+
+profile = catalog_provider_profile(
+    "openai-codex",
+    "gpt-6.1-sol",
+    env={"HOME": os.environ["HOME"]},
+    thinking="low",
+)
+```
+
+**Images.** `submit()` also takes a message with images, for a catalog model that
+reads them: `AgentUserMessage(ProductContent("What is this?"),
+(ImageContent(base64_data, "image/png"),))`.
+
+**Tests.** A program is tested without a real model by giving its sessions a
+`custom_provider_profile` whose model answers from a script, as above. No catalog
+row or HTTP client is needed.
 
 ## Normal tool result values
 
@@ -753,7 +907,8 @@ deletes `run_native`, `make_native_run_request`, `DEFAULT_NATIVE_AGENT`,
 `HarnessRunner`, `HarnessStatus`, `RunRequest`, `RunResult`, and
 `StreamChunkSink`. Generic harness callers can continue importing their owned
 types from the top-level `pipy_harness` package; provider contracts retain their
-native owner.
+native owner. The surface has grown since; `HarnessStatus` is back as the status
+of a `ProviderResult` ([your own tools and models](#your-own-tools-and-models)).
 
 The installed `pipy run --agent pipy-native` path does not import `sdk.py`. It
 continues to construct `PipyNativeAdapter`, drive it through `HarnessRunner`, and

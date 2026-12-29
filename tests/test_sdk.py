@@ -57,6 +57,18 @@ def test_sdk_exports_expected_surface() -> None:
         "ProviderPort",
         "create_product_session",
         "open_product_session",
+        "AgentUserMessage",
+        "GenerationRetry",
+        "HarnessStatus",
+        "ImageContent",
+        "ProductContent",
+        "ProviderResult",
+        "ProviderToolCall",
+        "ToolDefinition",
+        "ToolExecutionResult",
+        "ToolRegistration",
+        "catalog_provider_profile",
+        "custom_provider_profile",
     }
     assert set(sdk.__all__) == expected
     for name in expected:
@@ -70,7 +82,6 @@ def test_sdk_exports_expected_surface() -> None:
         "DEFAULT_NATIVE_AGENT",
         "DEFAULT_NATIVE_SLUG",
         "HarnessRunner",
-        "HarnessStatus",
         "RunRequest",
         "RunResult",
         "StreamChunkSink",

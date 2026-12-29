@@ -131,6 +131,17 @@ what is ported and what is missing.
 - The cost of output tokens is computed in the order Pi 1.12 uses, which
   changes at most its last digits.
 
+### SDK: own tools and models without internal imports
+
+- A program that embeds durable sessions gets everything for its own tools and
+  models from `pipy_harness.sdk`: `ToolDefinition`, `ToolExecutionResult`,
+  `ToolRegistration`, `ProviderResult`, `ProviderToolCall`, `HarnessStatus`,
+  `GenerationRetry`, `AgentUserMessage`, `ProductContent` and `ImageContent`.
+- `custom_provider_profile` runs a durable session on a model the program
+  provides itself. `catalog_provider_profile` runs one on a model of pipy's
+  catalog with pipy's own login, also on a model newer than the catalog. The
+  [SDK guide](docs/sdk.md#your-own-tools-and-models) has a complete example.
+
 ### Tests
 
 - The full test suite needs less time and CPU and depends less on how busy the

@@ -11,6 +11,8 @@ explicit asynchronous resume;
 ``create_durable_sync_session``/``open_durable_sync_session`` expose that same
 session as blocking calls on a private loop thread, and
 ``open_durable_viewer`` reads a store read-only beside its writer.
+``custom_provider_profile`` and ``catalog_provider_profile`` build the profile
+of a durable session for the program's own model or one of pipy's catalog.
 """
 
 from __future__ import annotations
@@ -31,6 +33,10 @@ from pipy_harness.durable_product_api import (
     open_durable_product_session,
 )
 from pipy_harness.durable_product_host import DurableHostTransaction
+from pipy_harness.durable_provider_api import (
+    catalog_provider_profile,
+    custom_provider_profile,
+)
 from pipy_harness.durable_sync_api import (
     DurableSyncSession,
     create_durable_sync_session,
@@ -38,6 +44,8 @@ from pipy_harness.durable_sync_api import (
 )
 from pipy_harness.durable_viewer import DurableViewer, open_durable_viewer
 from pipy_harness.native.agent import AgentEvent, AgentEventSink
+from pipy_harness.native.agent.content import ImageContent, ProductContent
+from pipy_harness.native.agent.messages import AgentUserMessage
 from pipy_harness.native.agent.nested_record import NestedCallEvidence, NestedCallRecord
 from pipy_harness.native.agent.tool_details import (
     LEGACY_TOOL_DETAILS_NONE,
@@ -46,6 +54,7 @@ from pipy_harness.native.agent.tool_details import (
 )
 from pipy_harness.native.coding.state import CodingSessionResultSnapshot
 from pipy_harness.native.durable.agent_settings import HarnessSettings
+from pipy_harness.native.durable.generation_backoff import GenerationRetry
 from pipy_harness.native.durable.product_compaction import DurableCompaction
 from pipy_harness.native.durable.product_values import (
     DurableAdjudication,
@@ -58,9 +67,12 @@ from pipy_harness.native.durable.product_values import (
     UnsupportedDurableCapability,
 )
 from pipy_harness.native.durable.records import SubmissionRecord
+from pipy_harness.native.durable.tool_execution import ToolRegistration
 from pipy_harness.native.mcp.options import McpOptions
+from pipy_harness.native.models import ProviderResult, ProviderToolCall
 from pipy_harness.native.provider import ProviderPort
 from pipy_harness.native.session_builtins import CodemodeOptions
+from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
 from pipy_harness.ordinary_start import DurableOrdinaryUnsupported
 from pipy_harness.product_api import (
     ProductSession,
@@ -71,6 +83,7 @@ from pipy_harness.product_api import (
     create_product_session,
     open_product_session,
 )
+from pipy_harness.status import HarnessStatus
 
 __all__ = [
     "NO_TOOL_DETAILS",
@@ -113,4 +126,16 @@ __all__ = [
     "ProviderPort",
     "create_product_session",
     "open_product_session",
+    "AgentUserMessage",
+    "GenerationRetry",
+    "HarnessStatus",
+    "ImageContent",
+    "ProductContent",
+    "ProviderResult",
+    "ProviderToolCall",
+    "ToolDefinition",
+    "ToolExecutionResult",
+    "ToolRegistration",
+    "catalog_provider_profile",
+    "custom_provider_profile",
 ]

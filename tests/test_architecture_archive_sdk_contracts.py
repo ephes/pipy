@@ -139,6 +139,18 @@ def test_sdk_surface_is_product_only() -> None:
         "ProviderPort",
         "create_product_session",
         "open_product_session",
+        "AgentUserMessage",
+        "GenerationRetry",
+        "HarnessStatus",
+        "ImageContent",
+        "ProductContent",
+        "ProviderResult",
+        "ProviderToolCall",
+        "ToolDefinition",
+        "ToolExecutionResult",
+        "ToolRegistration",
+        "catalog_provider_profile",
+        "custom_provider_profile",
     }
     assert set(sdk.__all__) == expected_exports
     assert len(sdk.__all__) == len(expected_exports)
@@ -148,7 +160,6 @@ def test_sdk_surface_is_product_only() -> None:
         "DEFAULT_NATIVE_AGENT",
         "DEFAULT_NATIVE_SLUG",
         "HarnessRunner",
-        "HarnessStatus",
         "RunRequest",
         "RunResult",
         "StreamChunkSink",
