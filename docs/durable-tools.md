@@ -531,7 +531,9 @@ decides first: a replay-safe caller reruns and reattaches to its calls by
 key (bridge U06 counts them below); any other caller never runs again.
 
 - **Abandonment.** A caller that is not replay-safe creates its nested
-  calls with `abandonOnRestart` (DE25d), as Pi does. When a later scheduler
+  calls with `abandonOnRestart` (DE25d), as Pi does. The calls of a caller
+  that slept or waited are kept instead
+  ([Waiting for other tools](#tools-that-sleep-pi-16)). When a later scheduler
   starts reserving (an open that only inspects marks nothing), its first
   pass marks every such live call `abortReason: "restart"` and reserves
   nothing; each marked call then ends through its abort handler, or in its
@@ -701,7 +703,9 @@ a subagent in a conversation it created. A subagent's submission can wake the
 tool with `notify` (`{"taskId": api.task_id, "key": "answered"}`) and a sleep on
 `SUBMISSION_SETTLED.key("answered")`. At most eight started calls of one tool
 run at the same time; the others follow. A restart keeps the calls of a
-sleeping tool, also when the tool is not replay-safe.
+sleeping tool, also when the tool is not replay-safe. A call that was running
+when the process died then follows its own replay policy: it runs again, or ends
+as interrupted.
 
 **When the tool changed meanwhile.** A new revision takes over and reads the old
 checkpoint. If the tool is gone, or its declaration or implementation name
@@ -723,7 +727,8 @@ While another conversation's run holds the main slot, a due wake waits for it.
 Pi's check that a wrapper returns only its base's parks does not exist here.
 
 Tests: `tests/durable/test_tool_parks.py`, `test_released_work.py` and
-`test_tool_conversations.py` (Memory and SQLite, reopened stores).
+`test_tool_conversations.py` (Memory and SQLite, reopened stores), and
+`test_parks_sigkill.py` (the process killed while a call sleeps or waits).
 
 ## Structured output and bounded text (DE24d)
 

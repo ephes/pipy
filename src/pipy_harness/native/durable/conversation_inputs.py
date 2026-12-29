@@ -5,6 +5,8 @@ for the ``input`` and ``continue`` drafts of a ``ConversationHandle``. One
 admission serves every conversation, inside the caller's commit and before
 its first table write:
 
+* in a product session's store another conversation than the product's
+  refuses ``not_supported`` (``refuse_beside_product``);
 * a known request ID returns its submission before any other check;
 * busy (a live generation of the conversation, or the product's active
   run): ``whenBusy: "reject"`` input and any continue refuse ``busy``; other
@@ -541,6 +543,17 @@ def product_conversation(tx: AsyncTx, cid: int) -> bool:
     """Whether the store's product binding header names ``cid``."""
     binding = _binding(tx)
     return binding is not None and binding.get("conversation") == cid
+
+
+def refuse_beside_product(tx: AsyncTx, cid: int) -> None:
+    """Refuse a submission to another conversation than the product's in its
+    store: entries or tasks there would make the whole store unreadable
+    (``product_binding``, ``foreign_live_task``)."""
+    from .product_values import DurableProductError
+
+    binding = _binding(tx)
+    if binding is not None and binding.get("conversation") != cid:
+        raise DurableProductError("not_supported")
 
 
 async def child_run(tx: AsyncTx, current: dict[str, Any]) -> bool:

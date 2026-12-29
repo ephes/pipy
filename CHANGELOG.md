@@ -104,6 +104,14 @@ what is ported and what is missing.
   first, or until one fails. Started calls and subagents go on while the tool
   sleeps, also across a restart. Before, a tool could not sleep while a call or
   a subagent of its own still worked.
+- A tool that is not replay-safe and sleeps until its own calls end no longer
+  stays held after a crash. A call that was running when the process died was
+  refused in the next one; now it runs again or ends as interrupted, by its own
+  replay policy.
+- A durable SDK run whose tool creates a conversation of its own is no longer
+  reported as held while the tool works; one `resume()` ends it. A write to that
+  conversation is refused (`not_supported`), as an input was. Before, it was
+  stored, and the session could not be opened again.
 - A durable script sleeps too: while it waits only for calls that sleep, for
   example for an approval, no worker runs for it, also across a restart. It
   goes on with the first call that ends. `timeout_ms` still counts from the
@@ -125,6 +133,13 @@ what is ported and what is missing.
 
 ### Tests
 
+- `tests/durable/test_parks_sigkill.py` kills the process (SIGKILL) while a tool,
+  a gate or a script sleeps, below a waiting tool, after an answer was stored,
+  and around a run's end. `test_earlier_stores.py` opens sessions that pipy
+  wrote before it moved to Pi 1.12.
+- Two durable tests (`test_cli_output.py`, `test_product_values.py`) pass again:
+  their tool returns a real image. An unreadable one is left out of a result
+  since images are fitted.
 - The provider catalog probe expects the smaller thinking budget Claude models
   get since their output limit follows the request timeout.
 - `just durable-repin` re-pins the durable fixture manifests after a change to

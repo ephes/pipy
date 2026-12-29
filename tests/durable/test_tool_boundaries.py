@@ -1,9 +1,11 @@
 """Actual owned-round ordering, rich receipt preservation and fail-closed boundaries."""
 
+import base64
 import threading
 from dataclasses import replace
 
 import pytest
+from coding_images_support import png
 from generation_support import Wire, admit, definition, seed
 from test_tool_execution import KeyedTool
 
@@ -150,6 +152,10 @@ def test_real_closed_rounds_preserve_order_and_distinct_prepare_identities(
         session.close(timeout=10)
 
 
+# A real image: one that cannot be read is left out of a result (B38).
+PNG = base64.b64encode(png(1, 1)).decode()
+
+
 class RichTool(KeyedTool):
     def __init__(self, structured, *, terminate=False):
         super().__init__("rich", [])
@@ -170,7 +176,7 @@ class RichTool(KeyedTool):
             structured_content=self.structured,
             blocks=(
                 TextContent("before"),
-                ImageContent("aW1hZ2U=", "image/png"),
+                ImageContent(PNG, "image/png"),
                 TextContent("after"),
             ),
             terminate=self.terminate,
@@ -235,7 +241,7 @@ def test_actual_rich_receipt_preserves_missing_null_and_equality_excluded_fields
             == outcome.result.blocks
             == (
                 TextContent("before"),
-                ImageContent("aW1hZ2U=", "image/png"),
+                ImageContent(PNG, "image/png"),
                 TextContent("after"),
             )
         )

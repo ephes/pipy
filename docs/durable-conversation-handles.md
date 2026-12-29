@@ -34,7 +34,12 @@ async def phase(task, runtime, context):
   `ForeignTransaction`.
 - Drafts are Pi's `SubmissionDraft` objects; a malformed draft refuses
   `invalid_request` before any commit, and a known request ID returns its
-  submission before any other rule (a different type is `conflict`).
+  submission before the rules below (a different type is `conflict`).
+- In the store of a product session every submission to another conversation
+  than the product's refuses `not_supported`, also one to a child the task
+  created: entries or tasks there would make the product refuse the whole store
+  (`foreign_live_task`). What follows about other conversations holds for
+  stores without a product.
 - `write` drafts (`entry`, optional `requestId`, DE31a) follow the inbox
   rules: an idle conversation appends at once, a busy one queues, a head
   behind a newer reset is `stale`.
@@ -83,9 +88,7 @@ async def phase(task, runtime, context):
   until it ends.
 - Nothing dispatches a child run while the scheduler's one invocation
   runs, except an awaiting invocation's owned drain (below); otherwise it
-  runs once the slot is free. In a product store a live generation of
-  another conversation keeps the product's own admission refusing
-  `incompatible` (DE18d's gate). No default extension submits to another
+  runs once the slot is free. No default extension submits to another
   conversation.
 
 ## Waiting for a child (DE31c1)
@@ -116,11 +119,9 @@ async def phase(task, runtime, context):
   drain still faults a child at its restart limit, migrates a child of an
   older version and runs a marked child's abort handler, so the wait and
   then the pause return (DE31j2).
-- A child's tool rounds and its `afterRun` tasks run on the drain too. A
-  child run under a generation bound to the product's recovery catalog
-  (the product scheduler) faults at prepare, so its wait returns
-  `unanswered` (`faulted`): children need a catalog-less generation
-  definition (DE31e left this as it is; see below).
+- A child's tool rounds and its `afterRun` tasks run on the drain too.
+  Children need a generation definition without the product's recovery
+  catalog; a product session refuses to submit to them (above).
 - A conversation outside the task's owned subtree (its own conversation
   included) could not run while the invocation holds the slot: a wait
   there refuses `not_supported`, unless the submission is already settled
@@ -409,8 +410,8 @@ registry.install(subagent_extension())  # the "subagent" extension
   same submission back; the child's request is retried, and its tool
   follows that tool's own replay policy.
 - Nothing installs the extension by default. The product does not offer
-  it yet: a child under the product's recovery catalog faults at prepare,
-  and RPC and TUI do not show child transcripts yet (DE43f, DE42).
+  it yet: it refuses submissions to a child, and RPC and TUI do not show
+  child transcripts yet (DE43f, DE42).
 
 ## Background subagents (DE31f)
 

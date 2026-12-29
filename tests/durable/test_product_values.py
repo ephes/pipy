@@ -7,7 +7,7 @@ from dataclasses import replace
 import pytest
 from test_canonical_codec import SNAPSHOT, SYSTEM, seed_anchor
 from test_product_session import profile
-from test_tool_boundaries import MultiRound, RichTool
+from test_tool_boundaries import PNG, MultiRound, RichTool
 
 from pipy_harness.native.agent.content import (
     NO_STRUCTURED_CONTENT,
@@ -85,7 +85,7 @@ def test_public_rich_template_owned_tool_output_usage_and_detached_reopen(
                 == outcome.result.blocks
                 == (
                     TextContent("before"),
-                    ImageContent("aW1hZ2U=", "image/png"),
+                    ImageContent(PNG, "image/png"),
                     TextContent("after"),
                 )
             )

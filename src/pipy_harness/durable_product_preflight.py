@@ -87,8 +87,8 @@ def _below_calls(
     """Whether a live task is a nested call below a live call of the run's
     round. It outlives the process while its caller is parked
     (``released_work``), and recovery decides what becomes of it after a caller
-    that was cut off. A conversation a call created is refused before, with the
-    store's structure (``product_binding``)."""
+    that was cut off. Work in a conversation a call created is refused
+    before, with the store's structure (``product_binding``)."""
     tasks_by_id = {row["id"]: row for row in rows}
     calls = {
         id

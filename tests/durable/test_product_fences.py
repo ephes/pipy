@@ -1,6 +1,7 @@
 """Source-backed rejection boundaries before dispatch or extra accepted input."""
 
 import asyncio
+import threading
 from dataclasses import replace
 
 import pytest
@@ -490,3 +491,108 @@ def test_profile_required_precedes_live_graph_preflight(tmp_path, sibling):
                 assert len(wire.calls) == 1
 
     asyncio.run(asyncio.wait_for(scenario(), 15))
+
+
+def test_a_conversation_a_running_tool_created_holds_nothing(tmp_path):
+    """The run is read while its tool works and owns the conversation: the
+    first resume ends it. A submission to that conversation is refused, as it
+    would make the store unreadable: it opens again."""
+    from tool_support import CountedWire, database
+
+    from pipy_harness.native.durable.agent import AgentChange, ModelRef
+    from pipy_harness.native.durable.tool_execution import ToolRegistration
+    from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
+
+    made, release, refused = threading.Event(), threading.Event(), []
+
+    async def create(tx):
+        cid = int((await tx.create_conversation()).id)
+        # With a model an input would start a run there.
+        await tx.configure(cid, AgentChange(model=ModelRef("openai", "gpt-test")))
+        return cid
+
+    class Port:
+        definition = ToolDefinition(
+            "keyed",
+            "keyed",
+            {"type": "object", "properties": {"x": {"type": "integer"}}},
+        )
+
+        def invoke(self, request, context):
+            child = context.api.conversation(context.api.commit(create))
+            for draft in (
+                {"type": "input", "content": "x"},
+                {"type": "write", "entry": {"kind": "note", "data": {}}},
+            ):
+                try:
+                    child.submit(draft)
+                except DurableProductError as error:
+                    refused.append(error.code)
+            made.set()
+            assert release.wait(30)
+            return ToolExecutionResult(
+                request.tool_request_id,
+                "done",
+                provider_correlation_id=request.provider_correlation_id,
+            )
+
+    async def scenario():
+        database(tmp_path)
+        async with await create_durable_product_session(
+            tmp_path / "product.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, CountedWire(tmp_path, ("keyed",))),
+            tools={"keyed": ToolRegistration(Port(), "test.job", "1")},
+        ) as product:
+            await product.submit("input")
+            running = asyncio.create_task(product.resume())
+            try:
+                assert await asyncio.to_thread(made.wait, 30)
+                (tool,) = [
+                    row
+                    for row in (await product.inspect()).tasks
+                    if row.family == "model_tool"
+                ]
+                assert (tool.reason, tool.compatibility) == (None, "supported")
+            finally:
+                release.set()
+            result = await running
+            assert (result.status, result.inspection.outcome) == (
+                "terminal",
+                "completed",
+            )
+            assert refused == ["not_supported"] * 2
+        async with await open_durable_product_session(
+            tmp_path / "product.sqlite", workspace=tmp_path, tools={}
+        ) as product:
+            assert (await product.inspect()).tasks == ()
+
+    asyncio.run(asyncio.wait_for(scenario(), 90))
+
+
+def test_open_refuses_work_in_another_conversation(tmp_path):
+    options = {"workspace": tmp_path, "tools": {}}
+
+    async def scenario():
+        path = tmp_path / "product.sqlite"
+        async with await create_durable_product_session(
+            path, profile=profile(tmp_path, Wire()), **options
+        ) as product:
+            admission = await product.submit("input")
+
+            def add(tx):
+                row = tx.task(admission.generation_task_id).to_tree()
+                other = tx.create_conversation({"kind": "ownerless"}).id
+                tx.create_task(
+                    GENERATION_ADMISSION,
+                    row["input"],
+                    ownership={"kind": "conversation"},
+                    conversation_id=other,
+                )
+
+            await product_api_commit(product, add)
+        with pytest.raises(DurableProductError) as caught:
+            await open_durable_product_session(path, **options)
+        assert caught.value.code == "foreign_live_task"
+
+    asyncio.run(asyncio.wait_for(scenario(), 30))

@@ -65,7 +65,11 @@ def classify(
         or frame["phase"] not in ("execute", "settle")
         or row["abortRequested"]
         or row["background"]
-        or row.get("abandonOnRestart")
+        # A nested call its caller flagged still recovers: the calls of a
+        # parked caller go on (``released_work.keeps_children``). One to
+        # abandon has its mark by then, from the first reservation pass or
+        # from its marked caller.
+        or (row.get("abandonOnRestart") and not is_nested(row))
     ):
         refuse()
     final = frame.get("intent")
@@ -199,11 +203,11 @@ def committed(
     if (
         not _parent_leaf_round(parent, value, rows, owners)
         # Its own nested calls, live or ended, are the only work it may own:
-        # recovery reattaches to or ends them (DE24c, DE25d).
+        # recovery reattaches to or ends them (DE24c, DE25d). A conversation
+        # it created is no such work (DE31d, ``tool_graph._foreign_work``).
         or any(
             r.get("owner") == row["id"] and not nested_child(r, row["id"]) for r in rows
         )
-        or any(c.get("owner", {}).get("taskId") == row["id"] for c in owners)
     ):
         refuse()
     selected = _ordered(row, parent, value, assistant, rows, entries)
@@ -292,11 +296,8 @@ def _committed_nested(
         if type(raw_saved) is dict and not raw_saved
         else None
     )
-    # A flagged call is abandoned when a scheduler next reserves (DE25d); it
-    # is read as the call recovery would end, not refused as foreign work.
-    unflagged = {k: v for k, v in row.items() if k != "abandonOnRestart"}
     return classify(
-        unflagged,
+        row,
         nested_agent_call(row),
         None,
         current,

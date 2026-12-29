@@ -22,7 +22,12 @@ from typing import TYPE_CHECKING, Any, cast, final
 
 from ..telemetry import TelemetryContext
 from .codec import OwnedJson
-from .conversation_inputs import InputDraft, admit_input, input_draft
+from .conversation_inputs import (
+    InputDraft,
+    admit_input,
+    input_draft,
+    refuse_beside_product,
+)
 from .records import (
     OMITTED,
     SubmissionRecord,
@@ -111,6 +116,7 @@ async def public_submit(
         parsed, notify = write_draft(draft), draft_notify(draft)
 
         async def admit(tx: AsyncTx) -> Admission:
+            refuse_beside_product(tx, cid)
             if isinstance(parsed, InputDraft):
                 admission = await admit_input(scheduler, tx, cid, parsed, span)
             else:
