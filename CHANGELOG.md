@@ -125,6 +125,8 @@ what is ported and what is missing.
 
 ### Tests
 
+- The provider catalog probe expects the smaller thinking budget Claude models
+  get since their output limit follows the request timeout.
 - `just durable-repin` re-pins the durable fixture manifests after a change to
   a file they hash; `--check` only reports. It moves the closures, the parent
   digests and the tool-details inventory's current digests, and never upstream

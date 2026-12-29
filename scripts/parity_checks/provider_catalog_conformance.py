@@ -1366,14 +1366,18 @@ def _check_tier1_construction(checks, tmp: Path):
     a_sent, _ = _construct_and_capture(
         a_state, a_spec, runtime_api_key=None, thinking_level="high"
     )
+    # Without a ``maxTokens`` of its own the model may write what the default
+    # request timeout leaves time for (10,500 tokens, no streaming). The level's
+    # budget (16,384) does not fit below that, so 1,024 stay for the answer.
     anthropic_ok = (
         a_sent["url"] == "https://acme.example/v1/messages"
+        and a_sent["body"]["max_tokens"] == 10_500
         and a_sent["body"]["model"] == "claude-x"
         and a_sent["headers"]["x-api-key"] == "amk"
         and "Authorization" not in a_sent["headers"]
         and a_sent["headers"].get("X-Acme") == "1"
         and a_sent["body"]["thinking"]
-        == {"type": "enabled", "budget_tokens": 16384, "display": "summarized"}
+        == {"type": "enabled", "budget_tokens": 9_476, "display": "summarized"}
         and "output_config" not in a_sent["body"]
     )
     checks.append(
