@@ -24,11 +24,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from pipy_harness.native.codemode import default_paths
+from pipy_harness.native.codemode import CodemodePaths, default_paths
 from pipy_harness.native.codemode.declarations import to_codemode_identifier
+from pipy_harness.native.codemode.runtime import RUNTIME_PIN
 from pipy_harness.native.codemode.selftest import WORKER_PATH
 
 REAL_RUNTIME = default_paths(Path(pwd.getpwuid(os.getuid()).pw_dir)).runtime_dir()
+
+# Set by tests/conftest.py: one directory for all processes of a test run.
+CACHE_VARIABLE = "PIPY_TEST_CODEMODE_CACHE"
 
 ToolFn = Callable[[dict[str, Any]], str]
 
@@ -39,6 +43,27 @@ def real_runtime_skip_reason() -> str | None:
     if not REAL_RUNTIME.is_dir():
         return f"codemode runtime is not installed at {REAL_RUNTIME}"
     return None
+
+
+def link_runtime(root: Path) -> CodemodePaths:
+    """The installed runtime under the private ``root``, for tests that run
+    scripts.
+
+    Its cache of the compiled ``python.wasm`` is the test run's shared one. A
+    cache per root made nearly every script compile the module again: about
+    three CPU seconds instead of a quarter of one, all within the script's
+    deadline. Tests of the cache itself use a root of their own.
+    """
+    link = root / "runtime" / RUNTIME_PIN.dir_name
+    link.parent.mkdir(parents=True, exist_ok=True)
+    if not link.is_symlink():
+        link.symlink_to(REAL_RUNTIME)
+    paths = CodemodePaths(root)
+    shared = os.environ.get(CACHE_VARIABLE)
+    if shared is not None and not paths.cache_dir.is_symlink():
+        Path(shared).mkdir(mode=0o700, parents=True, exist_ok=True)
+        paths.cache_dir.symlink_to(shared, target_is_directory=True)
+    return paths
 
 
 class JumpClock:

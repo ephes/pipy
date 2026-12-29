@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from codemode_driver import REAL_RUNTIME, group_is_gone, real_runtime_skip_reason
+from codemode_driver import group_is_gone, link_runtime, real_runtime_skip_reason
 from test_native_codemode_delivery import runtime as _runtime  # noqa: F401 - fixture
 from test_native_codemode_delivery import settings
 from test_native_codemode_host_runtime import _run as _run_real
@@ -35,7 +35,7 @@ from pipy_harness.native.codemode.outcome import (
     ScriptTool,
     StoreWrites,
 )
-from pipy_harness.native.codemode.runtime import RUNTIME_PIN, CodemodePaths, RuntimePin
+from pipy_harness.native.codemode.runtime import CodemodePaths, RuntimePin
 from pipy_harness.native.coding.codemode_store import (
     CODEMODE_STORE_ENTRY_TYPE,
     read_codemode_store,
@@ -342,12 +342,10 @@ def test_only_a_done_line_with_writes_may_pass_the_line_limit(
 
 @pytest.fixture(scope="module")
 def paths(tmp_path_factory: pytest.TempPathFactory) -> CodemodePaths:
-    """The installed runtime under a private root with its own cache."""
+    """The installed runtime under a private root."""
 
     root = tmp_path_factory.mktemp("codemode-store")
-    (root / "runtime").mkdir()
-    (root / "runtime" / RUNTIME_PIN.dir_name).symlink_to(REAL_RUNTIME)
-    return CodemodePaths(root)
+    return link_runtime(root)
 
 
 @real_runtime

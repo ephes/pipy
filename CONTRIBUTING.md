@@ -140,12 +140,29 @@ use `just test --pipy-base=HEAD -n 4`. Check the selection header before
 comparing default runs. See the [round 2 profile](docs/specs/2026-11-30-test-speed.md#round-2)
 for the run conditions and case inventories.
 
-On macOS most of the remaining durable time is SQLite waiting for
-`F_FULLFSYNC`. The product store asks for it, and tests use the product
-settings. To measure without that flush, point `TMPDIR` and
-`PYTEST_DEBUG_TEMPROOT` at a RAM disk. In [round 3](docs/specs/2026-11-30-test-speed.md#round-3)
-full took 281 / 292 s with six workers, compared with 537 / 379 s on the
-internal SSD. The gates do not set this up. That remains an owner decision.
+On macOS the product flushes its store with `F_FULLFSYNC`, which empties the
+drive's cache. It only matters when the machine loses power, costs about 4 ms a
+call, and every process on the machine waits for the same drive. The test
+process therefore uses the setting the product has on Linux: `synchronous=FULL`
+with plain `fsync` (`tests/pytest_plugins/pipy_plain_fsync.py`). Child
+processes keep the product's flush. Mark a test that is about the flush with
+`@pytest.mark.product_flush`; `PIPY_TEST_PRODUCT_FLUSH=1` runs everything with
+it. [Round 4](docs/specs/2026-11-30-test-speed.md#round-4) has the measurements.
+
+A test must not depend on how busy the machine is:
+
+- Wait for the event itself. A time limit only ends a hang, so make it generous.
+- Do not prove "did not wait" with a short stopwatch. Patch the product's wait
+  to a minute and check that the call returned.
+- When a test holds a provider and stops the run, release the provider once the
+  stop is recorded, not after the stop returned: a stop waits for the provider.
+- Tests that need code mode share one compiled runtime:
+  `link_runtime` in `tests/codemode_driver.py`.
+
+A shell without job control starts `pytest &` with SIGINT ignored, and child
+processes inherit that. `tests/pytest_plugins/pipy_signal_defaults.py` restores
+SIGINT, so tests that interrupt a child also work in a background run. Ctrl-C
+at the calling script then ends that run too.
 
 A default gate with a single whole test file (besides the smoke set and single guard tests) runs in
 one process; from two whole files on it runs on workers, never more workers

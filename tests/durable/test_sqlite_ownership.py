@@ -55,6 +55,9 @@ from pipy_harness.native.durable.sqlite_connection import (
 from pipy_harness.native.durable.sqlite_schema import InterruptedCreateError
 from pipy_harness.native.durable.storage import StorageClosedError
 
+# The connection's own tests run with the settings the product uses.
+pytestmark = pytest.mark.product_flush
+
 
 @pytest.fixture
 def home(tmp_path_factory: pytest.TempPathFactory) -> Path:

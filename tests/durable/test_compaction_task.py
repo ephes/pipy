@@ -21,6 +21,7 @@ import pytest
 from compaction_task_support import (
     Summarizer,
     Tracker,
+    abort_at_the_wire,
     conversation,
     definition,
     document,
@@ -351,8 +352,12 @@ def test_abort_removes_the_status_and_records_no_failure(rig: Rig) -> None:
     task_id = compact(rig.session, task, cid)
     try:
         assert wire.entered.wait(10)
-        assert rig.scheduler is not None
-        assert asyncio.run(rig.scheduler.aabort_task(task_id)) == "marked"
+        scheduler = rig.scheduler
+        assert scheduler is not None
+        joined = abort_at_the_wire(
+            rig.session, task_id, wire, lambda: scheduler.aabort_task(task_id)
+        )
+        assert joined == "marked"
     finally:
         wire.release.set()
     assert outcome(rig, task_id) == {"status": "aborted"}

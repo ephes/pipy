@@ -30,6 +30,7 @@ from compaction_task_support import (
     MANUAL,
     Summarizer,
     Tracker,
+    abort_at_the_wire,
     conversation,
     definition,
     error,
@@ -734,7 +735,12 @@ def test_conversation_abort_aborts_a_summarizing_compaction_and_keeps_a_queued_s
     assert wire.entered.wait(10)
     try:
         assert len(live(rig.session, cid)["compactions"]) == 1
-        asyncio.run(rig.scheduler.aabort_conversation(cid))
+        abort_at_the_wire(
+            rig.session,
+            task_id,
+            wire,
+            lambda: rig.scheduler.aabort_conversation(cid),
+        )
     finally:
         wire.release.set()
     assert rig.tracker.wait(task_id)["outcome"] == {"status": "aborted"}

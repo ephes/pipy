@@ -402,6 +402,92 @@ removing the volume is a host setup step outside the repository.
 - The comparison scripts' recursive profile validation and deep copies
   dominate the remaining checkpoint comparison CPU.
 
+## Round 4
+
+Measured on 2026-12-29 on atlas (18 CPUs, CPython 3.15.3) with four workers,
+`--dist=loadfile` and the heavy slot. Other jobs shared the machine. The
+reference is `5bfda55e5`.
+
+### Where the time went
+
+The reference run spent 8,400 worker seconds in tests: 3,689 of the workers'
+own CPU, 3,693 in child processes, the rest waiting. Four things stood out:
+
+- **Drive flushes.** Each durable commit called `F_FULLFSYNC`. All processes of
+  the machine queue for the same drive, so the cost grew with the load.
+- **One compilation per test.** Each code mode test compiled `python.wasm`
+  again, about 3 s of CPU, because its cache lived in the test's own directory.
+- **Waits for something that never came.** Three tests stopped a run whose
+  provider they held until after the stop, and always waited out the
+  provider's 10 s limit. Two waited 11 s for a store lock. Six gave a script a
+  deadline 5 s ahead and waited for it.
+- **Ignored signals.** Started as `pytest &` from a script, 12 of 202 tests that
+  interrupt a child failed at any load, after waiting up to 60 s each: the shell
+  starts such a job with SIGINT ignored, and children inherit that.
+
+### Changes
+
+- `pipy_plain_fsync` runs the test process with `synchronous=FULL` and plain
+  `fsync`, the product's setting on Linux. A lost cache flush only shows after
+  a power loss, which no test produces; a SIGKILL loses nothing either way.
+  Child processes and tests marked `product_flush` keep `F_FULLFSYNC`.
+- `pipy_signal_defaults` lets child processes receive SIGINT again.
+- Code mode tests share one compiled runtime per run. The tests of the cache
+  itself keep their own.
+- Provider holds end when the stop is recorded, and a held provider outlasts
+  every wait of its test. Script deadlines and the sandbox timeout pass when
+  the test moves the clock.
+- Short stopwatches (`< 0.2 s`, `< 0.4 s`, `< 0.5 s`) became a patched product
+  wait of 60 s that must not be reached.
+- Comparison controls wait briefly only where the mutant must hang; the real
+  scenarios keep their full limit. A copy of `docs/` for the coverage check
+  leaves out the terminal recordings.
+- `interrupted_cut_support` reads document revisions stored as changes. Two
+  tests had failed on `main` since interrupted receipts are stored that way.
+
+No test was removed, skipped or given a weaker assertion.
+
+### Full runs
+
+| One run each, `--pipy-tier=full`, four workers | Before | After |
+| --- | ---: | ---: |
+| Wall time | 2,372 s | 1,924 s |
+| CPU time (user + system) | 8,270 s | 6,298 s |
+| CPU of child processes | 3,693 s | 2,238 s |
+| Load average at start / end | 18 / 17 | 52 / 34 |
+| Test cases | 33,139 | 33,142 |
+| Passed / skipped / failed | 33,102 / 29 / 8 | 33,110 / 29 / 3 |
+
+The wall times are not a clean comparison, because the machine was about twice
+as busy in the second run; the CPU times are. Every case of the first run is in
+the second one, and the same 29 are skipped. The three new cases test the
+plugins. Of the eight failures two came from the measuring probe and three are
+repaired. The remaining three, in `test_de45c_receipt.py` (P21, P22) and
+`test_de45h_reconciliation.py`, compare the hashes of captures that the change
+to Pi 1.12.0 took again; they fail on the reference too.
+
+After that run two more waits went away: the store lock tests (11 s to 0.6 s
+each) and `test_a_migrated_store_without_a_durable_context_refuses_with_its_reason`,
+which waited 10 s for a reader that could not end.
+
+| Selected runs | Before | After |
+| --- | ---: | ---: |
+| Ten files that interrupt children, SIGINT ignored (202 cases) | 376 s, 12 failed | 71 s, all passed |
+| `test_durable_codemode_replay.py`, summed test time in the full runs | 258 s | 110 s |
+
+The changed files (1,831 cases) passed five times in a row in 192 to 226 s, the
+last time beside 18 busy loops on the 18 CPUs (load average 77).
+
+### Remaining costs
+
+- Most of the remaining CPU of the ordinary and compaction tests is product
+  code: copying and checking JSON trees (`native/agent/json_values.py`) and
+  decoding stored rows (`sqlite._decode`).
+- `test_session_guard_comparison.py[registration]` waits 26 s: 26 scenarios
+  each show for one second that a broken registration makes no progress.
+- Under extreme starvation (background priority at load 38, about twenty times
+  slower) limits of 15 to 30 s that only end a hang can still run out.
+
 ## Delta key resolution
 
 `delta_ops._key` scanned every key of an object and encoded it as UTF-16 on

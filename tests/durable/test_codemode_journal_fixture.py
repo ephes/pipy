@@ -51,7 +51,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from codemode_driver import REAL_RUNTIME
+from codemode_driver import link_runtime
 from test_durable_codemode_tool import (
     SEQUENTIAL,
     Observed,
@@ -67,7 +67,7 @@ from test_tool_boundaries import isolated
 
 from pipy_harness.native.codemode.deterministic import HostCall, Outcome, start_script
 from pipy_harness.native.codemode.outcome import ScriptLimits, ScriptTool
-from pipy_harness.native.codemode.runtime import RUNTIME_PIN, CodemodePaths
+from pipy_harness.native.codemode.runtime import CodemodePaths
 from pipy_harness.native.durable import codemode_journal
 from pipy_harness.native.durable.codemode_docs import STORE_DOC, result_text
 from pipy_harness.native.durable.env.local import LocalExecutionEnv
@@ -333,9 +333,7 @@ text(json.dumps({"clocks": clocks, "randomness": randomness, "iteration": iterat
 
 @pytest.fixture(name="paths")
 def paths_fixture(tmp_path: Path) -> CodemodePaths:
-    (tmp_path / "runtime").mkdir()
-    (tmp_path / "runtime" / RUNTIME_PIN.dir_name).symlink_to(REAL_RUNTIME)
-    return CodemodePaths(tmp_path)
+    return link_runtime(tmp_path)
 
 
 @needs_runtime

@@ -3108,11 +3108,13 @@ def run_scenario(name: str, mods: Mods) -> BaseException | None:
 def test_private_negative_control_fails_designated_scenarios(
     name: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(sys.modules[__name__], "WAIT", 1.0)
     mods = mutant(name)
     for expected in EXPECTED_FAILURES[name]:
         assert run_scenario(expected, REAL) is None, expected
-        assert run_scenario(expected, mods) is not None, (name, expected)
+        # Only the mutant may block, so only its scenarios get a short wait.
+        with monkeypatch.context() as patch:
+            patch.setattr(sys.modules[__name__], "WAIT", 1.0)
+            assert run_scenario(expected, mods) is not None, (name, expected)
     gc.collect()
     assert not _alive()
 

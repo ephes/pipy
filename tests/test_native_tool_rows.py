@@ -41,6 +41,7 @@ from pipy_harness.native.tool_rows import (
     row_theme,
 )
 from pipy_harness.native.tools.word_diff import diff_words
+from pipy_harness.native.ui.components import tool_loop_renderer
 from pipy_harness.native.ui.components.tool_loop_renderer import TuiToolLoopRenderer
 from pipy_harness.native.ui.components.transcript import TranscriptComponent
 from pipy_harness.native.ui.paint_lock import PaintLock
@@ -831,15 +832,22 @@ def _plain(lines: tuple[str, ...]) -> list[str]:
     return [text for text in texts if text]
 
 
-def test_an_edit_preview_never_blocks_the_call_row(tmp_path: Path) -> None:
+def test_an_edit_preview_never_blocks_the_call_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Pi computes the preview asynchronously; a FIFO must not hang the UI."""
 
     fifo = tmp_path / "pipe"
     os.mkfifo(fifo)
     live = _Live(tmp_path)
     started = time.monotonic()
-    live.call("edit", {"path": "pipe", "edits": [{"oldText": "a", "newText": "b"}]})
-    assert time.monotonic() - started < 0.4
+    with monkeypatch.context() as patch:
+        # A row that waited for its preview would now wait for a minute.
+        patch.setattr(tool_loop_renderer, "_PREVIEW_JOIN_SECONDS", 60)
+        live.call("edit", {"path": "pipe", "edits": [{"oldText": "a", "newText": "b"}]})
+    assert time.monotonic() - started < 30
+    preview = live.renderer._preview_thread
+    assert preview is not None and preview.is_alive()
     assert live.transcript.pending_tool is not None
     live.renderer.render_tool_result(
         output_text="tool cancelled by escape", is_error=True

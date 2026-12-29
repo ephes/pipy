@@ -1002,7 +1002,9 @@ def test_accepted_parent_needs_its_ledger_row(tmp_path, key):
     import shutil
 
     root = tmp_path / "root"
-    shutil.copytree(o.ROOT / "docs", root / "docs")
+    # Without the terminal captures: 2,300 of the 3,000 files, and no evidence.
+    ignore = shutil.ignore_patterns("*.ansi", "*.log")
+    shutil.copytree(o.ROOT / "docs", root / "docs", ignore=ignore)
     path = root / a.LEDGER
     lines = path.read_text().splitlines()
     index = next(i for i, line in enumerate(lines) if line.startswith(f"| {key} |"))

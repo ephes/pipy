@@ -1243,7 +1243,7 @@ def test_a_termination_signal_ends_the_run(tmp_path, sent, during):
     state = {"entered": threading.Event(), "release": threading.Event()}
     handler = type("Handler", (SlowProvider,), state)
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
     config = Path(os.environ["PIPY_CONFIG_HOME"])
     config.mkdir()
     lab = {

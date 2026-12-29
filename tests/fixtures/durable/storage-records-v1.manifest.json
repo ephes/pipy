@@ -2,7 +2,7 @@
   "schema_version": 1,
   "phase": "values-records-a1",
   "reference_commit": "145f6b3a1f9239e82e587ad60a17290227ae1b55",
-  "baseline_manifest_sha256": "4419e3705b9a228b76c05d00b880e6c373f35e25e255fbb1d72eb40eba939792",
+  "baseline_manifest_sha256": "f35ff0ad7250e07f8f0f37ddbeb8768bc2e25961828566d5294ff21cd1721f9a",
   "closure": {
     "scripts/durable_reference/cases/storage-records.mts": "8cadc1518c07707b4294dd40aa6a5acabc845d8cee5cfe38ab455304cb3011ff",
     "scripts/durable_storage_comparison.py": "c53ab1fd340d86c3cb9114657e5561c8b8c79918ea1ced96b1964ce892be965e",

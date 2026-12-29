@@ -756,6 +756,7 @@ def test_a_run_that_reports_no_foreign_end_waits_for_no_grace(monkeypatch):
 
     outcome = ScriptOutcome(ScriptError(ErrorKind.SANDBOX, "x"))
     assert outcome.killed_by is None
+    monkeypatch.setattr(codemode_journal, "_FOREIGN_END_GRACE_SECONDS", 60.0)
     started = time.monotonic()
     call = codemode_journal.CodemodeCall.__new__(codemode_journal.CodemodeCall)
     call._setup = _Setup(threading.Event())
@@ -764,7 +765,7 @@ def test_a_run_that_reports_no_foreign_end_waits_for_no_grace(monkeypatch):
         return await call._host_went_away(outcome)
 
     assert asyncio.run(main()) is False
-    assert time.monotonic() - started < 0.5
+    assert time.monotonic() - started < 30
 
 
 class _Setup:

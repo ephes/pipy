@@ -59,7 +59,7 @@
     "tests/durable/test_current_deltas.py": "973d4670a2081dd10fbe7bd30e3c4022fab03291f56633630b49440d95b315c7",
     "tests/durable/test_memory_storage.py": "426d2a49221fc49beb9522c14ff8ddfc86c4fba57229923310e755e90733966a",
     "tests/durable/test_sqlite_documents.py": "dd0dbc07cd2c34d84479e87597078a8aab3625647b5a471ea6c65593a665f2b2",
-    "tests/durable/test_sqlite_ownership.py": "c716483dd92fd08907b3df99dedc31eaf188b5416a1af4b415ddb67b6d15666e",
+    "tests/durable/test_sqlite_ownership.py": "fa2575add63cf10370664bba88a26ddf1df24fac6534a91011ca9f1aaff85562",
     "tests/durable/test_sqlite_schema.py": "cedd6f9345ede7750f3e9c896f01f0a96ad26aa5748846c2aaf4165e3801a67a",
     "tests/durable/test_sqlite_storage.py": "d0cc084e045ea3d8815261290b49999662014c5bdd5faf3a2cfd067b88ff3e8e",
     "tests/fixtures/durable/storage-current-deltas-v1.input.json": "49b7260e734e71c43db772e1a1000cf98e484a9c3a4a85714db96329aa6c098a",

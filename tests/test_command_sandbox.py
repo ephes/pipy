@@ -17,6 +17,9 @@ import time
 from pathlib import Path
 from typing import Any, Never
 
+import pytest
+
+from pipy_harness.native import command_sandbox
 from pipy_harness.native.command_sandbox import (
     TRUNCATION_MARKER,
     CommandPolicy,
@@ -338,20 +341,34 @@ def test_cancellation_escalates_after_parent_exit_when_descendant_holds_pipes(
             worker.join(timeout=3.0)
 
 
+class _JumpingClock:
+    """The command loop's ``time``; the test moves it past a deadline."""
+
+    perf_counter = staticmethod(time.perf_counter)
+
+    def __init__(self) -> None:
+        self.ahead = 0.0
+
+    def monotonic(self) -> float:
+        return time.monotonic() + self.ahead
+
+
 def test_timeout_escalates_after_parent_exit_when_descendant_holds_pipes(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    clock = _JumpingClock()
+    monkeypatch.setattr(command_sandbox, "time", clock)
     worker: threading.Thread | None = None
     group_id: int | None = None
     try:
         worker, result_box, group_id, child_pid = _start_term_ignoring_descendant(
             tmp_path,
             cancel_event=None,
-            # Long enough for the setup above (two shell starts) to finish
-            # first under load, short enough to keep the test quick: the
+            # Out of reach for the setup, however loaded the machine is: the
             # timeout must fire after the parent exited on its own.
-            timeout_seconds=4.0,
+            timeout_seconds=60.0,
         )
+        clock.ahead = 60.0
         worker.join(timeout=10.0)
         assert not worker.is_alive()
         result = result_box["result"]

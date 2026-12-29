@@ -23,7 +23,7 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
-from codemode_driver import REAL_RUNTIME, real_runtime_skip_reason
+from codemode_driver import link_runtime, real_runtime_skip_reason
 
 from pipy_harness.native.codemode import prelude
 from pipy_harness.native.codemode.deterministic import (
@@ -40,7 +40,7 @@ from pipy_harness.native.codemode.host_globals import (
     executor_arguments,
 )
 from pipy_harness.native.codemode.outcome import ErrorKind, ScriptOutcome
-from pipy_harness.native.codemode.runtime import RUNTIME_PIN, CodemodePaths
+from pipy_harness.native.codemode.runtime import CodemodePaths
 
 STARTED_AT = 1_768_471_200_000
 WAIT = 60.0
@@ -52,9 +52,7 @@ needs_runtime = pytest.mark.skipif(
 @pytest.fixture(scope="module")
 def paths(tmp_path_factory: pytest.TempPathFactory) -> CodemodePaths:
     root = tmp_path_factory.mktemp("codemode-globals")
-    (root / "runtime").mkdir()
-    (root / "runtime" / RUNTIME_PIN.dir_name).symlink_to(REAL_RUNTIME)
-    return CodemodePaths(root)
+    return link_runtime(root)
 
 
 def run(

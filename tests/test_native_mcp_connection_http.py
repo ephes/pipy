@@ -260,8 +260,11 @@ def test_stdio_connects_are_not_retried(fast_retries: None) -> None:
     harness.connection.close()
 
 
-def test_stops_waiting_to_retry_a_connection_when_closed() -> None:
+def test_stops_waiting_to_retry_a_connection_when_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # Pi: stops waiting to retry a connection when closed (#10249)
+    monkeypatch.setattr(connection_module, "CONNECT_RETRY_DELAYS_MS", (60_000, 1))
     harness = _Harness([lambda: _failing(_always(_status(503)))] * 3, config=_HTTP)
     failures: list[BaseException] = []
 
@@ -273,13 +276,14 @@ def test_stops_waiting_to_retry_a_connection_when_closed() -> None:
 
     caller = threading.Thread(target=connect)
     caller.start()
-    # The first attempt failed; the retry is 250 ms away.
+    # The first attempt failed; the retry is a minute away.
     _wait_until(lambda: len(harness.opened) == 1)
     time.sleep(0.01)
     started = time.monotonic()
     harness.connection.close()
     caller.join(_WAIT_SECONDS)
-    assert time.monotonic() - started < 0.2
+    assert not caller.is_alive()
+    assert time.monotonic() - started < 30
     assert "status 503" in str(failures[0])
     assert len(harness.opened) == 1
     assert harness.connection.state == "closed"

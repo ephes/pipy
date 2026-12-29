@@ -18,9 +18,9 @@ from pathlib import Path
 
 import pytest
 from codemode_driver import (
-    REAL_RUNTIME,
     JumpClock,
     group_is_gone,
+    link_runtime,
     on_guest_text,
     real_runtime_skip_reason,
 )
@@ -36,7 +36,7 @@ from pipy_harness.native.codemode.outcome import (
     ScriptTool,
 )
 from pipy_harness.native.codemode.result import format_result
-from pipy_harness.native.codemode.runtime import RUNTIME_PIN, CodemodePaths
+from pipy_harness.native.codemode.runtime import CodemodePaths
 
 pytestmark = pytest.mark.skipif(
     real_runtime_skip_reason() is not None, reason=str(real_runtime_skip_reason())
@@ -47,12 +47,10 @@ Callback = Callable[[str, str], CallResult]
 
 @pytest.fixture(scope="module")
 def paths(tmp_path_factory: pytest.TempPathFactory) -> CodemodePaths:
-    """The installed runtime under a private root with its own cache."""
+    """The installed runtime under a private root."""
 
     root = tmp_path_factory.mktemp("codemode-host")
-    (root / "runtime").mkdir()
-    (root / "runtime" / RUNTIME_PIN.dir_name).symlink_to(REAL_RUNTIME)
-    return CodemodePaths(root)
+    return link_runtime(root)
 
 
 @pytest.fixture

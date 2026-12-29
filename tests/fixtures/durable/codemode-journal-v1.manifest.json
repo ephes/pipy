@@ -29,8 +29,8 @@
     "src/pipy_harness/native/durable/codemode_output.py": "85c798277b765ff8105e3299f71cf167cdc823c5e728b9d1ba8a89d0171e71d9",
     "src/pipy_harness/native/durable/codemode_tool.py": "2bff7ce497c8f544cefd0a8b594ab136c09eb2c57d9c0252bbcd07a80dd14577",
     "src/pipy_harness/native/durable/tool_nested.py": "4ed57667bc4f3d11df535b8246bb86c43d106e071c22b57b97dc2c80d4fc31c5",
-    "tests/durable/test_codemode_journal_fixture.py": "f36f7c5c1d167f2a542854a6bea0ba596f8725f6bc115f164306fb429d9305b3",
-    "tests/durable/test_durable_codemode_tool.py": "14c612c3edd85a0cd03cad0bdd58b7f840dec785e79c750de8e5043785b95888",
+    "tests/durable/test_codemode_journal_fixture.py": "56c40e417eecf2f0e84a1c4314d73a9036b28c11df19948fd6785f83ad2bffea",
+    "tests/durable/test_durable_codemode_tool.py": "cd8d440f4aa002a1609457284222e37ed403c7477ad4f62b7446860f0900250c",
     "tests/fixtures/durable/codemode-journal-v1.expected.json": "b7a9dd46644050f1205bf699d7e650a3932d8c30e11b3dd5b46176453b7b66f7"
   },
   "declared_differences": [

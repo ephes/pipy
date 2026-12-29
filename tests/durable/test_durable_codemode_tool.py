@@ -34,12 +34,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from codemode_driver import REAL_RUNTIME, real_runtime_skip_reason
+from codemode_driver import link_runtime, real_runtime_skip_reason
 from test_durable_tool_search import DONE, Host, call, entries, tool_results
 from test_tool_boundaries import isolated
 
 from pipy_harness.native.codemode.outcome import ScriptLimits
-from pipy_harness.native.codemode.runtime import RUNTIME_PIN, CodemodePaths
+from pipy_harness.native.codemode.runtime import CodemodePaths
 from pipy_harness.native.durable import codemode_journal, codemode_tool
 from pipy_harness.native.durable.codemode_discovery import (
     CodemodeNamespace,
@@ -124,12 +124,7 @@ def tool_of(port: Any) -> Any:
 
 def runtime_paths(root: Path) -> CodemodePaths:
     """The installed runtime under a private root: the tests isolate HOME."""
-    base = Path(root) / "codemode"
-    (base / "runtime").mkdir(parents=True, exist_ok=True)
-    link = base / "runtime" / RUNTIME_PIN.dir_name
-    if not link.exists():
-        link.symlink_to(REAL_RUNTIME)
-    return CodemodePaths(base)
+    return link_runtime(Path(root) / "codemode")
 
 
 def codemode_registry(root: Path) -> Registry[Any]:

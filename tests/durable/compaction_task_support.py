@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
-from generation_support import SPEC
+from generation_support import HOLD_SECONDS, SPEC
 
 from pipy_harness.native.agent import (
     AgentAssistantMessage,
@@ -24,6 +25,8 @@ from pipy_harness.native.durable.completed_values import document as stored
 from pipy_harness.native.durable.generation import message_entry
 from pipy_harness.native.durable.session_core import CommitCallback, Session
 from pipy_harness.native.http import JsonResponse
+
+T = TypeVar("T")
 
 # Pi ``MANUAL``: small thresholds, no automatic compaction.
 MANUAL = {
@@ -97,7 +100,7 @@ class Summarizer:
         self.entered.set()
         if self.on_request is not None:
             self.on_request()
-        assert self.release.wait(10)
+        assert self.release.wait(HOLD_SECONDS)
         message = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
         if type(message) is JsonResponse:
             return message
@@ -112,6 +115,34 @@ class Summarizer:
                 "usage": USAGE,
             },
         )
+
+
+def abort_at_the_wire(
+    session: Session,
+    task_id: int,
+    wire: Summarizer,
+    abort: Callable[[], Awaitable[T]],
+) -> T:
+    """Run ``abort`` while ``wire`` holds the task's request.
+
+    An abort joins the physical end of the run, so the wire must answer once
+    the mark is committed; the answer then arrives too late and is dropped."""
+
+    def marked() -> bool:
+        record = session.commit(lambda tx: tx.task(task_id))
+        assert record is not None
+        return bool(record.to_tree()["abortRequested"])
+
+    async def run() -> T:
+        aborting = asyncio.ensure_future(abort())
+        while not await asyncio.to_thread(marked):
+            assert not aborting.done(), "the abort ended without a mark"
+            await asyncio.sleep(0.01)
+        assert not aborting.done(), "the abort did not join the running request"
+        wire.release.set()
+        return await aborting
+
+    return asyncio.run(run())
 
 
 class Both:

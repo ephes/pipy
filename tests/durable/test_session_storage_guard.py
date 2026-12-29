@@ -1477,12 +1477,13 @@ def run_scenario(name: str, module: types.ModuleType) -> BaseException | None:
 def test_private_negative_control_fails_reached_guard(
     name: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Mutants may leave a bounded wait unsatisfied; keep that bound short.
-    monkeypatch.setattr(sys.modules[__name__], "WAIT", 1.0)
     module = mutant(name)
     for expected in EXPECTED_FAILURES[name]:
         assert run_scenario(expected, real_session) is None, expected
-        assert run_scenario(expected, module) is not None, (name, expected)
+        # Only the mutant may leave a bounded wait unsatisfied: keep its short.
+        with monkeypatch.context() as patch:
+            patch.setattr(sys.modules[__name__], "WAIT", 1.0)
+            assert run_scenario(expected, module) is not None, (name, expected)
     assert not [
         t.name
         for t in threading.enumerate()

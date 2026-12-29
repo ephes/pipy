@@ -88,7 +88,7 @@ def lab(isolated, monkeypatch):  # noqa: F811
     monkeypatch.setenv(ENV, "1")
     handler = type("Handler", (Lab,), {"models": []})
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
     try:
         yield Setup(server.server_port, handler.models)
     finally:

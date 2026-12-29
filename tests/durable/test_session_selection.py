@@ -10,6 +10,8 @@ from pathlib import Path
 import pytest
 from test_legacy_staging import FIXTURE, profile
 
+from pipy_harness import durable_viewer
+from pipy_harness.native.durable import sqlite_connection
 from pipy_harness.native.session_activity import marker_path, read_activity
 from pipy_harness.native.session_discovery import (
     UNRANKED,
@@ -978,6 +980,15 @@ sys.stdin.read()
 """
 
 
+@pytest.fixture
+def _impatient_sqlite(monkeypatch):
+    """The locker holds its lock until the test ends: however long SQLite
+    waits for it, the answer is the same."""
+    for module in (sqlite_connection, durable_viewer):
+        monkeypatch.setattr(module, "BUSY_TIMEOUT_SECONDS", 0.2)
+
+
+@pytest.mark.usefixtures("_impatient_sqlite")
 def test_a_store_locked_elsewhere_is_busy_never_skipped(tmp_path):
     workspace = workspace_of(tmp_path)
     store = born(tmp_path, workspace, "locked")
@@ -1015,6 +1026,7 @@ def test_a_directory_swapped_in_is_no_file(tmp_path):
     assert (read_tree(swapped), read_head(swapped)) == (None, None)
 
 
+@pytest.mark.usefixtures("_impatient_sqlite")
 def test_a_busy_store_of_unknown_identity_refuses_creation(tmp_path):
     workspace = workspace_of(tmp_path)
     store = born(tmp_path, workspace, "hidden-id")

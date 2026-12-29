@@ -633,7 +633,10 @@ def test_negative_control_inventory_matches_b1a_mutants():
 def test_native_negative_controls_through_actual_paired_recipes(name):
     m = module()
     unmodified, _ = m.native(m.load(m.INPUT))
-    variant, witness = m.native(m.load(m.INPUT), guard_tests().mutant(name), wait=1.0)
+    # A detected mutant blocks some recipe until its wait ends, so it gets a
+    # short one. The others must not run into it, on a busy machine either.
+    wait = 1.0 if NEGATIVE_CONTROLS[name] else None
+    variant, witness = m.native(m.load(m.INPUT), guard_tests().mutant(name), wait=wait)
     m.trace(variant)
     assert witness["threads_started"] == witness["threads_reaped"]
     assert m.comparison(unmodified, variant) == NEGATIVE_CONTROLS[name]

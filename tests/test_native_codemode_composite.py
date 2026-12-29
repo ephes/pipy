@@ -15,9 +15,9 @@ from typing import Any
 
 import pytest
 from codemode_driver import (
-    REAL_RUNTIME,
     JumpClock,
     group_is_gone,
+    link_runtime,
     on_guest_text,
     real_runtime_skip_reason,
 )
@@ -58,7 +58,7 @@ from pipy_harness.native.codemode.outcome import (
     ScriptLimits,
     ScriptOutcome,
 )
-from pipy_harness.native.codemode.runtime import RUNTIME_PIN, CodemodePaths
+from pipy_harness.native.codemode.runtime import CodemodePaths
 from pipy_harness.native.coding.codemode_runner import CodemodeCompositeRunner
 from pipy_harness.native.repl.turn_leaves import wait_for_external_tool_interrupt
 from pipy_harness.native.tool_capabilities import (
@@ -87,9 +87,7 @@ def paths(tmp_path_factory: pytest.TempPathFactory) -> CodemodePaths:
             pytest.fail(reason)
         pytest.skip(reason)
     root = tmp_path_factory.mktemp("codemode-composite")
-    (root / "runtime").mkdir()
-    (root / "runtime" / RUNTIME_PIN.dir_name).symlink_to(REAL_RUNTIME)
-    return CodemodePaths(root)
+    return link_runtime(root)
 
 
 @pytest.fixture

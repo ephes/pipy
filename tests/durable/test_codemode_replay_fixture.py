@@ -108,6 +108,7 @@ CLOSURE = {
     # The fixture and stress tests and every test module they import,
     # directly or through another (``test_the_closure_pins_every_test_input``).
     "tests/codemode_driver.py",
+    "tests/durable/coding_images_support.py",
     "tests/durable/generation_support.py",
     "tests/durable/test_codemode_journal_fixture.py",
     "tests/durable/test_codemode_replay_fixture.py",

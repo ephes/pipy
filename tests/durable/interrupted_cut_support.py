@@ -22,6 +22,8 @@ from pipy_harness.native.auth_store import AuthStore
 from pipy_harness.native.automation.durable_args import parse_args
 from pipy_harness.native.automation.durable_output import run_output
 from pipy_harness.native.durable import generation, sqlite, tool_execution
+from pipy_harness.native.durable.codec import OwnedJson
+from pipy_harness.native.durable.delta_ops import apply_operations
 from pipy_harness.native.durable.tool_execution import ToolRegistration
 from pipy_harness.native.http import JsonResponse
 from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
@@ -420,6 +422,23 @@ def profile(root):
     return durable_cli.build_profile(command)
 
 
+def revisions(db):
+    """Each stored document revision's kind and whole value, oldest first.
+
+    A revision is a base value or the operations that change the one before."""
+    values = {}
+    for document, kind, revision, content in db.execute(
+        "SELECT d.id,d.kind,r.kind,r.content FROM documents d"
+        " JOIN document_revisions r ON d.id=r.document_id ORDER BY r.document_id,r.seq"
+    ):
+        value = sqlite._decode(content)
+        if revision == "delta":
+            before, operations = OwnedJson(values[document]), OwnedJson(value)
+            value = apply_operations(before, operations).thaw()
+        values[document] = value
+        yield json.loads(kind), value
+
+
 def raw(root):
     with closing(sqlite3.connect(root / "session.sqlite")) as db:
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
@@ -434,12 +453,8 @@ def raw(root):
             ],
             "documents": {},
         }
-        for kind, content in db.execute(
-            "SELECT d.kind,r.content FROM documents d JOIN document_revisions r ON d.id=r.document_id ORDER BY r.document_id,r.seq"
-        ):
-            result["documents"].setdefault(json.loads(kind), []).append(
-                sqlite._decode(content)
-            )
+        for kind, value in revisions(db):
+            result["documents"].setdefault(kind, []).append(value)
         return result
 
 
@@ -463,16 +478,10 @@ def logical(root):
 def _after_cut(connection, cut):
     if cut not in ("progress-after", "receipt-after", "interrupted-receipt-after"):
         return
-    kinds = {
-        json.dumps("pi.tool.progress"): "progress",
-        json.dumps("pi.tool.receipt"): "receipt",
-    }
-    for kind, content in connection.execute(
-        "SELECT d.kind,r.content FROM documents d JOIN document_revisions r ON d.id=r.document_id"
-    ):
+    kinds = {"pi.tool.progress": "progress", "pi.tool.receipt": "receipt"}
+    for kind, value in revisions(connection):
         if kind not in kinds:
             continue
-        value = sqlite._decode(content)
         if (
             cut == "progress-after"
             and kinds[kind] == "progress"

@@ -133,6 +133,18 @@ what is ported and what is missing.
 
 ### Tests
 
+- The full test suite needs less time and CPU and depends less on how busy the
+  machine is. With four workers a full run took 32 instead of 39 minutes and
+  24 % less CPU time, although the machine was busier. On macOS the test process
+  flushes its stores with `fsync` instead of `F_FULLFSYNC`
+  (`PIPY_TEST_PRODUCT_FLUSH=1` restores the product's flush), code mode tests share one compiled runtime, and tests move a
+  clock or wait for an event where they waited for real seconds. See
+  [round 4](docs/specs/2026-11-30-test-speed.md#round-4).
+- Tests that interrupt a child process also pass when pytest runs as a shell's
+  background job (`pytest &`), which starts it with SIGINT ignored.
+- Three tests that failed on `main` pass again: two read an interrupted tool
+  receipt that is now stored as a change, and the closure of
+  `codemode-replay-v1` names every test module it loads.
 - `tests/durable/test_parks_sigkill.py` kills the process (SIGKILL) while a tool,
   a gate or a script sleeps, below a waiting tool, after an answer was stored,
   and around a run's end. `test_earlier_stores.py` opens sessions that pipy

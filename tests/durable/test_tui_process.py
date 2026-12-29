@@ -582,8 +582,7 @@ def test_a_migrated_store_without_a_durable_context_refuses_with_its_reason(
         child.type("prompt X\r")
         child.ready_after(b"accepts no", after=ready)
         child.type("\x04")
-        assert child.process.wait(timeout=60) == 0
-        child._drainer.join(timeout=10)
+        assert child.exited() == 0
         lines = screen_rows(child)
     finally:
         child.close()

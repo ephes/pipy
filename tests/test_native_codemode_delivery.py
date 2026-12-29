@@ -11,7 +11,12 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from codemode_driver import REAL_RUNTIME, group_is_gone, real_runtime_skip_reason
+from codemode_driver import (
+    REAL_RUNTIME,
+    group_is_gone,
+    link_runtime,
+    real_runtime_skip_reason,
+)
 from test_native_coding_session import _CollectingAgentEventSink
 from test_native_extension_live_session_hooks import _write_ext
 from test_native_session_history_render import _Terminal
@@ -104,7 +109,7 @@ def runtime(tmp_path, monkeypatch):
         def runtime_dir(self, pin=RUNTIME_PIN):
             return REAL_RUNTIME
 
-    paths = InstalledPaths(tmp_path / "runtime-state")
+    paths = InstalledPaths(link_runtime(tmp_path / "runtime-state").root)
     probe = selftest.availability
     monkeypatch.setattr(selftest, "availability", lambda: probe(paths))
     init = codemode_runner.CodemodeCompositeRunner.__init__

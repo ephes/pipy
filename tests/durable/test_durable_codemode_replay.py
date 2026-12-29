@@ -21,6 +21,7 @@ import asyncio
 import enum
 import json
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -28,6 +29,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from codemode_driver import JumpClock
 from test_durable_codemode_tool import (
     GITHUB,
     Echo,
@@ -43,6 +45,7 @@ from test_durable_tool_search import DONE, Host, call, entries, tool_results
 from test_tool_boundaries import isolated
 
 from pipy_harness.native.codemode import deterministic
+from pipy_harness.native.codemode import host as codemode_host
 from pipy_harness.native.codemode.outcome import ScriptLimits
 from pipy_harness.native.codemode.prelude import store_json
 from pipy_harness.native.codemode.source import parse_codemode_source
@@ -104,6 +107,24 @@ def _without_details(stored: Any) -> Any:
     if type(stored) is dict and "details" in stored:
         return {key: value for key, value in stored.items() if key != "details"}
     return stored
+
+
+# The seconds a rerun has left in the tests of its deadline, which passes only
+# when the test moves the clock.
+AHEAD = 60
+
+
+def wait_until(reached: Callable[[], bool]) -> bool:
+    end = time.monotonic() + 30
+    while not reached() and time.monotonic() < end:
+        time.sleep(0.005)
+    return reached()
+
+
+def jump_clock(monkeypatch: pytest.MonkeyPatch) -> JumpClock:
+    clock = JumpClock()
+    monkeypatch.setattr(codemode_host, "time", clock)
+    return clock
 
 
 @dataclass
@@ -673,20 +694,22 @@ def test_a_rerun_that_times_out_before_its_fingerprint_is_checked_is_refused(
 ):
     """The run times out before its ``_Started`` event is dispatched: the
     fingerprint it reported still decides first (decision 9)."""
+    clock = jump_clock(monkeypatch)
     real = deterministic._dispatch
 
     def dispatch(channel: Any, callbacks: Any, event: object) -> None:
         if isinstance(event, deterministic._Started) and port.phase == "rerun":
-            channel.finished.wait(30)
+            # The script made its first call, which waits behind this event.
+            assert wait_until(lambda: 1 in channel.undispatched)
+            clock.advance(AHEAD)
+            assert channel.finished.wait(30)
         real(channel, callbacks, event)
 
     monkeypatch.setattr(deterministic, "_dispatch", dispatch)
 
     def change(run: dict[str, Any], journal: dict[str, Any]) -> None:
         changed_fingerprint(run, journal)
-        # Time for the worker to report its fingerprint; the held dispatch
-        # keeps the check from running until the run timed out.
-        run["start"]["deadline"] = codemode_journal._now() + 5000
+        run["start"]["deadline"] = codemode_journal._now() + AHEAD * 1000
 
     port = Attempts(tmp_path, entries_after(1), edit(change))
     result = rig.run(THREE, port)
@@ -885,12 +908,22 @@ text(f"{a} {b}")
 
 
 @needs_runtime
-def test_a_rerun_whose_time_runs_out_during_the_replay_times_out(rig, tmp_path):
+def test_a_rerun_whose_time_runs_out_during_the_replay_times_out(
+    rig, tmp_path, monkeypatch
+):
+    clock = jump_clock(monkeypatch)
+
     def change(run: dict[str, Any], _journal: dict[str, Any]) -> None:
         run["start"]["store"] = store_texts({"spin": True})
-        run["start"]["deadline"] = codemode_journal._now() + 5000
+        run["start"]["deadline"] = codemode_journal._now() + AHEAD * 1000
 
     port = Attempts(tmp_path, entries_after(1), edit(change))
+
+    def spinning(event: str, _value: Any) -> None:
+        if event == "delivered":
+            clock.advance(AHEAD)
+
+    port.rerun_hook = spinning
     result = rig.run(SPIN, port)
     assert result.is_error
     assert "timed out" in result.content.value
@@ -1292,12 +1325,14 @@ def test_idles_a_timed_out_run_never_dispatched_are_checked(rig, tmp_path, monke
     """The run times out after the guest acknowledged result 1 with another
     count; its idle event is never dispatched, and the divergence is still
     stored instead of the timeout (review round 2)."""
+    clock = jump_clock(monkeypatch)
     real = deterministic._dispatch
 
     def dispatch(channel: Any, callbacks: Any, event: object) -> None:
         if isinstance(event, deterministic._Idle) and port.phase == "rerun":
             if event.seq == 1:
-                channel.finished.wait(30)
+                clock.advance(AHEAD)
+                assert channel.finished.wait(30)
         real(channel, callbacks, event)
 
     monkeypatch.setattr(deterministic, "_dispatch", dispatch)
@@ -1305,7 +1340,7 @@ def test_idles_a_timed_out_run_never_dispatched_are_checked(rig, tmp_path, monke
     def change(run: dict[str, Any], journal: dict[str, Any]) -> None:
         journal["entries"][0]["issuedAfter"] = 5
         run["start"]["store"] = store_texts({"spin": True})
-        run["start"]["deadline"] = codemode_journal._now() + 5000
+        run["start"]["deadline"] = codemode_journal._now() + AHEAD * 1000
 
     port = Attempts(tmp_path, entries_after(2), edit(change))
     result = rig.run(SPIN_AFTER_TWO, port)
@@ -1371,7 +1406,9 @@ def test_the_counts_are_stored_when_the_run_ends_before_they_are_committed(
     """The replay passes its journal and the run times out before the
     attempt's pump records the count (so call 2 never launches): the count
     is still stored before the timeout (review round 3)."""
+    clock = jump_clock(monkeypatch)
     real = codemode_journal.CodemodeCall._pump
+    dispatched = deterministic._dispatch
 
     async def late(self: CodemodeCall) -> None:
         if port.phase == "rerun":
@@ -1379,10 +1416,17 @@ def test_the_counts_are_stored_when_the_run_ends_before_they_are_committed(
             await asyncio.wrap_future(self._run.outcome)
         await real(self)
 
+    def dispatch(channel: Any, callbacks: Any, event: object) -> None:
+        dispatched(channel, callbacks, event)
+        if isinstance(event, deterministic._Idle) and port.phase == "rerun":
+            if event.seq == 1:
+                clock.advance(AHEAD)
+
     monkeypatch.setattr(codemode_journal.CodemodeCall, "_pump", late)
+    monkeypatch.setattr(deterministic, "_dispatch", dispatch)
 
     def change(run: dict[str, Any], _journal: dict[str, Any]) -> None:
-        run["start"]["deadline"] = codemode_journal._now() + 5000
+        run["start"]["deadline"] = codemode_journal._now() + AHEAD * 1000
 
     port = Attempts(tmp_path, entries_after(1), edit(change))
     result = rig.run(THREE, port)
@@ -1436,18 +1480,20 @@ def test_a_last_idle_never_dispatched_still_passes_the_journal(
     journal does not have and times out before that idle is dispatched:
     the rerun still records the count before it stores the timeout, and
     releases nothing after the run ended."""
+    clock = jump_clock(monkeypatch)
     real = deterministic._dispatch
 
     def dispatch(channel: Any, callbacks: Any, event: object) -> None:
         if isinstance(event, deterministic._Idle) and port.phase == "rerun":
             if event.seq == 1:
-                channel.finished.wait(30)
+                clock.advance(AHEAD)
+                assert channel.finished.wait(30)
         real(channel, callbacks, event)
 
     monkeypatch.setattr(deterministic, "_dispatch", dispatch)
 
     def change(run: dict[str, Any], _journal: dict[str, Any]) -> None:
-        run["start"]["deadline"] = codemode_journal._now() + 5000
+        run["start"]["deadline"] = codemode_journal._now() + AHEAD * 1000
 
     port = Attempts(tmp_path, entries_after(1), edit(change))
     result = rig.run(THREE, port)
@@ -1462,14 +1508,17 @@ def test_a_last_idle_never_dispatched_still_passes_the_journal(
 
 
 @needs_runtime
-def test_a_refused_reattachment_diverges_also_after_the_run_ended(rig, tmp_path):
+def test_a_refused_reattachment_diverges_also_after_the_run_ended(
+    rig, tmp_path, monkeypatch
+):
     """The key changes between the read and the reattachment, and the run
     times out while the reattachment is under way: the refusal is not lost
     to the attempt's stop (review round 5)."""
+    clock = jump_clock(monkeypatch)
     rig.store.update({"v": 1, "wait": True})
 
     def change(run: dict[str, Any], _journal: dict[str, Any]) -> None:
-        run["start"]["deadline"] = codemode_journal._now() + 5000
+        run["start"]["deadline"] = codemode_journal._now() + AHEAD * 1000
 
     port = Attempts(tmp_path, entries_after(2), edit(change))
 
@@ -1479,6 +1528,7 @@ def test_a_refused_reattachment_diverges_also_after_the_run_ended(rig, tmp_path)
             # production executor refuses it.
             assert kwargs.get("reattach") is True
             assert port.current is not None and port.current._run is not None
+            clock.advance(AHEAD)
             assert port.current._run.outcome.exception(timeout=30) is None
 
             async def drop(tx: Any) -> None:

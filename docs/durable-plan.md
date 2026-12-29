@@ -134,8 +134,12 @@ repeatedly: `tests/durable/test_tool_lifecycle.py::test_actual_tool_and_finalize
 Test tiers are faster after two rounds: the durable tier dropped by about 23 %
 and the full suite by about 14–20 % at equal load. Round 3 (2026-12-02) replaced fixed
 PTY, RPC and comparison waits. Full took 547 → 458 s and durable 421 → 366 s
-on a shared host. On macOS, `F_FULLFSYNC` dominates the remaining time; a
-RAM-disk temp root is an open owner decision. [Measurements](specs/2026-11-30-test-speed.md#round-3)
+on a shared host. Round 4 (2026-12-29) flushes test stores with
+plain `fsync` instead of `F_FULLFSYNC`, shares one compiled code mode runtime
+and removes waits that depended on the machine's load: a full run
+with four workers took 32 instead of 39 minutes and 24 % less CPU time on a
+busier machine.
+[Measurements](specs/2026-11-30-test-speed.md#round-4)
 Delta application resolves new object keys in linear time, which took the
 six 4096-operation delta tests from about 26 to 1.4 worker-seconds.
 

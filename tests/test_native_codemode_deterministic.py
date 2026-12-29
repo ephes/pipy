@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from codemode_driver import REAL_RUNTIME, group_is_gone, real_runtime_skip_reason
+from codemode_driver import group_is_gone, link_runtime, real_runtime_skip_reason
 
 from pipy_harness.native.codemode import deterministic, host, worker
 from pipy_harness.native.codemode.deterministic import (
@@ -68,9 +68,7 @@ def _echo(call: HostCall) -> Outcome:
 @pytest.fixture(scope="module")
 def paths(tmp_path_factory: pytest.TempPathFactory) -> CodemodePaths:
     root = tmp_path_factory.mktemp("codemode-deterministic")
-    (root / "runtime").mkdir()
-    (root / "runtime" / RUNTIME_PIN.dir_name).symlink_to(REAL_RUNTIME)
-    return CodemodePaths(root)
+    return link_runtime(root)
 
 
 @pytest.fixture

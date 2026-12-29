@@ -18,6 +18,11 @@ from pipy_harness.native.tools.base import ToolDefinition
 SPEC = NativeModelSpec("openai", "gpt-test", "Test", "openai-completions")
 
 
+# How long a held wire waits for its release. Longer than any wait of a test
+# while it holds one, so a slow machine never lets the answer through early.
+HOLD_SECONDS = 120
+
+
 class Wire:
     def __init__(self, calls=(), *, failure=False, content="done"):
         self.calls = []
@@ -31,7 +36,7 @@ class Wire:
     def post_json(self, url, **kwargs):
         self.calls.append((url, kwargs))
         self.entered.set()
-        assert self.release.wait(10)
+        assert self.release.wait(HOLD_SECONDS)
         if self.failure:
             raise RuntimeError("private transport header must never persist")
         message = {"content": self.content}

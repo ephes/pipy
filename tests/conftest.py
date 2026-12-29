@@ -111,6 +111,23 @@ def _isolated_native_writer_locks(tmp_path_factory):  # type: ignore[no-untyped-
         yield
 
 
+@pytest.fixture(autouse=True, scope="session")
+def _shared_codemode_cache(tmp_path_factory):  # type: ignore[no-untyped-def]
+    """One compiled codemode runtime for a whole test run.
+
+    ``codemode_driver.link_runtime`` links it into the private runtime roots.
+    The workers of a parallel run share it too: the codemode worker writes its
+    cache files atomically and checks their hashes before it uses them.
+    """
+
+    base = tmp_path_factory.getbasetemp()
+    if "PYTEST_XDIST_WORKER" in os.environ:
+        base = base.parent
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("PIPY_TEST_CODEMODE_CACHE", str(base / "codemode-cache"))
+        yield
+
+
 @pytest.fixture(autouse=True)
 def _legacy_session_policy(monkeypatch):  # type: ignore[no-untyped-def]
     """Run every test under ``PIPY_DURABLE_DEFAULT=0`` unless it sets the switch.

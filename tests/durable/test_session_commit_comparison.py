@@ -703,7 +703,9 @@ def test_b2b_source_mutants_through_the_native_runner(traces, name):
         with pytest.raises(m.o.EvidenceError, match="never released"):
             m.native(m.load(m.INPUT), b2b().mutant(name), wait=1.0)
     else:
-        variant, witness = m.native(m.load(m.INPUT), b2b().mutant(name), wait=1.0)
+        # As in the guard comparison: short only where a mutant is to block.
+        wait = 1.0 if any(expected.values()) else None
+        variant, witness = m.native(m.load(m.INPUT), b2b().mutant(name), wait=wait)
         assert witness["threads_started"] == witness["threads_reaped"]
         assert {
             mode: m.comparison(traces[mode], variant[mode]) for mode in m.MODES
