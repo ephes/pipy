@@ -4611,7 +4611,7 @@ another type than PNG, JPEG, GIF or WebP becomes PNG, an image over
 85/70/55/40, shrinking by 0.75) with Pi's dimension note, JPEG and WebP are
 turned by their EXIF orientation, and a failure keeps the image.
 `native/image_process.py` is Pi's `processImage` with Pillow in place of
-Photon, from the optional `images` extra (`pillow>=12,<13`; Q10); without it
+Photon, from the optional `images` extra (`pillow>=13,<14`; Q10); without it
 every image is kept, as Pi does when Photon cannot load.
 `native/tool_result_images.py` has `normalize_tool_result` and
 `tool_result_normalizer(settings)`, which `AgentLoop(normalize_result=)`

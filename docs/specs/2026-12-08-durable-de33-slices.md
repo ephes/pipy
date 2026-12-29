@@ -63,7 +63,7 @@ agent's tools (which pipy's `native/tools/` port, at pi-mono `a447ba11`):
   `detectSupportedImageMimeType`, on a 4100-byte head). The durable product
   binds them as its built-in catalog (`tool_execution.builtin_registrations`,
   implementation `pipy.native.<name>`, revision `1`, `unsafe`).
-- **Optional Pillow** (`images` extra, `pillow>=12,<13`) behind
+- **Optional Pillow** (`images` extra, `pillow>=13,<14`) behind
   `native/image_process.py` (coding-agent `processImage` port).
 - **Registry tools** (DE24e1/e2): `executable_tool(ToolRegistration(port,
   implementation, revision, replay, output_limits))`, output limits on the

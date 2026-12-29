@@ -30,7 +30,7 @@ codemode = [
     "wasmtime>=49,<50",
 ]
 images = [
-    "pillow>=12,<13",
+    "pillow>=13,<14",
 ]
 
 [dependency-groups]
@@ -40,7 +40,7 @@ docs = [
 dev = [
     { include-group = "docs" },
     "mypy>=1.18",
-    "pillow>=12,<13",
+    "pillow>=13,<14",
     # 8.4 applies the `pythonpath` ini option before loading `-p` plugins from
     # `addopts`, which the bytecode guard plugin below relies on.
     "pytest>=8.4",

@@ -3597,6 +3597,16 @@ what is ported and what is missing.
 
 ### Changed
 
+- The optional `images` extra needs Pillow 13 (`pillow>=13,<14`; before,
+  `>=12,<13`). Pillow 12 has known security flaws in how it reads TIFF, animated
+  PNG and other files, and pipy opens images that tools return: a crafted one
+  could crash pipy, use very much memory or leak leftover memory into the
+  picture the model gets. To update an installed copy, repeat its install
+  command with `--reinstall` from a current checkout, with every extra it had,
+  for example `uv tool install --python 3.15 --reinstall '.[codemode,images]'`.
+  Images look as before, apart from rounding in the pixels of a resized image
+  that is taller than wide; uncompressed YCbCr TIFF images, which Pillow 12
+  could not read, are now converted to PNG.
 - The durable code gives shared responsibilities one owner each; behaviour,
   formats and commands are unchanged
   ([plan](docs/specs/2026-12-22-durable-refactoring-plan.md)). The ordinary

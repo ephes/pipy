@@ -56,6 +56,7 @@ from pipy_harness.native.image_process import (
     ResizedImage,
     decode_base64,
     format_dimension_note,
+    png_for_display,
     process_image,
 )
 from pipy_harness.native.models import ProviderRequest
@@ -203,6 +204,44 @@ def test_a_jpeg_is_turned_by_its_exif_orientation_first() -> None:
         "[Image: original 1000x3000, displayed at 667x2000. Multiply coordinates "
         "by 1.50 to map to original image.]",
     )
+
+
+@pytest.mark.parametrize(
+    ("mode", "image_format", "params"),
+    [
+        ("RGB", "PNG", {}),
+        ("P", "PNG", {}),
+        ("RGBA", "PNG", {"animated": True}),
+        ("RGB", "TIFF", {"compression": "tiff_lzw"}),
+        ("RGB", "TIFF", {"compression": "jpeg"}),
+        ("YCbCr", "TIFF", {}),
+        ("RGB", "JPEG", {}),
+        ("RGB", "WEBP", {}),
+        ("RGBA", "WEBP", {"animated": True}),
+    ],
+)
+def test_each_format_decodes_to_the_colours_of_its_first_frame(
+    mode: str, image_format: str, params: dict[str, Any]
+) -> None:
+    first = Image.new("RGB", (64, 32), (200, 30, 30))
+    first.paste((30, 60, 200), (32, 0, 64, 32))
+    params = dict(params)
+    if params.pop("animated", False):
+        second = Image.new(mode, first.size, (0, 255, 0))
+        params.update(save_all=True, append_images=[second], duration=50)
+    buffer = io.BytesIO()
+    source = first.convert(mode, palette=Image.Palette.ADAPTIVE)
+    source.save(buffer, format=image_format, **params)
+
+    png = png_for_display(_b64(buffer.getvalue()))
+
+    assert png is not None
+    with Image.open(io.BytesIO(base64.b64decode(png))) as decoded:
+        assert (decoded.format, decoded.mode, decoded.size) == ("PNG", "RGBA", (64, 32))
+        for x, colour in ((8, (200, 30, 30, 255)), (56, (30, 60, 200, 255))):
+            pixel = decoded.getpixel((x, 16))
+            assert isinstance(pixel, tuple)
+            assert all(abs(a - b) <= 6 for a, b in zip(pixel, colour, strict=True))
 
 
 def test_the_scale_is_rounded_as_javascript_to_fixed_rounds() -> None:
