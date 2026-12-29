@@ -274,12 +274,15 @@ def _current(
     found = resolve(driver, agent, call.tool_name, nested=nested)
     if not isinstance(found, _Registration) or not (nested or found.supported):
         return None
+    return found if _same_tool(found, final) else None
+
+
+def _same_tool(found: _Registration, final: Tree) -> bool:
     current = cast(Tree, found.descriptor.thaw())
     free = ("revision", "replay")
-    same = {k: v for k, v in current.items() if k not in free} == {
+    return {k: v for k, v in current.items() if k not in free} == {
         k: v for k, v in final["definition"].items() if k not in free
     }
-    return found if same else None
 
 
 # -- cleaning up --------------------------------------------------------------------
@@ -303,8 +306,10 @@ async def cancel_parked(
     call: Any,
 ) -> None:
     """Run the tool's ``cancel`` for a call that ends while its outside work
-    may go on: it is parked, or it woke and was cut off. An error of its code
-    is reported; the call ends either way."""
+    may go on: it is parked, or it woke and was cut off. Another tool that has
+    its name now is never asked: the arguments and the checkpoint are not its
+    own. That, and an error of the tool's code, is reported; the call ends
+    either way."""
     from .generation_tasks import is_nested
     from .tool_execution import _Registration
     from .tool_resolution import resolve
@@ -320,7 +325,7 @@ async def cancel_parked(
         found = resolve(driver, agent, call.tool_name, nested=is_nested(record))
     except Exception:  # noqa: BLE001 - as a tool that is gone
         found = None
-    if not isinstance(found, _Registration):
+    if not isinstance(found, _Registration) or not _same_tool(found, frame["intent"]):
         runtime.report(
             RuntimeError(
                 f"Tool {call.tool_name} is not available: its parked call "

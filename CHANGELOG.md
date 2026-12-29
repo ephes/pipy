@@ -98,7 +98,9 @@ what is ported and what is missing.
   a build has finished: it returns `ToolPark(signals=..., until=...,
   checkpoint=...)` and runs again when it wakes. No thread waits meanwhile, and
   the sleep survives a restart. Its optional `cancel` cleans up when the call
-  is aborted.
+  is aborted. If the tool's declaration or implementation name changed
+  meanwhile, its `cancel` does not run and the session reports the call that
+  was not cancelled.
 - A durable tool can start other tools without waiting (`api.start_tool(...)`)
   and sleep until they end: `ToolPark(on=[call.task_id, ...])`, for all, the
   first, or until one fails. Started calls and subagents go on while the tool

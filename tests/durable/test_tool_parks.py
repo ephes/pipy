@@ -12,7 +12,7 @@ from typing import Any, cast
 
 import pytest
 from generation_support import definition, seed
-from report_routes import report_routes_reset, route  # noqa: F401 - autouse
+from report_routes import SINKS, report_routes_reset, route  # noqa: F401 - autouse
 from test_product_session import profile
 from test_tool_boundaries import isolated
 from test_tool_gates import APPROVAL, DAY, YES, Chat, waited
@@ -40,6 +40,7 @@ from pipy_harness.native.durable.tool_parks import ToolPark, whole_span
 from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
 
 GO = APPROVAL.key("go")
+OTHER_SCHEMA = {"type": "object", "properties": {"y": {"type": "integer"}}}
 
 
 class Sleeper:
@@ -69,7 +70,15 @@ class Sleeper:
         self.cancels.append((dict(arguments), context.api.wake, context.api.checkpoint))
 
 
-def definitions(root, port, *extensions, replay="unsafe", revision="1", offered=None):
+def definitions(
+    root,
+    port,
+    *extensions,
+    replay="unsafe",
+    revision="1",
+    offered=None,
+    implementation="test.job",
+):
     database(root)
     declared = DurableTool((offered or port).definition)
     registry = Registry()
@@ -78,7 +87,11 @@ def definitions(root, port, *extensions, replay="unsafe", revision="1", offered=
         registry.install(extension)
     source = AgentSource(registry)
     tool = define_tool_task(
-        {port.definition.name: ToolRegistration(port, "test.job", revision, replay)},
+        {
+            port.definition.name: ToolRegistration(
+                port, implementation, revision, replay
+            )
+        },
         workspace_root=root,
     )
     generation = definition(root, CountedWire(root, ("keyed",)), agent=source)
@@ -278,8 +291,7 @@ def test_a_tool_that_is_gone_or_changed_ends_its_parked_call(stored, change):
     if change == "gone":
         other = Sleeper(waiting, name="other")
     else:
-        schema = {"type": "object", "properties": {"y": {"type": "integer"}}}
-        other = Sleeper(waiting, schema=schema)
+        other = Sleeper(waiting, schema=OTHER_SCHEMA)
     stored.reopen(definitions(stored.root, other)).gated()
     stored.signal(row["id"], YES)
     assert stored.done() == "completed"
@@ -327,6 +339,30 @@ def test_an_abort_lets_the_tool_clean_up(chat):
     assert arguments == port.runs[0][0]
     assert wake is None and saved == {"job": 7}
     assert chat.signal(row["id"], YES) == "closed"
+
+
+@pytest.mark.parametrize("change", ["revision", "declaration", "implementation"])
+def test_an_abort_cleans_up_only_with_the_tool_that_parked(stored, change):
+    """Another tool of the same name never gets the call's checkpoint."""
+    parked(stored, Sleeper(waiting)).gated()
+    later = Sleeper(waiting, schema=OTHER_SCHEMA if change == "declaration" else None)
+    options = {
+        "revision": {"revision": "2", "replay": "safe"},
+        "declaration": {},
+        "implementation": {"implementation": "test.other"},
+    }[change]
+    reports = []
+    SINKS.append(lambda report: reports.append(str(report.error)))
+    stored.reopen(definitions(stored.root, later, **options)).gated()
+    asyncio.run(stored.scheduler.aabort_conversation(stored.conversation))
+    assert stored.done() == "aborted"
+    assert later.runs == []
+    told = [each for each in reports if "was not cancelled" in each]
+    if change == "revision":
+        assert [saved for *_, saved in later.cancels] == [{"job": 7}]
+        assert told == []
+    else:
+        assert later.cancels == [] and len(told) == 1
 
 
 async def abort_then(chat, act):

@@ -718,7 +718,10 @@ call ends only after `cancel` returns, and its `context.cancel_event` is never
 set, so `cancel` must limit its own time. `context.api.checkpoint` is the last park's. It may
 run more than once, and an error it raises is only reported. A nested call
 that sleeps or slept and is still live when its caller ends is aborted first,
-with its `cancel`. `cancel` does not run when the tool is no longer registered.
+with its `cancel`. `cancel` does not run when the tool is gone, or when its
+declaration or implementation name differs: another tool must not get this
+call's arguments and checkpoint. The session reports that the call was not
+cancelled; its outside work may go on and needs cleaning up by hand.
 
 Different from Pi: a park waits only for the tool's own nested calls. Pi's tools
 can also create other tasks and wait for any task; pipy's tools own no tasks but

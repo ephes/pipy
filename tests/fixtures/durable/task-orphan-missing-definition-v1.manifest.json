@@ -3,10 +3,10 @@
   "phase": "task-orphan-missing-definition-v1",
   "reference_commit": "145f6b3a1f9239e82e587ad60a17290227ae1b55",
   "parents": {
-    "definition_publication": "009a53e868f1da7b8adeb5b95dde31e3f65fb933a02232d1080a8d7b108d011a"
+    "definition_publication": "983346426b835c5e2fa636457459a070dfb698a229215ce95f8796f8a220ef89"
   },
   "closure": {
-    "CHANGELOG.md": "dc7613b1121019d7caa09289d6d998e903077a3c71eeda7ef8f9c3c620e65a34",
+    "CHANGELOG.md": "5b5987051fa05ea107583eaf7792af58c3735b760ddc174489660ed5132cc286",
     "docs/architecture.md": "d60e045d0c1f7e30b6fcd42f8a765e07f8239bcfd33411b3db5b4eb3720f241d",
     "docs/backlog.md": "48d5366f4ab8cb92fb107b5993600ff126cf61d2c8586b5ad772878a0271a6fb",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
@@ -21,7 +21,7 @@
     "docs/durable-session-deltas.md": "d3a88e0eb651cd2ca0af7a0810b61baed4f6c3dd465f1f1fe0a975722cb2c7b3",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "456eaad5101b09fe194f314529186729b7616ce14552976c9fd06f57d2da391f",
-    "docs/durable-tools.md": "5e4c134ec0f48241b2ffad95cee9200c5ad3539c7ecdaeab2bee6afb626b00c2",
+    "docs/durable-tools.md": "631ca977aef36426b73916fccd2db197d2d863c017f592aaf1979eacd88124da",
     "docs/evidence/2026-10-28-de14b2-live-restart-policy.md": "bf52efd58771c920f0517a5b6bc609417b56bee56a78e735212bcd127baa7baa",
     "docs/evidence/de14b3-definition-publication.md": "8728c98e034a584f0cc6f55983e1c82ce13632af04b7f2b27687905e2fe641d3",
     "docs/evidence/de14b4-orphan-missing-definition.md": "7aeb37069f8e707ea1a4ee70969216a8d5568aa836b5ce4ac21738b13f4fc127",
@@ -973,7 +973,7 @@
     "src/pipy_harness/native/durable/tx_signals.py": "a6f98f05f7ba2279a86cccccae3a991ecd8e84c96528c48bb11e4efb72b69a13",
     "src/pipy_harness/native/durable/tool_gates.py": "bedc4d3ca07b358d1404f9d9112bf76b2da4852ed869612e4cda020a683f6f4f",
     "src/pipy_harness/native/durable/codemode_api.py": "b6c8990d34d716c35a2ea34e462db87092dabfa4324b0beb28195858125ff450",
-    "src/pipy_harness/native/durable/tool_parks.py": "8638488dd0275c58838d21bbdddad4f961df28eebd52da79fbbb1c814810f1d8",
+    "src/pipy_harness/native/durable/tool_parks.py": "ea8648bc27f127648e2c463fd44800fbb8b37ff508b8a2afc91662d3490990f7",
     "src/pipy_harness/native/durable/hook_tasks.py": "44a82e330888b9a79db9fa34c801eada705503fc165641134c519bc2d40d1053",
     "src/pipy_harness/native/durable/fit_images.py": "38f5a95a50afd65296dc9bcb9b1bb9958948c52ba6422795598c2f3862b921b0",
     "src/pipy_harness/native/durable/released_work.py": "8c92dc0b5b957e3570b971bf0e801a5a6f7d9b596fb2a6f07822c7778f237eb7",
